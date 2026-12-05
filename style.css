@@ -1507,6 +1507,75 @@ input:focus-visible {
   transform: translateY(-8px);
 }
 
+.terminal-cinematic-overlay {
+  position: fixed;
+  z-index: 29;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at center, rgba(17, 14, 20, 0.16), rgba(7, 6, 10, 0.66));
+  pointer-events: auto;
+  animation: terminal-cinematic-in 520ms ease-out both;
+}
+
+.terminal-cinematic-caption {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  width: min(560px, 92vw);
+  padding: 20px 24px;
+  border: 1px solid rgba(212, 175, 55, 0.42);
+  border-radius: 10px;
+  background: rgba(18, 15, 24, 0.76);
+  box-shadow: 0 16px 54px rgba(0, 0, 0, 0.5);
+  color: #f8edd1;
+  text-align: center;
+}
+
+.terminal-cinematic-eyebrow {
+  color: #d4af37;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+
+.terminal-cinematic-caption strong {
+  font-size: clamp(18px, 4vw, 27px);
+  line-height: 1.35;
+  text-shadow: 0 2px 14px rgba(212, 175, 55, 0.32);
+}
+
+.terminal-cinematic-caption > span:last-of-type {
+  color: #d1c8d9;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.terminal-cinematic-continue {
+  margin-top: 6px;
+  padding: 9px 18px;
+  border: 1px solid #9a8046;
+  border-radius: 6px;
+  background: #2a2432;
+  color: #f7e7b0;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+@keyframes terminal-cinematic-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-cinematic-overlay {
+    animation-duration: 1ms;
+  }
+}
+
 /* ==========================================================================
    9. MODAL BACKDROP, SHARED CARD FRAME & MODAL 1 (HERO SELECTION)
    ========================================================================== */

@@ -123,7 +123,7 @@ const refs = [...html.matchAll(/<(?:script|link)\b[^>]*(?:src|href)=["']([^"']+)
 const localRefs = refs.filter(r => !/^(?:https?:|data:|#)/i.test(r));
 check(
   '[MQS-1] All referenced local JS/CSS files exist',
-  localRefs.length >= 8 && localRefs.every(r => fs.existsSync(path.resolve(root, r))),
+  localRefs.length >= 8 && localRefs.every(r => fs.existsSync(path.resolve(root, r.split(/[?#]/, 1)[0]))),
   localRefs.join(', ')
 );
 

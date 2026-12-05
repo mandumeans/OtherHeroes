@@ -482,6 +482,7 @@
         this.currentState = null;
         this.prevEntityPositions = {};
         this.lastAnimatedCombatKey = null;
+        this.activeTerminalSequence = null;
         this.targetingHeroPower = false;
         this.hoveredTile = { x: -1, y: -1 };
         this.dragState = { down: false, moved: false, startX: 0, startY: 0, camX: 0, camY: 0 };
@@ -850,7 +851,11 @@
           ].join(':');
           if (combatSig !== this.lastAnimatedCombatKey && !opts.skipCombatAnim) {
             this.lastAnimatedCombatKey = combatSig;
-            this.playCombatSequence(cr, prevPositions, state, T);
+            if (opts.terminalCombat) {
+              this.playTerminalCombatSequence(opts.terminalCombat, opts.onTerminalComplete, T, prevPositions);
+            } else {
+              this.playCombatSequence(cr, prevPositions, state, T);
+            }
           }
         }
 
@@ -1385,6 +1390,125 @@
           }
         }
         this.prevEntityPositions = map;
+      }
+
+      playTerminalCombatSequence(info, onComplete, T, prevPositions) {
+        var self = this;
+        var result = info && info.combatResult;
+        var fallen = info && info.defeatedActor;
+        if (!result || !fallen) {
+          if (onComplete) onComplete();
+          return;
+        }
+
+        this.finishTerminalCombatSequence();
+        var sequence = { objects: [], events: [], finished: false, onComplete: onComplete };
+        this.activeTerminalSequence = sequence;
+        sequence.finish = function () {
+          if (sequence.finished) return;
+          sequence.finished = true;
+          for (var i = 0; i < sequence.events.length; i++) {
+            if (sequence.events[i] && sequence.events[i].remove) sequence.events[i].remove(false);
+          }
+          for (var j = 0; j < sequence.objects.length; j++) {
+            var obj = sequence.objects[j];
+            if (obj && obj.scene) {
+              self.tweens.killTweensOf(obj);
+              obj.destroy();
+            }
+          }
+          if (self.activeTerminalSequence === sequence) self.activeTerminalSequence = null;
+          if (sequence.onComplete) sequence.onComplete();
+        };
+
+        var prefersReducedMotion = Boolean(
+          typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        );
+        var duration = prefersReducedMotion ? 1250 : 3150;
+        var wx = fallen.x * TILE_SIZE + TILE_SIZE * 0.5;
+        var wy = fallen.y * TILE_SIZE + TILE_SIZE * 0.5;
+        var audio = getAudio();
+
+        if (audio) audio.playBumpHit();
+        this.centerOnTile(fallen.x, fallen.y, true);
+        if (!prefersReducedMotion) this.cameras.main.shake(230, 0.0065);
+
+        var shadow = this.add.ellipse(wx, wy + 11, 34, 12, 0x05040a, 0.45);
+        shadow.setDepth(30);
+        var fallenSprite = this.add.image(wx, wy, 'spritesheet_clean', T.clamp(fallen.spriteFrame, 0, 15));
+        fallenSprite.setDisplaySize(56, 56);
+        fallenSprite.setOrigin(0.5, 0.66);
+        fallenSprite.setDepth(32);
+        fallenSprite.setTintFill(0xfff4d6);
+        sequence.objects.push(shadow, fallenSprite);
+
+        var attackerId = result.attackerId;
+        var attackerView = this.unitViewMap['hero_' + attackerId] || this.unitViewMap['mon_' + attackerId];
+        var attackStart = prevPositions && prevPositions[attackerId];
+        var isDistinctAttacker = attackerId && attackerId !== fallen.id;
+        if (isDistinctAttacker && attackerView && attackerView.container.visible && attackStart) {
+          var startX = attackStart.x * TILE_SIZE + TILE_SIZE * 0.5;
+          var startY = attackStart.y * TILE_SIZE + TILE_SIZE * 0.5;
+          var finalAttacker = null;
+          var currentHeroes = this.currentState && this.currentState.heroes ? this.currentState.heroes : [];
+          var currentMonsters = this.currentState && this.currentState.monsters ? this.currentState.monsters : [];
+          for (var ah = 0; ah < currentHeroes.length && !finalAttacker; ah++) {
+            if (currentHeroes[ah] && currentHeroes[ah].id === attackerId) finalAttacker = currentHeroes[ah];
+          }
+          for (var am = 0; am < currentMonsters.length && !finalAttacker; am++) {
+            if (currentMonsters[am] && currentMonsters[am].id === attackerId) finalAttacker = currentMonsters[am];
+          }
+          var endX = finalAttacker ? finalAttacker.x * TILE_SIZE + TILE_SIZE * 0.5 : startX;
+          var endY = finalAttacker ? finalAttacker.y * TILE_SIZE + TILE_SIZE * 0.5 : startY;
+          var lungeX = startX + (wx - startX) * 0.38;
+          var lungeY = startY + (wy - startY) * 0.38;
+          attackerView.container.setPosition(startX, startY);
+          this.tweens.add({
+            targets: attackerView.container,
+            x: lungeX,
+            y: lungeY,
+            duration: prefersReducedMotion ? 95 : 190,
+            yoyo: true,
+            ease: 'Quad.easeInOut',
+            onComplete: function () {
+              if (attackerView.container.scene) attackerView.container.setPosition(endX, endY);
+            }
+          });
+        }
+
+        var self = this;
+        sequence.events.push(this.time.delayedCall(prefersReducedMotion ? 70 : 390, function () {
+          if (fallenSprite.scene) fallenSprite.clearTint();
+          self.tweens.add({
+            targets: fallenSprite,
+            y: wy + 13,
+            angle: info.outcome === 'DEFEAT' ? -72 : 72,
+            scaleX: 0.88,
+            alpha: 0.3,
+            duration: prefersReducedMotion ? 360 : 980,
+            ease: 'Cubic.easeIn'
+          });
+          self.tweens.add({
+            targets: shadow,
+            scaleX: 1.35,
+            alpha: 0.2,
+            duration: prefersReducedMotion ? 360 : 980,
+            ease: 'Cubic.easeOut'
+          });
+        }));
+
+        var audioDelay = prefersReducedMotion ? 250 : 720;
+        if (audio) sequence.events.push(this.time.delayedCall(audioDelay, function () {
+          if (info.outcome === 'DEFEAT') audio.playHeroDeath();
+          else audio.playVictoryFanfare();
+        }));
+        sequence.events.push(this.time.delayedCall(duration, function () { sequence.finish(); }));
+      }
+
+      finishTerminalCombatSequence() {
+        if (this.activeTerminalSequence && this.activeTerminalSequence.finish) {
+          this.activeTerminalSequence.finish();
+        }
       }
 
       playCombatSequence(cr, prevPositions, state, T) {

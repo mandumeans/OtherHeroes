@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14121d">
   <title>그 외의 영웅들 — 대륙 연대기</title>
-  <link rel="stylesheet" href="style.css?v=mobile-toast">
+  <link rel="stylesheet" href="style.css?v=terminal-cinematic-v1">
 </head>
 <body>
   <main class="app-shell">
@@ -44,6 +44,14 @@
     </section>
   </main>
 
+  <div id="terminal-cinematic-overlay" class="terminal-cinematic-overlay hidden" aria-live="assertive" aria-atomic="true">
+    <div class="terminal-cinematic-caption">
+      <span class="terminal-cinematic-eyebrow">마지막 전투</span>
+      <strong id="terminal-cinematic-title"></strong>
+      <span id="terminal-cinematic-detail"></span>
+      <button id="btn-terminal-continue" class="terminal-cinematic-continue hidden" type="button">연대기 보기</button>
+    </div>
+  </div>
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
   <div id="victory-warning-modal" class="modal-backdrop victory-warning-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="victory-warning-title"><section class="modal-card victory-warning-card"><button id="btn-close-victory-warning" class="close-button" type="button" aria-label="닫기">×</button><div class="victory-warning-icon">🚨</div><h2 id="victory-warning-title">상대의 승리 임박</h2><p id="victory-warning-message"></p><button id="btn-victory-warning-locate" class="primary-button" type="button">지도에서 위치 확인</button></section></div>
   <div id="hero-select-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="영웅 선택"><section class="modal-card hero-select-card"><header class="modal-header"><div><p class="eyebrow">새로운 대륙이 기다립니다</p><h1>영웅을 선택하세요</h1></div></header><div id="hero-select-grid" class="hero-select-grid"></div><div class="seed-row"><label for="seed-input">대륙 시드</label><input id="seed-input" type="number" inputmode="numeric"><button id="btn-random-seed" class="text-button" type="button">무작위</button></div><footer class="modal-actions"><button id="btn-cancel-hero-select" class="secondary-button" type="button">돌아가기</button><button id="btn-start-expedition" class="primary-button" type="button">출정하기</button></footer></section></div>

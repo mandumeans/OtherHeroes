@@ -82,6 +82,10 @@
     lastBroadcastCount: 0,
     lastVictoryPopupKey: null,
     endingShownForTurnStatus: null,
+    terminalCinematicActive: false,
+    terminalCinematicTimer: null,
+    terminalSkipTimer: null,
+    terminalCinematicState: null,
     chronicleRevealTimers: [],
     minimapCells: []
   };
@@ -363,6 +367,7 @@
     if (!Engine || !T || !uiState.gameState) return null;
 
     var options = opts || {};
+    if (uiState.terminalCinematicActive) return uiState.gameState;
     var prevState = uiState.gameState;
     var prevPlayer = getPlayerHero(prevState);
     var prevSuz = prevPlayer ? countHeroSuzerainties(prevState, prevPlayer.id) : 0;
@@ -373,6 +378,8 @@
     var nextState = Engine.dispatch(prevState, action, uiState.rng);
     if (!nextState) return prevState;
 
+    var terminalCombat = createTerminalCombatDescriptor(prevState, nextState);
+
     // If player died and engine hasn't run post-mortem yet, immediately fast-forward Post-Mortem Chronicle!
     var nextPlayer = getPlayerHero(nextState);
     if ((nextState.status === 'PLAYER_DEAD' || (nextPlayer && !nextPlayer.alive)) && !nextState.postMortemChronicle) {
@@ -382,6 +389,7 @@
     }
 
     uiState.gameState = nextState;
+    if (terminalCombat) beginTerminalCinematic(terminalCombat, nextState);
 
     // Sync Phaser 3 WorldScene
     var sceneApi = getSceneApi();
@@ -391,7 +399,11 @@
         var pName = prevPlayer.heroPower ? prevPlayer.heroPower.name : '영웅 능력';
         worldScene.playHeroPowerVfx(prevPlayer.x, prevPlayer.y, pName, action.targetX, action.targetY);
       }
-      worldScene.syncState(nextState, { panToPlayer: !options.keepCamera });
+      worldScene.syncState(nextState, {
+        panToPlayer: !options.keepCamera,
+        terminalCombat: terminalCombat,
+        onTerminalComplete: terminalCombat ? function () { completeTerminalCinematic(true); } : null
+      });
     }
 
     // Trigger Contextual 16-Bit SFX & Toasts
@@ -400,11 +412,110 @@
       prevSuz: prevSuz,
       prevRelics: prevRelics,
       prevGears: prevGears,
-      prevBroadcastLen: prevBroadcastLen
+      prevBroadcastLen: prevBroadcastLen,
+      terminalCombat: terminalCombat
     });
 
     renderAll();
     return nextState;
+  }
+
+  function createTerminalCombatDescriptor(prevState, nextState) {
+    var prevPlayer = getPlayerHero(prevState);
+    var player = getPlayerHero(nextState);
+    var result = nextState && nextState.lastCombatResult;
+    if (!prevPlayer || !player || !result || !result.isPlayerInvolved || result.turn !== nextState.turn) return null;
+
+    var playerDied = Boolean(prevPlayer.alive && !player.alive);
+    var playerWonByCombat = Boolean(
+      nextState.status === 'VICTORY' && nextState.winner && nextState.winner.isPlayer && prevState.status !== 'VICTORY'
+    );
+    if (!playerDied && !playerWonByCombat) return null;
+
+    var defeatedId = playerDied
+      ? player.id
+      : (result.defenderAfter && result.defenderAfter.died && result.defenderId !== player.id
+        ? result.defenderId
+        : (result.attackerAfter && result.attackerAfter.died && result.attackerId !== player.id ? result.attackerId : null));
+    var defeated = null;
+    var collections = [nextState.heroes || [], nextState.monsters || []];
+    for (var c = 0; c < collections.length && !defeated; c++) {
+      for (var i = 0; i < collections[c].length; i++) {
+        if (collections[c][i] && collections[c][i].id === defeatedId) {
+          defeated = collections[c][i];
+          break;
+        }
+      }
+    }
+    if (!defeated && playerDied) defeated = player;
+    if (!defeated) return null;
+
+    return {
+      outcome: playerDied ? 'DEFEAT' : 'LAST_RIVAL',
+      combatResult: result,
+      defeatedActor: {
+        id: defeated.id,
+        name: defeated.fullName || defeated.name || '영웅',
+        x: Number.isFinite(defeated.x) ? defeated.x : (defeatedId === result.attackerId ? result.attackerX : result.defenderX),
+        y: Number.isFinite(defeated.y) ? defeated.y : (defeatedId === result.attackerId ? result.attackerY : result.defenderY),
+        spriteFrame: Number.isFinite(defeated.spriteFrame) ? defeated.spriteFrame : 0
+      }
+    };
+  }
+
+  function beginTerminalCinematic(descriptor, state) {
+    uiState.terminalCinematicActive = true;
+    uiState.terminalCinematicState = state;
+    stopAutoExplore();
+    stopAutoTargetOrder();
+
+    var overlay = byId('terminal-cinematic-overlay');
+    var title = byId('terminal-cinematic-title');
+    var detail = byId('terminal-cinematic-detail');
+    var skip = byId('btn-terminal-continue');
+    if (title) title.textContent = descriptor.outcome === 'DEFEAT' ? '여정의 마지막 순간' : '마지막 라이벌이 쓰러졌습니다';
+    if (detail) {
+      detail.textContent = descriptor.outcome === 'DEFEAT'
+        ? descriptor.defeatedActor.name + '의 여정은 여기서 끝났습니다.'
+        : descriptor.defeatedActor.name + '의 패배로 대륙의 승자가 결정됩니다.';
+    }
+    if (skip) skip.classList.add('hidden');
+    if (overlay) overlay.classList.remove('hidden');
+    if (uiState.terminalSkipTimer) window.clearTimeout(uiState.terminalSkipTimer);
+    uiState.terminalSkipTimer = window.setTimeout(function () {
+      uiState.terminalSkipTimer = null;
+      if (uiState.terminalCinematicActive && skip) skip.classList.remove('hidden');
+    }, 1000);
+
+    if (uiState.terminalCinematicTimer) window.clearTimeout(uiState.terminalCinematicTimer);
+    uiState.terminalCinematicTimer = window.setTimeout(function () {
+      completeTerminalCinematic(false);
+    }, 4600);
+  }
+
+  function completeTerminalCinematic(fromScene) {
+    if (!uiState.terminalCinematicActive) return;
+    uiState.terminalCinematicActive = false;
+    if (uiState.terminalCinematicTimer) window.clearTimeout(uiState.terminalCinematicTimer);
+    if (uiState.terminalSkipTimer) window.clearTimeout(uiState.terminalSkipTimer);
+    uiState.terminalCinematicTimer = null;
+    uiState.terminalSkipTimer = null;
+    var state = uiState.terminalCinematicState;
+    uiState.terminalCinematicState = null;
+    var overlay = byId('terminal-cinematic-overlay');
+    if (overlay) overlay.classList.add('hidden');
+
+    if (!fromScene) {
+      var sceneApi = getSceneApi();
+      var worldScene = sceneApi ? sceneApi.getWorldScene() : null;
+      if (worldScene && worldScene.finishTerminalCombatSequence) worldScene.finishTerminalCombatSequence();
+    }
+
+    if (state) {
+      var sig = state.status + ':' + state.turn;
+      uiState.endingShownForTurnStatus = sig;
+      openEndingModal(state);
+    }
   }
 
   function handleTransitionFeedback(prevState, nextState, prevPlayer, nextPlayer, meta) {
@@ -419,14 +530,14 @@
     if (playerJustDied || nextState.status === 'PLAYER_DEAD' || nextState.status === 'POST_MORTEM_COMPLETE') {
       stopAutoExplore();
       stopAutoTargetOrder();
-      if (Audio && playerJustDied) Audio.playHeroDeath();
+      if (Audio && playerJustDied && !meta.terminalCombat) Audio.playHeroDeath();
       return;
     }
 
     if (isPlayerVictory && prevState.status !== 'VICTORY') {
       stopAutoExplore();
       stopAutoTargetOrder();
-      if (Audio) Audio.playVictoryFanfare();
+      if (Audio && !meta.terminalCombat) Audio.playVictoryFanfare();
       return;
     }
 
@@ -1244,6 +1355,8 @@
       var code = e.code || '';
       var key = (e.key || '').toLowerCase();
 
+      if (uiState.terminalCinematicActive) return;
+
       if (key === 'escape') {
         if (uiState.targetingDash) {
           setTargetingDashMode(false);
@@ -1386,7 +1499,7 @@
 
     // Auto-popup Victory or Sepia Post-Mortem Chronicle Ending Overlay
     var player = getPlayerHero(s);
-    if (s.status === 'VICTORY' || s.status === 'PLAYER_DEAD' || s.status === 'POST_MORTEM_COMPLETE' || (player && !player.alive)) {
+    if (!uiState.terminalCinematicActive && (s.status === 'VICTORY' || s.status === 'PLAYER_DEAD' || s.status === 'POST_MORTEM_COMPLETE' || (player && !player.alive))) {
       var sig = s.status + ':' + s.turn;
       if (uiState.endingShownForTurnStatus !== sig) {
         uiState.endingShownForTurnStatus = sig;
@@ -2943,6 +3056,13 @@
 
   function bindDomEvents() {
     if (typeof document === 'undefined') return;
+
+    var terminalContinueBtn = byId('btn-terminal-continue');
+    if (terminalContinueBtn) {
+      terminalContinueBtn.addEventListener('click', function () {
+        completeTerminalCinematic(false);
+      });
+    }
 
     var tickerBtn = byId('broadcast-ticker-btn');
     if (tickerBtn) {
