@@ -268,12 +268,18 @@
     var container = byId('toast-container');
     if (!container || !message) return;
 
+    var isMobile = window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+    if (isMobile) {
+      // Keep the mobile HUD quiet: replace stale notices instead of stacking them.
+      while (container.firstChild) container.removeChild(container.firstChild);
+    }
+
     var toast = document.createElement('div');
     toast.className = 'retro-toast ' + (tone || 'tone-gold');
     toast.textContent = message;
     container.appendChild(toast);
 
-    while (container.children.length > 4) {
+    while (container.children.length > (isMobile ? 1 : 4)) {
       container.removeChild(container.firstChild);
     }
 
@@ -282,7 +288,7 @@
       setTimeout(function () {
         if (toast.parentNode) toast.parentNode.removeChild(toast);
       }, 320);
-    }, 2800);
+    }, isMobile ? 1700 : 2800);
   }
 
   // ============================================================================
