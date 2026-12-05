@@ -1760,13 +1760,6 @@
       autoBtn.classList.toggle('btn-active-pulse', uiState.isAutoExploring);
       autoBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
-    var mobileAutoBtn = byId('mobile-auto-explore');
-    if (mobileAutoBtn) {
-      mobileAutoBtn.textContent = uiState.isAutoExploring ? '⏸ 자동 진행 중 · 정지' : '🧭 자동탐험 시작';
-      mobileAutoBtn.classList.toggle('btn-active-pulse', uiState.isAutoExploring);
-      mobileAutoBtn.disabled = !player.alive || s.status !== 'PLAYING';
-    }
-
     var restBtn = byId('btn-rest');
     if (restBtn) {
       var cell = s.grid && s.grid[player.y] ? s.grid[player.y][player.x] : null;
@@ -3034,9 +3027,6 @@
 
     var autoBtn = byId('btn-auto-explore');
     if (autoBtn) autoBtn.addEventListener('click', toggleAutoExplore);
-
-    var mobileAutoBtn = byId('mobile-auto-explore');
-    if (mobileAutoBtn) mobileAutoBtn.addEventListener('click', toggleAutoExplore);
 
     var restBtn = byId('btn-rest');
     if (restBtn) {
