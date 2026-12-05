@@ -1,0 +1,1040 @@
+{
+  "meta": {
+    "gameId": "other-heroes",
+    "title": "그 외의 영웅들 (Other Heroes)",
+    "subtitle": "아르카디아 대륙 패권 연대기",
+    "version": "1.0.0",
+    "genre": "16-bit Square-Tile Turn-Based Continent Roguelike 4X RPG",
+    "benchmarks": [
+      "Civilization I-II (Continent Exploration, Fog of War, City-States Suzerain vs Plunder, Multi-Victory)",
+      "Dungeon Crawl Stone Soup (1 Turn = 1 Action, Auto-Explore, Permadeath Tension)",
+      "Hearthstone (1-Second Mental Math 1:1 ATK/ARMOR/HP Combat, 4 Keywords, Hero Power, Zero Minion Swarms)",
+      "Living Single-Player Fake MMO (7 Autonomous AI Rivals, World Broadcasts, 50% Relic Vanish Snowball, Post-Mortem Chronicle)"
+    ]
+  },
+  "world": {
+    "continentName": "아르카디아 (Arkadia)",
+    "width": 36,
+    "height": 36,
+    "maxTurns": 360,
+    "totalHeroes": 8,
+    "playerCount": 1,
+    "aiRivalCount": 7,
+    "defaultVisionRadius": 4,
+    "forestStealthVisionPenalty": 1,
+    "minHeroSpawnDistance": 13,
+    "earlyGrowthPhaseTurns": 22,
+    "minCityDistance": 8,
+    "minBossDistance": 10,
+    "dashConfig": {
+      "cooldown": 4,
+      "baseRange": 2,
+      "pursuitRange": 3,
+      "ruinsCooldownBonus": 1
+    },
+    "fogStates": {
+      "UNEXPLORED": 0,
+      "EXPLORED": 1,
+      "VISIBLE": 2
+    },
+    "poiCounts": {
+      "cityStates": 5,
+      "bossDungeons": 3,
+      "initialSpiritAltars": 1,
+      "scheduledSpiritDescents": 3,
+      "treasureShrines": 10,
+      "banditCamps": 12,
+      "healingSprings": 6
+    },
+    "wildMonsterConfig": {
+      "initialCount": 20,
+      "maxWildMonsters": 22,
+      "respawnIntervalTurns": 10,
+      "respawnBatchCount": 4,
+      "minDistanceFromHeroSpawn": 3,
+      "midGameScalingTurn": 45
+    },
+    "healingSpringConfig": {
+      "healMaxHpPercent": 0.6,
+      "cooldownTurns": 15
+    },
+    "autoExploreConfig": {
+      "lowHpStopRatio": 0.4,
+      "stepDelayMs": 120,
+      "stopReasons": [
+        "RIVAL_SPOTTED",
+        "DANGEROUS_ENEMY_SPOTTED",
+        "ENCOUNTER_TRIGGERED",
+        "ADJACENT_CITY_OR_BOSS",
+        "SPIRIT_RELIC_ADJACENT",
+        "LOW_HP",
+        "NO_MORE_TARGETS"
+      ]
+    }
+  },
+  "assets": {
+    "tileset": {
+      "textureKey": "tileset_clean",
+      "imageWidth": 256,
+      "imageHeight": 256,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 4,
+      "rows": 4
+    },
+    "spritesheet": {
+      "textureKey": "spritesheet_clean",
+      "imageWidth": 384,
+      "imageHeight": 384,
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "columns": 4,
+      "rows": 4
+    }
+  },
+  "tiles": [
+    {
+      "id": 0,
+      "key": "PLAINS",
+      "name": "푸른 초원",
+      "passable": true,
+      "restHeal": 2,
+      "stealthPenalty": 0,
+      "description": "표준 이동 지형. 야영 휴식 시 체력 +2 회복."
+    },
+    {
+      "id": 1,
+      "key": "FOREST",
+      "name": "에메랄드 숲",
+      "passable": true,
+      "restHeal": 3,
+      "stealthPenalty": 1,
+      "description": "은신과 엄폐의 숲. 적의 감지 반경 -1칸, 휴식 시 체력 +3 회복."
+    },
+    {
+      "id": 2,
+      "key": "MOUNTAIN",
+      "name": "험준한 설산",
+      "passable": false,
+      "restHeal": 0,
+      "stealthPenalty": 0,
+      "description": "이동 불가 자연 장벽. 대륙의 전략적 관문과 협곡을 형성."
+    },
+    {
+      "id": 3,
+      "key": "WASTELAND",
+      "name": "화산 황무지",
+      "passable": true,
+      "restHeal": 1,
+      "stealthPenalty": 0,
+      "description": "내륙 위험 지대. 강한 몬스터와 영물 성소가 위치하며 휴식 회복량 +1로 감소."
+    },
+    {
+      "id": 4,
+      "key": "WATER",
+      "name": "깊은 바다/강",
+      "passable": false,
+      "restHeal": 0,
+      "stealthPenalty": 0,
+      "description": "이동 불가 수역. 주요 길목에는 폐허 돌다리(RUINS)가 연결됨."
+    },
+    {
+      "id": 5,
+      "key": "RUINS",
+      "name": "고대 폐허 바닥",
+      "passable": true,
+      "restHeal": 2,
+      "stealthPenalty": 0,
+      "description": "고대 제국의 돌길 및 정복 완료된 유적/야영지/던전의 잔해."
+    },
+    {
+      "id": 6,
+      "key": "SHRINE",
+      "name": "황금 보물 유적 / 영물 제단",
+      "passable": true,
+      "restHeal": 2,
+      "stealthPenalty": 0,
+      "description": "보물 유적 또는 고대 영물(Spirit Relic)이 봉인된 황금 제단."
+    },
+    {
+      "id": 7,
+      "key": "HEALING_SPRING",
+      "name": "치유의 샘",
+      "passable": true,
+      "restHeal": 4,
+      "stealthPenalty": 0,
+      "description": "진입 시 최대 체력의 60% 즉시 회복 (재충전 15턴)."
+    },
+    {
+      "id": 8,
+      "key": "CITY_MILITARY",
+      "name": "군사 도시국가 성채",
+      "passable": true,
+      "restHeal": 5,
+      "stealthPenalty": 0,
+      "description": "군사 도시국가 『철벽요새 아이언홀드』."
+    },
+    {
+      "id": 9,
+      "key": "CITY_COMMERCE",
+      "name": "상업 도시국가 항구",
+      "passable": true,
+      "restHeal": 5,
+      "stealthPenalty": 0,
+      "description": "상업 도시국가 『황금항구 골드하버』."
+    },
+    {
+      "id": 10,
+      "key": "CITY_MAGIC",
+      "name": "마법 도시국가 비전탑",
+      "passable": true,
+      "restHeal": 5,
+      "stealthPenalty": 0,
+      "description": "마법 도시국가 『창공비전탑 아스트랄』."
+    },
+    {
+      "id": 11,
+      "key": "CITY_FAITH",
+      "name": "신앙 도시국가 황금신전",
+      "passable": true,
+      "restHeal": 5,
+      "stealthPenalty": 0,
+      "description": "신앙 도시국가 『태양성소 솔라리스』."
+    },
+    {
+      "id": 12,
+      "key": "CITY_INDUSTRY",
+      "name": "공업 도시국가 대장간",
+      "passable": true,
+      "restHeal": 5,
+      "stealthPenalty": 0,
+      "description": "공업 도시국가 『용광로성채 불칸』."
+    },
+    {
+      "id": 13,
+      "key": "BANDIT_CAMP",
+      "name": "야만인 야영지",
+      "passable": true,
+      "restHeal": 2,
+      "stealthPenalty": 0,
+      "description": "고블린 도적단 또는 오크 전쟁군주가 점거한 야영지."
+    },
+    {
+      "id": 14,
+      "key": "BOSS_DUNGEON",
+      "name": "고대 보스 던전",
+      "passable": true,
+      "restHeal": 2,
+      "stealthPenalty": 0,
+      "description": "고대 적룡 월드보스와 수호 영물이 잠든 최상위 던전."
+    },
+    {
+      "id": 15,
+      "key": "RUINED_CITY",
+      "name": "불타는 폐허 도시",
+      "passable": true,
+      "restHeal": 1,
+      "stealthPenalty": 0,
+      "description": "약탈당해 불타고 있는 도시국가 (25턴 후 재건 완료)."
+    }
+  ],
+  "sprites": {
+    "HERO_PALADIN": 0,
+    "HERO_BERSERKER": 1,
+    "HERO_ROGUE": 2,
+    "HERO_ARCHMAGE": 3,
+    "HERO_RANGER": 4,
+    "HERO_DIPLOMAT": 5,
+    "HERO_DARK_KNIGHT": 6,
+    "HERO_ALCHEMIST": 7,
+    "MONSTER_GOBLIN": 8,
+    "MONSTER_ORC": 9,
+    "MONSTER_GUARD": 10,
+    "MONSTER_DRAGON": 11,
+    "RELIC_CROWN": 12,
+    "RELIC_SWORD": 13,
+    "BOUNTY_SKULL": 14,
+    "LOOT_BAG": 15
+  },
+  "progression": {
+    "minLevel": 1,
+    "maxLevel": 10,
+    "xpThresholds": [0, 30, 75, 140, 230, 350, 505, 700, 940, 1240],
+    "xpToNext": [30, 45, 65, 90, 120, 155, 195, 240, 300, 0],
+    "perLevelGains": {
+      "atk": 1,
+      "maxHp": 4,
+      "healOnLevelUp": 6,
+      "armorBonusLevels": [4, 7, 10],
+      "armorPerBonusLevel": 1
+    },
+    "potions": {
+      "startPotions": 1,
+      "maxPotions": 3,
+      "healAmount": 12,
+      "shopPrice": 35
+    }
+  },
+  "combat": {
+    "mode": "1V1_SINGLE_CLASH_PER_TURN",
+    "forbidMinionSwarms": true,
+    "armorRefillsEveryTurn": true,
+    "maxArmorCap": 25,
+    "gearBonusCaps": {
+      "atk": 10,
+      "maxArmor": 8,
+      "maxHp": 20
+    },
+    "combatRoles": ["MARTIAL", "AGILE", "MYSTIC", "GUARDIAN"],
+    "classAffinity": {
+      "MARTIAL": "AGILE",
+      "AGILE": "MYSTIC",
+      "MYSTIC": "GUARDIAN",
+      "GUARDIAN": "MARTIAL"
+    },
+    "affinityBonus": {
+      "bonusAtk": 2,
+      "ignoreArmor": 2,
+      "description": "상성 우위 영웅과 1:1 교전 시 공격 피해 +2 및 상대 방어력 2 무시"
+    },
+    "keywords": {
+      "FIRST_STRIKE": {
+        "key": "FIRST_STRIKE",
+        "name": "선제타격",
+        "description": "교전 시 먼저 타격하며, 선타로 적의 체력을 0 이하로 만들면 반격 피해를 받지 않음."
+      },
+      "DIVINE_SHIELD": {
+        "key": "DIVINE_SHIELD",
+        "name": "보호막",
+        "description": "다음 받는 피해 1회를 완전 무효(방어력·체력 피해 0)로 막고 소멸함 (관통 공격 제외)."
+      },
+      "LIFESTEAL": {
+        "key": "LIFESTEAL",
+        "name": "흡혈",
+        "description": "적의 본체 체력에 입힌 피해의 50%(올림, 방어력만 깎았을 경우 최소 1)만큼 내 체력을 즉시 회복."
+      },
+      "PIERCE": {
+        "key": "PIERCE",
+        "name": "관통",
+        "description": "상대의 보호막(DIVINE_SHIELD)을 무시·파괴하고, 남은 방어력(armor)의 50%(내림)를 무시하여 타격함."
+      }
+    },
+    "heroKillLootRules": {
+      "transferAllStandardGear": true,
+      "goldStealRatio": 0.5,
+      "claimFullNotorietyBounty": true,
+      "spiritRelicLootChance": 0.5,
+      "spiritRelicVanishChance": 0.5,
+      "baseKillXp": 60,
+      "perVictimLevelKillXp": 20
+    }
+  },
+  "heroes": [
+    {
+      "id": "paladin",
+      "name": "레온하르트",
+      "title": "백은의 방패",
+      "fullName": "백은의 방패 레온하르트",
+      "className": "성기사",
+      "spriteFrame": 0,
+      "combatRole": "GUARDIAN",
+      "baseAtk": 4,
+      "baseMaxArmor": 2,
+      "baseMaxHp": 22,
+      "startGold": 30,
+      "visionRadius": 4,
+      "aiPersonality": "DIPLOMAT",
+      "preferredVictory": "DIPLOMATIC",
+      "heroPower": {
+        "id": "divine_aegis",
+        "name": "신성한 방패",
+        "cooldown": 4,
+        "effectType": "SHIELD_AND_HEAL",
+        "heal": 4,
+        "grantShield": true,
+        "description": "자신에게 보호막(1회 피해 무효)을 부여하고 체력을 +4 회복합니다."
+      },
+      "quote": "약탈자가 아니라면 검을 거두시오. 질서를 지키는 자에겐 언제든 길을 열어두겠소."
+    },
+    {
+      "id": "berserker",
+      "name": "카르간",
+      "title": "선혈의 도끼",
+      "fullName": "선혈의 도끼 카르간",
+      "className": "광전사",
+      "spriteFrame": 1,
+      "combatRole": "MARTIAL",
+      "baseAtk": 5,
+      "baseMaxArmor": 1,
+      "baseMaxHp": 22,
+      "startGold": 20,
+      "visionRadius": 4,
+      "aiPersonality": "AGGRESSIVE",
+      "preferredVictory": "DOMINATION",
+      "heroPower": {
+        "id": "blood_rage",
+        "name": "피의 격노",
+        "cooldown": 3,
+        "effectType": "SELF_COST_BUFF",
+        "hpCost": 2,
+        "tempAtk": 4,
+        "tempKeywords": ["PIERCE"],
+        "buffDurationTurns": 3,
+        "description": "체력을 2 소모(최소 1 유지)하고 다음 1회 교전에서 공격력 +4 및 관통을 얻습니다."
+      },
+      "quote": "하! 네놈 가방에서 영물 냄새가 진동하는군. 비켜라, 아니면 여기서 끝장을 보던가!"
+    },
+    {
+      "id": "rogue",
+      "name": "닉스",
+      "title": "밤안개의 그림자",
+      "fullName": "밤안개의 닉스",
+      "className": "그림자 도적",
+      "spriteFrame": 2,
+      "combatRole": "AGILE",
+      "baseAtk": 5,
+      "baseMaxArmor": 1,
+      "baseMaxHp": 18,
+      "startGold": 45,
+      "visionRadius": 4,
+      "aiPersonality": "OPPORTUNIST",
+      "preferredVictory": "DOMINATION",
+      "heroPower": {
+        "id": "shadow_ambush",
+        "name": "기습 일격",
+        "cooldown": 4,
+        "effectType": "AMBUSH_BUFF",
+        "tempAtk": 2,
+        "tempKeywords": ["FIRST_STRIKE"],
+        "killBonusGold": 30,
+        "buffDurationTurns": 3,
+        "description": "다음 1회 교전에 선제타격과 공격력 +2를 얻고, 적 처치 시 +30G를 추가 강탈합니다."
+      },
+      "quote": "긴장 풀라고, 친구. 지금은 네 등 뒤에 칼 꽂을 생각 없으니까… 짭짤한 거래 어때?"
+    },
+    {
+      "id": "archmage",
+      "name": "이졸데",
+      "title": "별읽는 마도사",
+      "fullName": "별읽는 이졸데",
+      "className": "대마도사",
+      "spriteFrame": 3,
+      "combatRole": "MYSTIC",
+      "baseAtk": 4,
+      "baseMaxArmor": 1,
+      "baseMaxHp": 18,
+      "startGold": 35,
+      "visionRadius": 4,
+      "aiPersonality": "EXPLORER",
+      "preferredVictory": "FEAT",
+      "heroPower": {
+        "id": "arcane_bolt",
+        "name": "비전 화살",
+        "cooldown": 5,
+        "effectType": "RANGED_ARCANE_STRIKE",
+        "range": 3,
+        "damageScale": 0.7,
+        "bonusDamage": 0,
+        "ignoreArmor": 1,
+        "description": "거리 3칸 내 적 1명에게 반격 없이 즉시 (내 공격력의 70%, 최소 3, 방어력 1 무시) 원거리 마법 피해를 입힙니다."
+      },
+      "quote": "별들의 궤적이 이미 아르카디아의 주인을 가리키고 있어요. 제 연구를 방해하지 마세요."
+    },
+    {
+      "id": "ranger",
+      "name": "실반",
+      "title": "바람추적자",
+      "fullName": "바람추적자 실반",
+      "className": "정찰가",
+      "spriteFrame": 4,
+      "combatRole": "AGILE",
+      "baseAtk": 4,
+      "baseMaxArmor": 1,
+      "baseMaxHp": 20,
+      "startGold": 30,
+      "visionRadius": 5,
+      "aiPersonality": "EXPLORER",
+      "preferredVictory": "FEAT",
+      "heroPower": {
+        "id": "hawk_eye",
+        "name": "매의 눈",
+        "cooldown": 4,
+        "effectType": "REVEAL_AND_SNIPE",
+        "revealRadius": 8,
+        "tempAtk": 2,
+        "tempKeywords": ["FIRST_STRIKE"],
+        "buffDurationTurns": 3,
+        "description": "반경 8칸 안개를 영구 제거하고 최근접 영물/보물 위치를 탐지하며, 다음 교전 선제타격 및 공격력 +2를 얻습니다."
+      },
+      "quote": "북쪽 화산 지대는 내가 이미 훑어봤소. 지도를 나눌 뜻이 있다면 얘기를 들어보지."
+    },
+    {
+      "id": "diplomat",
+      "name": "발렌틴 경",
+      "title": "황금혀의 귀공자",
+      "fullName": "황금혀 발렌틴 경",
+      "className": "외교관",
+      "spriteFrame": 5,
+      "combatRole": "GUARDIAN",
+      "baseAtk": 3,
+      "baseMaxArmor": 2,
+      "baseMaxHp": 20,
+      "startGold": 65,
+      "visionRadius": 4,
+      "aiPersonality": "DIPLOMAT",
+      "preferredVictory": "DIPLOMATIC",
+      "heroPower": {
+        "id": "royal_decree",
+        "name": "왕실 칙령",
+        "cooldown": 5,
+        "effectType": "DIPLOMATIC_EDICT",
+        "favorGain": 25,
+        "heal": 3,
+        "discountRatio": 0.3,
+        "discountTurns": 5,
+        "description": "인접 또는 가장 가까운 탐사 도시국가의 우호도를 +25 올리고, 체력 +3 회복 및 5턴간 상점/헌납 30% 할인을 받습니다."
+      },
+      "quote": "칼부림은 야만인들의 방식이지요. 다섯 도시의 지지를 얻는 자가 곧 아르카디아의 왕입니다."
+    },
+    {
+      "id": "dark_knight",
+      "name": "벨리온",
+      "title": "심연의 마검",
+      "fullName": "심연의 검 벨리온",
+      "className": "암흑기사",
+      "spriteFrame": 6,
+      "combatRole": "MARTIAL",
+      "baseAtk": 4,
+      "baseMaxArmor": 2,
+      "baseMaxHp": 21,
+      "startGold": 25,
+      "visionRadius": 4,
+      "aiPersonality": "AGGRESSIVE",
+      "preferredVictory": "DOMINATION",
+      "heroPower": {
+        "id": "soul_reap",
+        "name": "영혼 착취",
+        "cooldown": 4,
+        "effectType": "LIFESTEAL_AND_GROW",
+        "tempAtk": 2,
+        "tempKeywords": ["LIFESTEAL"],
+        "killPermMaxHp": 2,
+        "buffDurationTurns": 3,
+        "description": "다음 1회 교전에 흡혈과 공격력 +2를 부여하며, 적 처치 시 영구 최대 체력이 +2 증가합니다."
+      },
+      "quote": "네 영혼도 제법 묵직하군. 내 마검의 그릇을 채우기에 부족함이 없겠어."
+    },
+    {
+      "id": "alchemist",
+      "name": "오르비스",
+      "title": "만능비약의 연성사",
+      "fullName": "만능비약의 오르비스",
+      "className": "연금술사",
+      "spriteFrame": 7,
+      "combatRole": "MYSTIC",
+      "baseAtk": 4,
+      "baseMaxArmor": 1,
+      "baseMaxHp": 19,
+      "startGold": 50,
+      "visionRadius": 4,
+      "aiPersonality": "OPPORTUNIST",
+      "preferredVictory": "FEAT",
+      "heroPower": {
+        "id": "golden_elixir",
+        "name": "황금 비약",
+        "cooldown": 5,
+        "effectType": "TRANSMUTE_ELIXIR",
+        "heal": 7,
+        "goldCostForPermAtk": 40,
+        "permAtkGain": 1,
+        "description": "즉시 체력을 +7 회복하고 방어력을 리필합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +1을 얻습니다."
+      },
+      "quote": "특제 회복약? 영구 근력 비약? 금화만 충분하다면 등가교환은 언제든 환영이라네!"
+    }
+  ],
+  "monsters": [
+    {
+      "id": "goblin_scout",
+      "name": "야생 고블린 정찰병",
+      "tier": 1,
+      "spriteFrame": 8,
+      "category": "WILD",
+      "atk": 3,
+      "maxArmor": 0,
+      "maxHp": 7,
+      "keywords": [],
+      "goldReward": 18,
+      "xpReward": 18,
+      "gearDropChance": 0.15
+    },
+    {
+      "id": "goblin_bandit",
+      "name": "고블린 도적단 두목",
+      "tier": 1,
+      "spriteFrame": 8,
+      "category": "CAMP",
+      "atk": 4,
+      "maxArmor": 1,
+      "maxHp": 10,
+      "keywords": [],
+      "goldReward": 30,
+      "xpReward": 26,
+      "gearDropChance": 0.55
+    },
+    {
+      "id": "wild_orc",
+      "name": "황무지 오크 약탈병",
+      "tier": 2,
+      "spriteFrame": 9,
+      "category": "WILD",
+      "atk": 6,
+      "maxArmor": 1,
+      "maxHp": 14,
+      "keywords": [],
+      "goldReward": 38,
+      "xpReward": 36,
+      "gearDropChance": 0.35
+    },
+    {
+      "id": "orc_warlord",
+      "name": "오크 전쟁군주",
+      "tier": 2,
+      "spriteFrame": 9,
+      "category": "CAMP",
+      "atk": 7,
+      "maxArmor": 2,
+      "maxHp": 18,
+      "keywords": [],
+      "goldReward": 65,
+      "xpReward": 50,
+      "gearDropChance": 0.85
+    },
+    {
+      "id": "guard_captain",
+      "name": "도시국가 수비대장",
+      "tier": 3,
+      "spriteFrame": 10,
+      "category": "CITY_GUARD",
+      "atk": 9,
+      "maxArmor": 3,
+      "maxHp": 28,
+      "keywords": ["DIVINE_SHIELD"],
+      "goldReward": 150,
+      "xpReward": 75,
+      "gearDropChance": 1.0,
+      "plunderNotoriety": 180
+    },
+    {
+      "id": "ancient_dragon",
+      "name": "고대 적룡 월드보스",
+      "tier": 4,
+      "spriteFrame": 11,
+      "category": "WORLD_BOSS",
+      "atk": 11,
+      "maxArmor": 3,
+      "maxHp": 38,
+      "keywords": ["PIERCE"],
+      "goldReward": 200,
+      "xpReward": 120,
+      "gearDropChance": 1.0,
+      "dropsBossSpiritRelic": true
+    }
+  ],
+  "gearCatalog": [
+    {
+      "id": "iron_sword",
+      "name": "강철 장검",
+      "rarity": "COMMON",
+      "powerScore": 2,
+      "spriteFrame": 15,
+      "price": 60,
+      "atk": 1,
+      "maxArmor": 0,
+      "maxHp": 0
+    },
+    {
+      "id": "oak_buckler",
+      "name": "참나무 둥근방패",
+      "rarity": "COMMON",
+      "powerScore": 2,
+      "spriteFrame": 15,
+      "price": 60,
+      "atk": 0,
+      "maxArmor": 1,
+      "maxHp": 2
+    },
+    {
+      "id": "hunter_longbow",
+      "name": "사냥꾼의 각궁",
+      "rarity": "COMMON",
+      "powerScore": 3,
+      "spriteFrame": 15,
+      "price": 70,
+      "atk": 2,
+      "maxArmor": 0,
+      "maxHp": 0
+    },
+    {
+      "id": "chainmail_vest",
+      "name": "강철 사슬갑옷",
+      "rarity": "COMMON",
+      "powerScore": 3,
+      "spriteFrame": 15,
+      "price": 75,
+      "atk": 0,
+      "maxArmor": 2,
+      "maxHp": 0
+    },
+    {
+      "id": "knight_halberd",
+      "name": "기사의 미늘창",
+      "rarity": "RARE",
+      "powerScore": 5,
+      "spriteFrame": 15,
+      "price": 105,
+      "atk": 2,
+      "maxArmor": 1,
+      "maxHp": 0
+    },
+    {
+      "id": "guardian_shield",
+      "name": "수호자의 성방패",
+      "rarity": "RARE",
+      "powerScore": 5,
+      "spriteFrame": 15,
+      "price": 110,
+      "atk": 0,
+      "maxArmor": 2,
+      "maxHp": 4
+    },
+    {
+      "id": "blood_greataxe",
+      "name": "선혈의 전투도끼",
+      "rarity": "RARE",
+      "powerScore": 6,
+      "spriteFrame": 15,
+      "price": 120,
+      "atk": 3,
+      "maxArmor": 0,
+      "maxHp": 0
+    },
+    {
+      "id": "mithril_cuirass",
+      "name": "미스릴 흉갑",
+      "rarity": "RARE",
+      "powerScore": 7,
+      "spriteFrame": 15,
+      "price": 130,
+      "atk": 1,
+      "maxArmor": 3,
+      "maxHp": 2
+    },
+    {
+      "id": "runed_warplate",
+      "name": "룬문자 전신갑주",
+      "rarity": "EPIC",
+      "powerScore": 9,
+      "spriteFrame": 15,
+      "price": 160,
+      "atk": 1,
+      "maxArmor": 3,
+      "maxHp": 6
+    },
+    {
+      "id": "dragonbane_lance",
+      "name": "용살자의 성창",
+      "rarity": "EPIC",
+      "powerScore": 9,
+      "spriteFrame": 15,
+      "price": 165,
+      "atk": 3,
+      "maxArmor": 1,
+      "maxHp": 4
+    }
+  ],
+  "spiritRelics": {
+    "totalCount": 8,
+    "auraThreshold": 2,
+    "scheduledDescentTurns": [50, 90, 130],
+    "catalog": [
+      {
+        "id": "relic_ignis_fang",
+        "name": "적룡왕의 심장검 이그니스",
+        "source": "BOSS_DUNGEON",
+        "descentTurn": 0,
+        "spriteFrame": 13,
+        "atk": 5,
+        "maxArmor": 2,
+        "maxHp": 4,
+        "keywords": ["PIERCE"],
+        "description": "공격력 +5, 매턴 방어력 +2, 최대체력 +4, 관통 부여."
+      },
+      {
+        "id": "relic_aegis_crown",
+        "name": "천공제의 성관 아이기스",
+        "source": "BOSS_DUNGEON",
+        "descentTurn": 0,
+        "spriteFrame": 12,
+        "atk": 3,
+        "maxArmor": 5,
+        "maxHp": 6,
+        "keywords": ["DIVINE_SHIELD"],
+        "shieldRefreshTurns": 6,
+        "description": "공격력 +3, 매턴 방어력 +5, 최대체력 +6, 보호막(6턴마다 재충전) 부여."
+      },
+      {
+        "id": "relic_abyss_reaver",
+        "name": "심연포식자 그림리퍼",
+        "source": "BOSS_DUNGEON",
+        "descentTurn": 0,
+        "spriteFrame": 13,
+        "atk": 4,
+        "maxArmor": 3,
+        "maxHp": 4,
+        "keywords": ["LIFESTEAL"],
+        "description": "공격력 +4, 매턴 방어력 +3, 최대체력 +4, 흡혈 부여."
+      },
+      {
+        "id": "relic_storm_blade",
+        "name": "뇌신검 발키리온",
+        "source": "INITIAL_ALTAR",
+        "descentTurn": 1,
+        "spriteFrame": 13,
+        "atk": 4,
+        "maxArmor": 2,
+        "maxHp": 2,
+        "keywords": ["FIRST_STRIKE"],
+        "description": "공격력 +4, 매턴 방어력 +2, 최대체력 +2, 선제타격 부여."
+      },
+      {
+        "id": "relic_titan_regalia",
+        "name": "거신왕의 금강보주",
+        "source": "SCHEDULED_DESCENT",
+        "descentTurn": 130,
+        "spriteFrame": 12,
+        "atk": 3,
+        "maxArmor": 4,
+        "maxHp": 6,
+        "keywords": ["DIVINE_SHIELD"],
+        "shieldRefreshTurns": 8,
+        "description": "[T130 강림] 공격력 +3, 매턴 방어력 +4, 최대체력 +6, 보호막(8턴마다 재충전) 부여."
+      },
+      {
+        "id": "relic_crimson_grail",
+        "name": "영생의 선혈성배",
+        "source": "SCHEDULED_DESCENT",
+        "descentTurn": 50,
+        "spriteFrame": 12,
+        "atk": 3,
+        "maxArmor": 3,
+        "maxHp": 6,
+        "keywords": ["LIFESTEAL"],
+        "description": "[T50 강림] 공격력 +3, 매턴 방어력 +3, 최대체력 +6, 흡혈 부여."
+      },
+      {
+        "id": "relic_void_spear",
+        "name": "차원파괴창 롱기누스",
+        "source": "SCHEDULED_DESCENT",
+        "descentTurn": 90,
+        "spriteFrame": 13,
+        "atk": 5,
+        "maxArmor": 2,
+        "maxHp": 2,
+        "keywords": ["PIERCE", "FIRST_STRIKE"],
+        "description": "[T90 강림] 공격력 +5, 매턴 방어력 +2, 최대체력 +2, 관통 및 선제타격 부여."
+      },
+      {
+        "id": "relic_sovereign_diadem",
+        "name": "아르카디아 패왕의 면류관",
+        "source": "VAULT_GUARD",
+        "descentTurn": 0,
+        "spriteFrame": 12,
+        "atk": 4,
+        "maxArmor": 4,
+        "maxHp": 8,
+        "keywords": ["FIRST_STRIKE", "LIFESTEAL"],
+        "description": "[제국 비고 수호] 공격력 +4, 매턴 방어력 +4, 최대체력 +8, 선제타격 및 흡혈 부여."
+      }
+    ]
+  },
+  "cityStates": {
+    "initialFavor": 10,
+    "minFavor": 0,
+    "maxFavor": 100,
+    "suzerainThreshold": 40,
+    "donateGoldCost": 35,
+    "donateFavorGain": 18,
+    "buyGearCost": 75,
+    "ruinedRecoveryTurns": 25,
+    "plunderRewardGold": 150,
+    "plunderNotoriety": 180,
+    "questTypes": [
+      {
+        "type": "SLAY_CAMP",
+        "name": "인근 야만인 야영지 토벌",
+        "favorGain": 25,
+        "xpGain": 25
+      },
+      {
+        "type": "HUNT_BOUNTY",
+        "name": "대륙 현상수배 약탈자 처단",
+        "favorGain": 30,
+        "xpGain": 35
+      },
+      {
+        "type": "TRIBUTE_GOLD",
+        "name": "도시 재건 발전 기금 헌납",
+        "goldCost": 45,
+        "favorGain": 24,
+        "xpGain": 20
+      }
+    ],
+    "list": [
+      {
+        "id": "ironhold",
+        "type": "MILITARY",
+        "name": "철벽요새 아이언홀드",
+        "tileId": 8,
+        "bannerColor": "#e05252",
+        "suzerainBonus": {
+          "atk": 2,
+          "maxArmor": 1,
+          "maxHp": 0,
+          "description": "공격력 +2, 최대 방어력 +1"
+        }
+      },
+      {
+        "id": "goldharbor",
+        "type": "COMMERCE",
+        "name": "황금항구 골드하버",
+        "tileId": 9,
+        "bannerColor": "#d4af37",
+        "suzerainBonus": {
+          "atk": 0,
+          "maxArmor": 0,
+          "maxHp": 0,
+          "goldPer10Turns": 30,
+          "shopDiscount": 0.25,
+          "description": "매 10턴마다 배당금 +30G 및 도시 거래 25% 할인"
+        }
+      },
+      {
+        "id": "astral_spire",
+        "type": "MAGIC",
+        "name": "창공비전탑 아스트랄",
+        "tileId": 10,
+        "bannerColor": "#5aa9e6",
+        "suzerainBonus": {
+          "atk": 1,
+          "maxArmor": 0,
+          "maxHp": 0,
+          "cooldownReduction": 1,
+          "visionBonus": 1,
+          "description": "공격력 +1, 고유 영능 쿨타임 -1턴(최소 2턴), 시야 +1칸"
+        }
+      },
+      {
+        "id": "solaris_sanctum",
+        "type": "FAITH",
+        "name": "태양성소 솔라리스",
+        "tileId": 11,
+        "bannerColor": "#f4d35e",
+        "suzerainBonus": {
+          "atk": 0,
+          "maxArmor": 1,
+          "maxHp": 0,
+          "shieldEveryNTurns": 6,
+          "hpRegenPerTurn": 2,
+          "description": "최대 방어력 +1, 매 턴 체력 +2 재생, 6턴마다 보호막 자동 축복"
+        }
+      },
+      {
+        "id": "vulcan_forge",
+        "type": "INDUSTRY",
+        "name": "용광로성채 불칸",
+        "tileId": 12,
+        "bannerColor": "#ff8c42",
+        "suzerainBonus": {
+          "atk": 0,
+          "maxArmor": 2,
+          "maxHp": 6,
+          "description": "최대 방어력 +2, 최대 체력 +6"
+        }
+      }
+    ]
+  },
+  "encounters": {
+    "triggerDistance": 1,
+    "truceDurationTurns": 25,
+    "choices": [
+      {
+        "id": "SHARE_MAP",
+        "label": "지도 교환",
+        "description": "서로 탐사한 대륙 지도를 공유하고 우호도를 높입니다."
+      },
+      {
+        "id": "TRADE",
+        "label": "물물교환 (거래)",
+        "description": "금화를 지불해 상대의 여분 장비나 회복 물약을 구매합니다."
+      },
+      {
+        "id": "TRUCE_ALLY",
+        "label": "임시 동맹 (25턴 불가침)",
+        "description": "25턴간 서로 공격하지 않고 시야를 공유합니다. (교활한 영웅은 배신 가능)"
+      },
+      {
+        "id": "DUEL",
+        "label": "1:1 결투 / 기습",
+        "description": "즉시 1:1 교전을 개시합니다! 처치 시 일반 장비 100% 및 영물 50% 강탈!"
+      },
+      {
+        "id": "PASS_BY",
+        "label": "경계하며 지나가기",
+        "description": "싸움을 피하고 물러납니다. (호전적 영웅이거나 현상수배 중이면 기습당할 수 있음)"
+      }
+    ]
+  },
+  "victories": {
+    "DOMINATION": {
+      "id": "DOMINATION",
+      "name": "패권 승리",
+      "description": "경쟁 영웅 7명을 모두 제압하고 아르카디아 최후의 생존 영웅 등극"
+    },
+    "FEAT": {
+      "id": "FEAT",
+      "name": "영물·위업 승리",
+      "minBossKills": 3,
+      "minSpiritRelics": 5,
+      "altMinBossKills": 3,
+      "altMinSpiritRelics": 5,
+      "ascensionTurnsRequired": 6,
+      "description": "고대 적룡 3마리 전부+영물 5개 확보 후 6턴 영물 대각성 수성 완료"
+    },
+    "DIPLOMATIC": {
+      "id": "DIPLOMATIC",
+      "name": "외교 승리",
+      "requiredSuzerainCities": 3,
+      "coronationTurnsRequired": 6,
+      "description": "5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 6턴 대관식 수성 완료"
+    },
+    "SCORE": {
+      "id": "SCORE",
+      "name": "연대기 점수 승리",
+      "turnLimit": 360,
+      "weights": {
+        "perLevel": 35,
+        "perHeroKill": 140,
+        "perBossKill": 180,
+        "perSpiritRelic": 160,
+        "perGear": 25,
+        "perSuzerain": 110,
+        "perMonsterKill": 12,
+        "perShrine": 18,
+        "perQuest": 35,
+        "goldFactor": 0.25,
+        "explorePercentFactor": 100
+      },
+      "description": "360턴 종료 시 생존 영웅 중 종합 대륙 위업 점수 1위 달성"
+    }
+  }
+}

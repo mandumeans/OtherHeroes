@@ -1,0 +1,1676 @@
+/**
+ * Other Heroes (그 외의 영웅들) — Phaser 3 Square Continent Scene (`src/scene.js`)
+ * Implements `BootScene` (Zero-CORS Base64 PNG SpriteSheet registration) and
+ * `WorldScene` (36x36 Square Continent, 3-Stage Fog of War, Global Spirit Relic &
+ * Resonance Aura Beacons, Hearthstone-style On-Map Badges, 1:1 Bump Lunge Choreography,
+ * and 1-Second `previewClash` Tactical Hover Data).
+ */
+(function (root, factory) {
+  var api = factory(root);
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  }
+  if (root) {
+    root.OtherHeroesScene = api;
+  }
+  if (typeof window !== 'undefined') {
+    window.OtherHeroesScene = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function (root) {
+  'use strict';
+
+  var TILE_SIZE = 64;
+  var activeGame = null;
+  var activeWorldScene = null;
+  var sceneCallbacks = {
+    onReady: null,
+    onTileClick: null,
+    onCityClick: null,
+    onTargetPowerClick: null,
+    onTileHover: null,
+    onTileOut: null
+  };
+
+  function getTypes() {
+    if (root && root.OtherHeroesTypes) return root.OtherHeroesTypes;
+    if (typeof require === 'function') {
+      try {
+        return require('./types.js');
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function getAudio() {
+    if (root && root.OtherHeroesAudio) return root.OtherHeroesAudio;
+    return null;
+  }
+
+  function getAssetBundle() {
+    if (root && root.SnowmanAssetBundle) return root.SnowmanAssetBundle;
+    if (typeof window !== 'undefined' && window.SnowmanAssetBundle) return window.SnowmanAssetBundle;
+    if (typeof require === 'function') {
+      try {
+        return require('./assets-bundle.js');
+      } catch (e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // ============================================================================
+  // PURE STATE QUERIES & 1-SECOND CLASH PREVIEW BUILDER
+  // ============================================================================
+
+  function getPlayerHero(state) {
+    if (!state || !Array.isArray(state.heroes)) return null;
+    for (var i = 0; i < state.heroes.length; i++) {
+      var h = state.heroes[i];
+      if (h && (h.isPlayer || h.id === state.playerId)) return h;
+    }
+    return state.heroes[0] || null;
+  }
+
+  function getHeroById(state, heroId) {
+    if (!state || !heroId || !Array.isArray(state.heroes)) return null;
+    for (var i = 0; i < state.heroes.length; i++) {
+      if (state.heroes[i] && state.heroes[i].id === heroId) return state.heroes[i];
+    }
+    return null;
+  }
+
+  function getTileCell(state, x, y) {
+    if (!state || !Array.isArray(state.grid)) return null;
+    if (y < 0 || y >= state.grid.length) return null;
+    var row = state.grid[y];
+    if (!Array.isArray(row) || x < 0 || x >= row.length) return null;
+    return row[x] || null;
+  }
+
+  function getTileFog(state, x, y, cell) {
+    var c = cell || getTileCell(state, x, y);
+    if (c && typeof c.fog === 'number') return c.fog;
+    if (state && state.fogGrid && state.fogGrid[y] && typeof state.fogGrid[y][x] === 'number') {
+      return state.fogGrid[y][x];
+    }
+    return 0;
+  }
+
+  function getTileId(cell) {
+    if (!cell) return 0;
+    if (typeof cell.tileId === 'number') return cell.tileId;
+    if (typeof cell.type === 'number') return cell.type;
+    return 0;
+  }
+
+  function getCityAt(state, x, y) {
+    if (!state || !Array.isArray(state.cityStates)) return null;
+    for (var i = 0; i < state.cityStates.length; i++) {
+      var c = state.cityStates[i];
+      if (c && c.x === x && c.y === y) return c;
+    }
+    return null;
+  }
+
+  function getAliveMonsterAt(state, x, y) {
+    if (!state || !Array.isArray(state.monsters)) return null;
+    for (var i = 0; i < state.monsters.length; i++) {
+      var m = state.monsters[i];
+      if (m && m.alive !== false && (typeof m.hp !== 'number' || m.hp > 0) && m.x === x && m.y === y) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  function getAliveRivalAt(state, x, y) {
+    if (!state || !Array.isArray(state.heroes)) return null;
+    var player = getPlayerHero(state);
+    for (var i = 0; i < state.heroes.length; i++) {
+      var h = state.heroes[i];
+      if (!h || !h.alive) continue;
+      if (player && h.id === player.id) continue;
+      if (h.x === x && h.y === y) return h;
+    }
+    return null;
+  }
+
+  function getUnclaimedWorldRelicAt(state, x, y) {
+    if (!state || !Array.isArray(state.worldRelics)) return null;
+    for (var i = 0; i < state.worldRelics.length; i++) {
+      var wr = state.worldRelics[i];
+      if (wr && !wr.claimed && !wr.collected && wr.x === x && wr.y === y) {
+        return wr;
+      }
+    }
+    return null;
+  }
+
+  function normalizeMonsterCombatant(m, T) {
+    var safeInt = T ? T.safeInt : function (v, f) { return Number.isFinite(v) ? Math.trunc(v) : (f || 0); };
+    var kw = Array.isArray(m.keywords) ? m.keywords.slice() : [];
+    var hasShield = Boolean(m.shield || kw.indexOf('DIVINE_SHIELD') !== -1);
+    var maxArm = Math.max(0, safeInt(m.maxArmor !== undefined ? m.maxArmor : m.armor, 0));
+    var arm = Math.max(0, safeInt(m.armor !== undefined ? m.armor : maxArm, maxArm));
+    var maxHp = Math.max(1, safeInt(m.maxHp !== undefined ? m.maxHp : m.hp, 10));
+    var hp = Math.max(1, safeInt(m.hp, maxHp));
+    return {
+      atk: Math.max(1, safeInt(m.atk, 3)),
+      armor: arm,
+      maxArmor: maxArm,
+      hp: hp,
+      maxHp: maxHp,
+      shield: hasShield,
+      keywords: kw,
+      combatRole: null,
+      isHero: false
+    };
+  }
+
+  function normalizeHeroCombatant(h, T) {
+    var safeInt = T ? T.safeInt : function (v, f) { return Number.isFinite(v) ? Math.trunc(v) : (f || 0); };
+    var kw = Array.isArray(h.keywords) ? h.keywords.slice() : [];
+    if (h.tempBuff && Array.isArray(h.tempBuff.keywords)) {
+      for (var i = 0; i < h.tempBuff.keywords.length; i++) {
+        if (kw.indexOf(h.tempBuff.keywords[i]) === -1) kw.push(h.tempBuff.keywords[i]);
+      }
+    }
+    var hasShield = Boolean(h.shield);
+    var maxArm = Math.max(0, safeInt(h.maxArmor, 0));
+    var arm = Math.max(0, safeInt(h.armor !== undefined ? h.armor : maxArm, maxArm));
+    var maxHp = Math.max(1, safeInt(h.maxHp, 20));
+    var hp = Math.max(0, safeInt(h.hp, maxHp));
+    return {
+      atk: Math.max(1, safeInt(h.atk, 4)),
+      armor: arm,
+      maxArmor: maxArm,
+      hp: hp,
+      maxHp: maxHp,
+      shield: hasShield,
+      keywords: kw,
+      combatRole: h.combatRole || null,
+      isHero: true
+    };
+  }
+
+  /**
+   * Builds tactical hover & 1-second clash preview data for tile `(tx, ty)`.
+   */
+  function buildClashTooltipData(state, tx, ty) {
+    var T = getTypes();
+    if (!T || !state || !T.inBounds(tx, ty, state.width, state.height)) return null;
+
+    var cell = getTileCell(state, tx, ty);
+    var fog = getTileFog(state, tx, ty, cell);
+    var tileId = getTileId(cell);
+    var tileMeta = T.TILE_METADATA[tileId] || T.TILE_METADATA[0];
+    var player = getPlayerHero(state);
+    var worldRelic = getUnclaimedWorldRelicAt(state, tx, ty);
+    var rival = getAliveRivalAt(state, tx, ty);
+    var monster = getAliveMonsterAt(state, tx, ty);
+    var city = getCityAt(state, tx, ty);
+
+    var result = {
+      x: tx,
+      y: ty,
+      fog: fog,
+      tileId: tileId,
+      terrainName: fog === T.FOG_STATES.UNEXPLORED ? '미탐사 암흑 지대' : tileMeta.name,
+      restHeal: fog === T.FOG_STATES.UNEXPLORED ? 0 : tileMeta.restHeal,
+      passable: fog === T.FOG_STATES.UNEXPLORED ? true : tileMeta.passable,
+      trace: fog !== T.FOG_STATES.UNEXPLORED && cell && cell.trace ? cell.trace : null,
+      hasTombstone: Boolean(fog !== T.FOG_STATES.UNEXPLORED && cell && cell.hasTombstone),
+      springCooldown: fog !== T.FOG_STATES.UNEXPLORED && cell && cell.springCooldown ? T.safeInt(cell.springCooldown, 0) : 0,
+      worldRelic: null,
+      auraRivalInFog: null,
+      cityInfo: null,
+      combatPreview: null
+    };
+
+    if (worldRelic) {
+      var relicDef = T.SPIRIT_RELIC_BY_ID[worldRelic.relicId || worldRelic.id] || worldRelic;
+      result.worldRelic = {
+        name: relicDef.name || '고대 영물',
+        description: relicDef.description || '',
+        atk: T.safeInt(relicDef.atk, 0),
+        maxArmor: T.safeInt(relicDef.maxArmor, 0),
+        maxHp: T.safeInt(relicDef.maxHp, 0),
+        spriteFrame: T.safeInt(relicDef.spriteFrame, T.SPRITE_FRAMES.RELIC_CROWN)
+      };
+    }
+
+    if (rival && fog !== T.FOG_STATES.VISIBLE && (rival.hasRelicAura || (Array.isArray(rival.spiritRelics) && rival.spiritRelics.length >= 2))) {
+      result.auraRivalInFog = {
+        name: rival.fullName || rival.name,
+        className: rival.className,
+        relicCount: Array.isArray(rival.spiritRelics) ? rival.spiritRelics.length : 2
+      };
+    }
+
+    if (city && fog !== T.FOG_STATES.UNEXPLORED) {
+      var suzHero = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
+      var myFavor = player && city.favorByHero ? T.safeInt(city.favorByHero[player.id], 0) : 0;
+      result.cityInfo = {
+        id: city.id,
+        name: city.name,
+        type: city.type,
+        bannerColor: city.bannerColor || '#d4af37',
+        isRuined: Boolean(city.isRuined),
+        ruinedTurnsLeft: T.safeInt(city.ruinedTurnsLeft, 0),
+        suzerainName: suzHero ? suzHero.name : null,
+        myFavor: myFavor,
+        bonusDesc: city.suzerainBonus ? city.suzerainBonus.description : ''
+      };
+    }
+
+    // 1-Second Combat Preview for visible AI Rival or Monster/Dragon
+    if (player && player.alive && fog === T.FOG_STATES.VISIBLE && (rival || monster)) {
+      var pCombatant = normalizeHeroCombatant(player, T);
+      var targetCombatant = rival ? normalizeHeroCombatant(rival, T) : normalizeMonsterCombatant(monster, T);
+      var clash = T.previewClash(pCombatant, targetCombatant);
+      var affinity = rival ? T.getAffinityAdvantage(player.combatRole, rival.combatRole) : { hasAdvantage: false, isDisadvantaged: false, bonusAtk: 0, ignoreArmor: 0 };
+
+      // Estimate rounds to kill
+      var dmgPerTurn = Math.max(1, targetCombatant.hp - clash.defenderAfter.hp);
+      var estTurns = clash.defenderAfter.died ? 1 : Math.min(9, 1 + Math.ceil(clash.defenderAfter.hp / dmgPerTurn));
+
+      var lootHint = '';
+      if (rival) {
+        var gCount = Array.isArray(rival.equipments) ? rival.equipments.length : 0;
+        var rCount = Array.isArray(rival.spiritRelics) ? rival.spiritRelics.length : 0;
+        var stealGold = Math.floor(T.safeInt(rival.gold, 0) * 0.5);
+        var bounty = T.safeInt(rival.notoriety, 0);
+        lootHint = '장비 ' + gCount + '종 100% 흡수 · 영물 ' + rCount + '개(50% 강탈/50% 증발) · +' + stealGold + 'G' + (bounty > 0 ? ' + 현상금 ' + bounty + 'G' : '');
+      } else if (monster) {
+        var isBoss = monster.category === 'WORLD_BOSS' || monster.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
+        lootHint = '+' + T.safeInt(monster.goldReward, 20) + 'G · +' + T.safeInt(monster.xpReward, 20) + 'XP' +
+          (isBoss ? ' · 고급장비 확정 + 👑 보스 수호 영물 획득!' : ' · 장비 드랍 ' + Math.round((monster.gearDropChance || 0) * 100) + '%');
+      }
+
+      result.combatPreview = {
+        isRival: Boolean(rival),
+        targetId: rival ? rival.id : monster.id,
+        targetName: rival ? (rival.fullName || rival.name) : monster.name,
+        targetClass: rival ? rival.className : (monster.category === 'WORLD_BOSS' ? '고대 월드보스' : '야생 몬스터'),
+        targetLevel: rival ? T.safeInt(rival.level, 1) : T.safeInt(monster.tier, 1),
+        spriteFrame: T.safeInt(rival ? rival.spriteFrame : monster.spriteFrame, 8),
+        playerRoleLabel: T.COMBAT_ROLE_LABELS[player.combatRole] || '',
+        targetRoleLabel: rival ? (T.COMBAT_ROLE_LABELS[rival.combatRole] || '') : '몬스터',
+        hasAdvantage: affinity.hasAdvantage,
+        isDisadvantaged: affinity.isDisadvantaged,
+        playerStats: pCombatant,
+        targetStats: targetCombatant,
+        clash: clash,
+        estTurns: estTurns,
+        truceTurns: rival && player.truces ? T.safeInt(player.truces[rival.id], 0) : 0,
+        lootHint: lootHint
+      };
+    }
+
+    return result;
+  }
+
+  /**
+   * 4-directional BFS to find the immediate cardinal step `(dx, dy)` toward `(targetX, targetY)`.
+   */
+  function findNextStepBfs(state, startX, startY, targetX, targetY) {
+    var T = getTypes();
+    if (!T || !state) return null;
+    if (startX === targetX && startY === targetY) return null;
+
+    var w = T.safeInt(state.width, 36);
+    var h = T.safeInt(state.height, 36);
+    if (!T.inBounds(targetX, targetY, w, h)) return null;
+
+    // Direct cardinal neighbor shortcut
+    if (T.manhattanDist(startX, startY, targetX, targetY) === 1) {
+      var ddx = targetX - startX;
+      var ddy = targetY - startY;
+      var destCell = getTileCell(state, targetX, targetY);
+      var destFog = getTileFog(state, targetX, targetY, destCell);
+      var destTileId = getTileId(destCell);
+      if (destFog === T.FOG_STATES.UNEXPLORED || T.isTilePassable(destTileId) || getAliveMonsterAt(state, targetX, targetY) || getAliveRivalAt(state, targetX, targetY)) {
+        return { dx: ddx, dy: ddy, nextX: targetX, nextY: targetY };
+      }
+      return null;
+    }
+
+    var visited = new Uint8Array(w * h);
+    var firstStepIdx = new Int16Array(w * h);
+    for (var i = 0; i < firstStepIdx.length; i++) firstStepIdx[i] = -1;
+
+    var queueX = [];
+    var queueY = [];
+    var startIdx = startY * w + startX;
+    visited[startIdx] = 1;
+
+    var dirs = T.CARDINAL_DIRS;
+    for (var d = 0; d < dirs.length; d++) {
+      var nx = startX + dirs[d].dx;
+      var ny = startY + dirs[d].dy;
+      if (!T.inBounds(nx, ny, w, h)) continue;
+      var cell = getTileCell(state, nx, ny);
+      var fog = getTileFog(state, nx, ny, cell);
+      var tileId = getTileId(cell);
+
+      var isDest = nx === targetX && ny === targetY;
+      var passable = fog === T.FOG_STATES.UNEXPLORED || T.isTilePassable(tileId);
+      if (!passable && !isDest) continue;
+
+      // Avoid stepping accidentally into an adjacent visible monster/rival when pathing to a distant tile
+      if (!isDest && fog === T.FOG_STATES.VISIBLE) {
+        if (getAliveMonsterAt(state, nx, ny) || getAliveRivalAt(state, nx, ny)) continue;
+      }
+
+      var nIdx = ny * w + nx;
+      visited[nIdx] = 1;
+      firstStepIdx[nIdx] = d;
+      if (isDest) {
+        return { dx: dirs[d].dx, dy: dirs[d].dy, nextX: nx, nextY: ny };
+      }
+      queueX.push(nx);
+      queueY.push(ny);
+    }
+
+    var head = 0;
+    while (head < queueX.length) {
+      var cx = queueX[head];
+      var cy = queueY[head];
+      head++;
+      var cIdx = cy * w + cx;
+      var rootDirIdx = firstStepIdx[cIdx];
+
+      for (var k = 0; k < dirs.length; k++) {
+        var tx = cx + dirs[k].dx;
+        var ty = cy + dirs[k].dy;
+        if (!T.inBounds(tx, ty, w, h)) continue;
+        var tIdx = ty * w + tx;
+        if (visited[tIdx]) continue;
+
+        var tCell = getTileCell(state, tx, ty);
+        var tFog = getTileFog(state, tx, ty, tCell);
+        var tId = getTileId(tCell);
+        var reached = tx === targetX && ty === targetY;
+        var canWalk = tFog === T.FOG_STATES.UNEXPLORED || T.isTilePassable(tId);
+        if (!canWalk && !reached) continue;
+
+        if (!reached && tFog === T.FOG_STATES.VISIBLE) {
+          if (getAliveMonsterAt(state, tx, ty) || getAliveRivalAt(state, tx, ty)) continue;
+        }
+
+        visited[tIdx] = 1;
+        firstStepIdx[tIdx] = rootDirIdx;
+        if (reached) {
+          var chosen = dirs[rootDirIdx];
+          return { dx: chosen.dx, dy: chosen.dy, nextX: startX + chosen.dx, nextY: startY + chosen.dy };
+        }
+        queueX.push(tx);
+        queueY.push(ty);
+      }
+    }
+
+    return null;
+  }
+
+  // ============================================================================
+  // PHASER 3 `BootScene` & `WorldScene` DEFINITIONS
+  // ============================================================================
+
+  var BootScene = null;
+  var WorldScene = null;
+
+  if (typeof Phaser !== 'undefined' && Phaser.Scene) {
+    BootScene = class BootScene extends Phaser.Scene {
+      constructor() {
+        super({ key: 'BootScene' });
+      }
+
+      create() {
+        var scene = this;
+        var bundle = getAssetBundle();
+        if (!bundle || !bundle.PNG_TEXTURES || !bundle.PNG_TEXTURES.tileset_clean || !bundle.PNG_TEXTURES.spritesheet_clean) {
+          console.error('[BootScene] Missing SnowmanAssetBundle PNG_TEXTURES.');
+          return;
+        }
+
+        if (scene.textures.exists('tileset_clean') && scene.textures.exists('spritesheet_clean')) {
+          scene.scene.start('WorldScene');
+          return;
+        }
+
+        var tileImg = new Image();
+        tileImg.onload = function () {
+          if (!scene.textures.exists('tileset_clean')) {
+            scene.textures.addSpriteSheet('tileset_clean', tileImg, {
+              frameWidth: bundle.TILESET_CONFIG ? bundle.TILESET_CONFIG.frameWidth : 64,
+              frameHeight: bundle.TILESET_CONFIG ? bundle.TILESET_CONFIG.frameHeight : 64
+            });
+          }
+          var spriteImg = new Image();
+          spriteImg.onload = function () {
+            if (!scene.textures.exists('spritesheet_clean')) {
+              scene.textures.addSpriteSheet('spritesheet_clean', spriteImg, {
+                frameWidth: bundle.SPRITE_CONFIG ? bundle.SPRITE_CONFIG.frameWidth : 96,
+                frameHeight: bundle.SPRITE_CONFIG ? bundle.SPRITE_CONFIG.frameHeight : 96
+              });
+            }
+            scene.scene.start('WorldScene');
+          };
+          spriteImg.src = bundle.PNG_TEXTURES.spritesheet_clean.dataUri;
+        };
+        tileImg.src = bundle.PNG_TEXTURES.tileset_clean.dataUri;
+      }
+    };
+
+    WorldScene = class WorldScene extends Phaser.Scene {
+      constructor() {
+        super({ key: 'WorldScene' });
+        this.mapWidth = 36;
+        this.mapHeight = 36;
+        this.tileImages = [];
+        this.fogOverlays = [];
+        this.tombstonePool = [];
+        this.tracePipPool = [];
+        this.cityBannerMap = {};
+        this.unitViewMap = {};
+        this.relicBeaconMap = {};
+        this.auraBeaconMap = {};
+        this.powerRangeMarkers = [];
+        this.currentState = null;
+        this.prevEntityPositions = {};
+        this.lastAnimatedCombatKey = null;
+        this.targetingHeroPower = false;
+        this.hoveredTile = { x: -1, y: -1 };
+        this.dragState = { down: false, moved: false, startX: 0, startY: 0, camX: 0, camY: 0 };
+        this.pulsePhase = 0;
+        this.initialCameraCentered = false;
+      }
+
+      create() {
+        activeWorldScene = this;
+        var worldPxW = this.mapWidth * TILE_SIZE;
+        var worldPxH = this.mapHeight * TILE_SIZE;
+
+        this.cameras.main.setBackgroundColor('#0c0a14');
+        this.cameras.main.setBounds(-TILE_SIZE * 2, -TILE_SIZE * 2, worldPxW + TILE_SIZE * 4, worldPxH + TILE_SIZE * 4);
+        this.cameras.main.setZoom(0.95);
+        this.cameras.main.roundPixels = true;
+
+        this.buildTerrainGrid();
+
+        // Hover cursor highlight frame
+        this.hoverCursor = this.add.rectangle(0, 0, TILE_SIZE - 2, TILE_SIZE - 2);
+        this.hoverCursor.setStrokeStyle(2.5, 0xf3d26b, 0.95);
+        this.hoverCursor.isFilled = false;
+        this.hoverCursor.setDepth(32);
+        this.hoverCursor.setVisible(false);
+
+        // Player subtle beacon ring
+        this.playerFootRing = this.add.circle(0, 0, 26);
+        this.playerFootRing.setStrokeStyle(3, 0x52f2a8, 0.92);
+        this.playerFootRing.isFilled = false;
+        this.playerFootRing.setDepth(19);
+        this.playerFootRing.setVisible(false);
+
+        // Auto-move / Auto-combat Lock-on Marker (Zero fillRect!)
+        this.autoTargetRing = this.add.circle(0, 0, 29);
+        this.autoTargetRing.setStrokeStyle(2.8, 0xfacc15, 0.95);
+        this.autoTargetRing.isFilled = false;
+        var atTagBg = this.add.rectangle(0, -36, 86, 15, 0x161224, 0.92);
+        atTagBg.setStrokeStyle(1.2, 0xfacc15, 0.95);
+        var atTagTxt = this.add.text(0, -36, '🎯 자동이동', {
+          fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+          fontSize: '9px',
+          fontStyle: 'bold',
+          color: '#fef08a'
+        }).setOrigin(0.5, 0.5);
+        this.autoTargetMarker = this.add.container(0, 0, [this.autoTargetRing, atTagBg, atTagTxt]);
+        this.autoTargetMarker.setDepth(31);
+        this.autoTargetMarker.setVisible(false);
+        this.autoTargetTagBg = atTagBg;
+        this.autoTargetTagTxt = atTagTxt;
+
+        this.bindPointerControls();
+
+        // Gentle pulse timer for Spirit Relics, Shield rings & Aura beacons
+        var self = this;
+        this.time.addEvent({
+          delay: 50,
+          loop: true,
+          callback: function () {
+            self.pulsePhase += 0.12;
+            self.updatePulseAnimations();
+          }
+        });
+
+        if (typeof sceneCallbacks.onReady === 'function') {
+          sceneCallbacks.onReady(this);
+        }
+      }
+
+      buildTerrainGrid() {
+        this.tileImages = [];
+        this.fogOverlays = [];
+
+        for (var y = 0; y < this.mapHeight; y++) {
+          var imgRow = [];
+          var fogRow = [];
+          for (var x = 0; x < this.mapWidth; x++) {
+            var cx = x * TILE_SIZE + TILE_SIZE * 0.5;
+            var cy = y * TILE_SIZE + TILE_SIZE * 0.5;
+
+            var tileImg = this.add.image(cx, cy, 'tileset_clean', 0);
+            tileImg.setDisplaySize(TILE_SIZE, TILE_SIZE);
+            tileImg.setDepth(1);
+            imgRow.push(tileImg);
+
+            var shroud = this.add.rectangle(cx, cy, TILE_SIZE, TILE_SIZE, 0x0b0914, 0.92);
+            shroud.setDepth(16);
+            fogRow.push(shroud);
+          }
+          this.tileImages.push(imgRow);
+          this.fogOverlays.push(fogRow);
+        }
+      }
+
+      bindPointerControls() {
+        var self = this;
+        var cam = this.cameras.main;
+
+        this.input.on('pointerdown', function (pointer) {
+          self.dragState.down = true;
+          self.dragState.moved = false;
+          self.dragState.startX = pointer.x;
+          self.dragState.startY = pointer.y;
+          self.dragState.camX = cam.scrollX;
+          self.dragState.camY = cam.scrollY;
+        });
+
+        this.input.on('pointermove', function (pointer) {
+          if (self.dragState.down && pointer.isDown) {
+            var dx = pointer.x - self.dragState.startX;
+            var dy = pointer.y - self.dragState.startY;
+            if (Math.abs(dx) > 7 || Math.abs(dy) > 7) {
+              self.dragState.moved = true;
+            }
+            if (self.dragState.moved) {
+              cam.scrollX = self.dragState.camX - dx / cam.zoom;
+              cam.scrollY = self.dragState.camY - dy / cam.zoom;
+              return;
+            }
+          }
+
+          var worldPt = cam.getWorldPoint(pointer.x, pointer.y);
+          var gx = Math.floor(worldPt.x / TILE_SIZE);
+          var gy = Math.floor(worldPt.y / TILE_SIZE);
+
+          if (gx >= 0 && gx < self.mapWidth && gy >= 0 && gy < self.mapHeight) {
+            self.hoveredTile.x = gx;
+            self.hoveredTile.y = gy;
+            self.hoverCursor.setPosition(gx * TILE_SIZE + TILE_SIZE * 0.5, gy * TILE_SIZE + TILE_SIZE * 0.5);
+            self.hoverCursor.setVisible(true);
+
+            if (self.currentState && typeof sceneCallbacks.onTileHover === 'function') {
+              var tipData = buildClashTooltipData(self.currentState, gx, gy);
+              var domEvt = pointer.event || {};
+              var clientX = typeof domEvt.clientX === 'number' ? domEvt.clientX : pointer.x;
+              var clientY = typeof domEvt.clientY === 'number' ? domEvt.clientY : pointer.y;
+              sceneCallbacks.onTileHover(tipData, clientX, clientY);
+            }
+          } else {
+            self.hoverCursor.setVisible(false);
+            if (typeof sceneCallbacks.onTileOut === 'function') {
+              sceneCallbacks.onTileOut();
+            }
+          }
+        });
+
+        this.input.on('pointerup', function (pointer) {
+          var wasDragged = self.dragState.moved;
+          self.dragState.down = false;
+          self.dragState.moved = false;
+          if (wasDragged) return;
+          if (pointer.button && pointer.button !== 0) return;
+
+          var worldPt = cam.getWorldPoint(pointer.x, pointer.y);
+          var gx = Math.floor(worldPt.x / TILE_SIZE);
+          var gy = Math.floor(worldPt.y / TILE_SIZE);
+          if (gx < 0 || gx >= self.mapWidth || gy < 0 || gy >= self.mapHeight) return;
+
+          if (self.targetingHeroPower) {
+            if (typeof sceneCallbacks.onTargetPowerClick === 'function') {
+              sceneCallbacks.onTargetPowerClick(gx, gy);
+            }
+            return;
+          }
+
+          if (typeof sceneCallbacks.onTileClick === 'function') {
+            sceneCallbacks.onTileClick(gx, gy);
+          }
+        });
+
+        this.input.on('wheel', function (pointer, gameObjects, deltaX, deltaY) {
+          var nextZoom = cam.zoom - deltaY * 0.0009;
+          nextZoom = Math.max(0.52, Math.min(1.75, nextZoom));
+          cam.setZoom(nextZoom);
+        });
+
+        this.input.on('gameout', function () {
+          self.hoverCursor.setVisible(false);
+          if (typeof sceneCallbacks.onTileOut === 'function') {
+            sceneCallbacks.onTileOut();
+          }
+        });
+      }
+
+      setTargetingMode(enabled) {
+        this.targetingHeroPower = Boolean(enabled);
+        this.renderPowerRangeOverlay();
+      }
+
+      setAutoTargetMarker(gx, gy, isCombat, labelText) {
+        if (!this.autoTargetMarker) return;
+        if (typeof gx !== 'number' || typeof gy !== 'number' || gx < 0 || gy < 0) {
+          this.autoTargetMarker.setVisible(false);
+          return;
+        }
+        var strokeCol = isCombat ? 0xf87171 : 0xfacc15;
+        this.autoTargetRing.setStrokeStyle(2.8, strokeCol, 0.96);
+        this.autoTargetTagBg.setStrokeStyle(1.2, strokeCol, 0.96);
+        var txt = (isCombat ? '⚔️ 교전추적: ' : '🎯 자동이동: ') + (labelText || '').slice(0, 8);
+        this.autoTargetTagTxt.setText(txt);
+        this.autoTargetTagTxt.setColor(isCombat ? '#fecaca' : '#fef08a');
+        this.autoTargetTagBg.setSize(Math.max(76, this.autoTargetTagTxt.width + 12), 15);
+        this.autoTargetMarker.setPosition(gx * TILE_SIZE + TILE_SIZE * 0.5, gy * TILE_SIZE + TILE_SIZE * 0.5);
+        this.autoTargetMarker.setVisible(true);
+      }
+
+      renderPowerRangeOverlay() {
+        for (var i = 0; i < this.powerRangeMarkers.length; i++) {
+          this.powerRangeMarkers[i].destroy();
+        }
+        this.powerRangeMarkers = [];
+
+        if (!this.targetingHeroPower || !this.currentState) return;
+        var T = getTypes();
+        var player = getPlayerHero(this.currentState);
+        if (!T || !player || !player.alive) return;
+
+        var range = (player.heroPower && player.heroPower.range) || 4;
+        for (var dy = -range; dy <= range; dy++) {
+          for (var dx = -range; dx <= range; dx++) {
+            var gx = player.x + dx;
+            var gy = player.y + dy;
+            if (!T.inBounds(gx, gy, this.mapWidth, this.mapHeight)) continue;
+            if (T.manhattanDist(player.x, player.y, gx, gy) > range && T.chebyshevDist(player.x, player.y, gx, gy) > range) continue;
+            var cell = getTileCell(this.currentState, gx, gy);
+            if (getTileFog(this.currentState, gx, gy, cell) !== T.FOG_STATES.VISIBLE) continue;
+
+            var cx = gx * TILE_SIZE + TILE_SIZE * 0.5;
+            var cy = gy * TILE_SIZE + TILE_SIZE * 0.5;
+            var hasTarget = Boolean(getAliveMonsterAt(this.currentState, gx, gy) || getAliveRivalAt(this.currentState, gx, gy));
+            var marker = this.add.rectangle(
+              cx,
+              cy,
+              TILE_SIZE - 4,
+              TILE_SIZE - 4,
+              hasTarget ? 0x5aa9e6 : 0x3b82f6,
+              hasTarget ? 0.28 : 0.08
+            );
+            marker.setStrokeStyle(hasTarget ? 2.5 : 1, hasTarget ? 0x7dd3fc : 0x5aa9e6, hasTarget ? 0.95 : 0.45);
+            marker.setDepth(21);
+            this.powerRangeMarkers.push(marker);
+          }
+        }
+      }
+
+      centerOnTile(gx, gy, smooth) {
+        var wx = gx * TILE_SIZE + TILE_SIZE * 0.5;
+        var wy = gy * TILE_SIZE + TILE_SIZE * 0.5;
+        if (smooth) {
+          this.cameras.main.pan(wx, wy, 220, 'Sine.easeOut', true);
+        } else {
+          this.cameras.main.centerOn(wx, wy);
+        }
+      }
+
+      centerOnPlayer(smooth) {
+        if (!this.currentState) return;
+        var player = getPlayerHero(this.currentState);
+        if (player) {
+          this.centerOnTile(player.x, player.y, smooth);
+        }
+      }
+
+      /**
+       * Synchronizes the entire 36x36 Continent Scene with immutable `state`.
+       */
+      syncState(state, options) {
+        var T = getTypes();
+        if (!T || !state) return;
+        var opts = options || {};
+        var prevPositions = this.prevEntityPositions || {};
+        this.currentState = state;
+
+        var player = getPlayerHero(state);
+
+        // 1. Terrain & 3-Stage Fog of War
+        var tombIdx = 0;
+        var traceIdx = 0;
+
+        for (var y = 0; y < this.mapHeight; y++) {
+          for (var x = 0; x < this.mapWidth; x++) {
+            var cell = getTileCell(state, x, y);
+            var tileId = getTileId(cell);
+            var fog = getTileFog(state, x, y, cell);
+            var img = this.tileImages[y][x];
+            var shroud = this.fogOverlays[y][x];
+
+            var safeFrame = T.clamp(tileId, 0, 15);
+            img.setFrame(safeFrame);
+
+            var worldRelicHere = getUnclaimedWorldRelicAt(state, x, y);
+
+            if (fog === T.FOG_STATES.VISIBLE) {
+              img.clearTint();
+              shroud.setAlpha(0);
+            } else if (fog === T.FOG_STATES.EXPLORED) {
+              img.setTint(0x6e6a82);
+              shroud.setAlpha(0.32);
+            } else {
+              img.setTint(0x171426);
+              shroud.setAlpha(worldRelicHere ? 0.52 : 0.92);
+            }
+
+            // Tombstone (`BOUNTY_SKULL` frame 14)
+            if (cell && cell.hasTombstone && fog !== T.FOG_STATES.UNEXPLORED) {
+              var tombSprite = this.getOrCreateTombstone(tombIdx++);
+              tombSprite.setPosition(x * TILE_SIZE + TILE_SIZE * 0.5, y * TILE_SIZE + TILE_SIZE * 0.5 + 2);
+              tombSprite.setAlpha(fog === T.FOG_STATES.VISIBLE ? 0.95 : 0.62);
+              tombSprite.setVisible(true);
+            }
+
+            // Field Trace indicator pip
+            if (cell && cell.trace && fog !== T.FOG_STATES.UNEXPLORED) {
+              var tracePip = this.getOrCreateTracePip(traceIdx++);
+              tracePip.setPosition(x * TILE_SIZE + 12, y * TILE_SIZE + 12);
+              tracePip.setAlpha(fog === T.FOG_STATES.VISIBLE ? 0.95 : 0.58);
+              tracePip.setVisible(true);
+            }
+          }
+        }
+
+        for (var ti = tombIdx; ti < this.tombstonePool.length; ti++) {
+          this.tombstonePool[ti].setVisible(false);
+        }
+        for (var pi = traceIdx; pi < this.tracePipPool.length; pi++) {
+          this.tracePipPool[pi].setVisible(false);
+        }
+
+        // 2. City-States Banners
+        this.syncCityBanners(state, player, T);
+
+        // 3. Global Spirit Relic Hotspots (`state.worldRelics`) — always visible even in fog!
+        this.syncWorldRelicBeacons(state, T);
+
+        // 4. Relic Resonance Aura Rivals (`hasRelicAura === true`) in Fog
+        this.syncRelicAuraBeacons(state, T);
+
+        // 5. Units (Player, Visible AI Rivals, Visible Monsters & Dragons) + Hearthstone Badges
+        this.syncUnits(state, player, T);
+
+        // 6. Camera follow & Combat Bump Choreography
+        if (player) {
+          if (!this.initialCameraCentered || opts.forceCenter) {
+            this.initialCameraCentered = true;
+            this.centerOnTile(player.x, player.y, false);
+          } else if (opts.panToPlayer && player.alive) {
+            var cam = this.cameras.main;
+            var px = player.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var py = player.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var view = cam.worldView;
+            var margin = TILE_SIZE * 2.5;
+            if (px < view.x + margin || px > view.right - margin || py < view.y + margin || py > view.bottom - margin) {
+              this.centerOnTile(player.x, player.y, true);
+            }
+          }
+        }
+
+        if (state.lastCombatResult) {
+          var cr = state.lastCombatResult;
+          var combatSig = [
+            state.turn,
+            cr.attackerId || cr.attackerName || '',
+            cr.defenderId || cr.defenderName || '',
+            cr.attackerAfter ? cr.attackerAfter.hp : '',
+            cr.defenderAfter ? cr.defenderAfter.hp : ''
+          ].join(':');
+          if (combatSig !== this.lastAnimatedCombatKey && !opts.skipCombatAnim) {
+            this.lastAnimatedCombatKey = combatSig;
+            this.playCombatSequence(cr, prevPositions, state, T);
+          }
+        }
+
+        // Snapshot positions for next turn's bump animation
+        this.snapshotEntityPositions(state);
+        this.renderPowerRangeOverlay();
+      }
+
+      getOrCreateTombstone(index) {
+        while (this.tombstonePool.length <= index) {
+          var sp = this.add.image(0, 0, 'spritesheet_clean', 14);
+          sp.setDisplaySize(44, 44);
+          sp.setDepth(14);
+          this.tombstonePool.push(sp);
+        }
+        return this.tombstonePool[index];
+      }
+
+      getOrCreateTracePip(index) {
+        while (this.tracePipPool.length <= index) {
+          var pip = this.add.text(0, 0, '📜', {
+            fontSize: '13px',
+            fontFamily: 'sans-serif'
+          });
+          pip.setOrigin(0.5, 0.5);
+          pip.setDepth(15);
+          this.tracePipPool.push(pip);
+        }
+        return this.tracePipPool[index];
+      }
+
+      syncCityBanners(state, player, T) {
+        var seen = {};
+        var cities = Array.isArray(state.cityStates) ? state.cityStates : [];
+
+        for (var i = 0; i < cities.length; i++) {
+          var city = cities[i];
+          if (!city) continue;
+          seen[city.id] = true;
+
+          var cell = getTileCell(state, city.x, city.y);
+          var fog = getTileFog(state, city.x, city.y, cell);
+          var entry = this.cityBannerMap[city.id];
+
+          if (!entry) {
+            var container = this.add.container(0, 0);
+            container.setDepth(24);
+
+            var bg = this.add.rectangle(0, 0, 112, 28, 0x120f1d, 0.90);
+            var titleTxt = this.add.text(0, -6, '', {
+              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: '#f8fafc'
+            }).setOrigin(0.5, 0.5);
+            var subTxt = this.add.text(0, 6, '', {
+              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+              fontSize: '9px',
+              color: '#cbd5e1'
+            }).setOrigin(0.5, 0.5);
+
+            container.add([bg, titleTxt, subTxt]);
+            entry = { container: container, bg: bg, titleTxt: titleTxt, subTxt: subTxt };
+            this.cityBannerMap[city.id] = entry;
+          }
+
+          if (fog === T.FOG_STATES.UNEXPLORED) {
+            entry.container.setVisible(false);
+            continue;
+          }
+
+          var wx = city.x * TILE_SIZE + TILE_SIZE * 0.5;
+          var wy = city.y * TILE_SIZE - 10;
+          entry.container.setPosition(wx, wy);
+          entry.container.setVisible(true);
+          entry.container.setAlpha(fog === T.FOG_STATES.VISIBLE ? 1 : 0.78);
+
+          var hexStr = (city.bannerColor || '#d4af37').replace('#', '0x');
+          var borderColor = Number(hexStr) || 0xd4af37;
+
+          var shortCityName = (city.name || '').split(' ').pop() || city.name;
+          if (city.isRuined) {
+            entry.bg.setStrokeStyle(1.5, 0xe05252, 0.95);
+            entry.titleTxt.setText('🔥 ' + shortCityName + ' [폐허]');
+            entry.titleTxt.setColor('#fca5a5');
+            entry.subTxt.setText('재건 ' + T.safeInt(city.ruinedTurnsLeft, 0) + '턴 남음');
+            entry.subTxt.setColor('#f87171');
+          } else {
+            var suzHero = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
+            var isMySuz = Boolean(player && city.suzerainId === player.id);
+            var myFavor = player && city.favorByHero ? T.safeInt(city.favorByHero[player.id], 0) : 0;
+
+            entry.bg.setStrokeStyle(1.8, isMySuz ? 0x48c78e : borderColor, 0.95);
+            entry.titleTxt.setText('🏰 ' + shortCityName);
+            entry.titleTxt.setColor('#fef08a');
+
+            if (suzHero) {
+              entry.subTxt.setText('👑 ' + suzHero.name + ' (' + myFavor + ')');
+              entry.subTxt.setColor(isMySuz ? '#6ee7b7' : '#fcd34d');
+            } else {
+              entry.subTxt.setText('중립 · 우호 ' + myFavor + '/40');
+              entry.subTxt.setColor('#cbd5e1');
+            }
+          }
+
+          var reqWidth = Math.max(92, Math.max(entry.titleTxt.width, entry.subTxt.width) + 14);
+          entry.bg.setSize(reqWidth, 27);
+        }
+
+        var keys = Object.keys(this.cityBannerMap);
+        for (var k = 0; k < keys.length; k++) {
+          if (!seen[keys[k]]) {
+            this.cityBannerMap[keys[k]].container.setVisible(false);
+          }
+        }
+      }
+
+      syncWorldRelicBeacons(state, T) {
+        var seen = {};
+        var relics = Array.isArray(state.worldRelics) ? state.worldRelics : [];
+
+        for (var i = 0; i < relics.length; i++) {
+          var wr = relics[i];
+          if (!wr || wr.claimed || wr.collected) continue;
+          var key = String(wr.id || wr.relicId || (wr.x + ',' + wr.y));
+          seen[key] = true;
+
+          var relicDef = T.SPIRIT_RELIC_BY_ID[wr.relicId || wr.id] || wr;
+          var frame = T.clamp(relicDef.spriteFrame !== undefined ? relicDef.spriteFrame : T.SPRITE_FRAMES.RELIC_CROWN, 0, 15);
+          var entry = this.relicBeaconMap[key];
+
+          if (!entry) {
+            var container = this.add.container(0, 0);
+            container.setDepth(27);
+
+            var outerRing = this.add.circle(0, 0, 28);
+            outerRing.setStrokeStyle(2.5, 0xffd54f, 0.92);
+            outerRing.isFilled = false;
+
+            var innerGlow = this.add.circle(0, 0, 20, 0xf59e0b, 0.22);
+
+            var icon = this.add.image(0, -2, 'spritesheet_clean', frame);
+            icon.setDisplaySize(48, 48);
+
+            var tagBg = this.add.rectangle(0, 26, 98, 16, 0x1c1408, 0.92);
+            tagBg.setStrokeStyle(1.2, 0xffd54f, 0.95);
+
+            var tagTxt = this.add.text(0, 26, '', {
+              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+              fontSize: '9px',
+              fontStyle: 'bold',
+              color: '#fde047'
+            }).setOrigin(0.5, 0.5);
+
+            container.add([outerRing, innerGlow, icon, tagBg, tagTxt]);
+            entry = { container: container, outerRing: outerRing, icon: icon, tagBg: tagBg, tagTxt: tagTxt };
+            this.relicBeaconMap[key] = entry;
+          }
+
+          entry.icon.setFrame(frame);
+          var shortRelicName = (relicDef.name || '고대 영물').split(' ').pop();
+          entry.tagTxt.setText('✨영물: ' + shortRelicName);
+          entry.tagBg.setSize(Math.max(82, entry.tagTxt.width + 12), 16);
+
+          var wx = wr.x * TILE_SIZE + TILE_SIZE * 0.5;
+          var wy = wr.y * TILE_SIZE + TILE_SIZE * 0.5;
+          entry.container.setPosition(wx, wy);
+          entry.container.setVisible(true);
+        }
+
+        var keys = Object.keys(this.relicBeaconMap);
+        for (var k = 0; k < keys.length; k++) {
+          if (!seen[keys[k]]) {
+            this.relicBeaconMap[keys[k]].container.setVisible(false);
+          }
+        }
+      }
+
+      syncRelicAuraBeacons(state, T) {
+        var seen = {};
+        var heroes = Array.isArray(state.heroes) ? state.heroes : [];
+
+        for (var i = 0; i < heroes.length; i++) {
+          var h = heroes[i];
+          if (!h || !h.alive || h.isPlayer) continue;
+          var relicCount = Array.isArray(h.spiritRelics) ? h.spiritRelics.length : 0;
+          var hasAura = Boolean(h.hasRelicAura || relicCount >= T.RELIC_AURA_THRESHOLD);
+          if (!hasAura) continue;
+
+          var cell = getTileCell(state, h.x, h.y);
+          var fog = getTileFog(state, h.x, h.y, cell);
+          // Visible rivals already render full unit sprite + aura ring; show fog beacon when hidden in fog!
+          if (fog === T.FOG_STATES.VISIBLE) continue;
+
+          var key = h.id;
+          seen[key] = true;
+          var entry = this.auraBeaconMap[key];
+
+          if (!entry) {
+            var container = this.add.container(0, 0);
+            container.setDepth(28);
+
+            var waveRing = this.add.circle(0, 0, 27);
+            waveRing.setStrokeStyle(2.5, 0xd946ef, 0.90);
+            waveRing.isFilled = false;
+
+            var coreCircle = this.add.circle(0, 0, 17, 0x581c87, 0.72);
+            coreCircle.setStrokeStyle(1.5, 0xf472b6, 0.95);
+
+            var icon = this.add.image(0, -1, 'spritesheet_clean', T.SPRITE_FRAMES.RELIC_CROWN);
+            icon.setDisplaySize(32, 32);
+            icon.setTint(0xf5d0fe);
+
+            var lblBg = this.add.rectangle(0, 24, 100, 16, 0x240a35, 0.92);
+            lblBg.setStrokeStyle(1.2, 0xe879f9, 0.95);
+
+            var lblTxt = this.add.text(0, 24, '', {
+              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+              fontSize: '9px',
+              fontStyle: 'bold',
+              color: '#f5d0fe'
+            }).setOrigin(0.5, 0.5);
+
+            container.add([waveRing, coreCircle, icon, lblBg, lblTxt]);
+            entry = { container: container, waveRing: waveRing, lblBg: lblBg, lblTxt: lblTxt };
+            this.auraBeaconMap[key] = entry;
+          }
+
+          entry.lblTxt.setText('🔮공명: ' + h.name + '(영물' + Math.max(2, relicCount) + ')');
+          entry.lblBg.setSize(Math.max(92, entry.lblTxt.width + 12), 16);
+          entry.container.setPosition(h.x * TILE_SIZE + TILE_SIZE * 0.5, h.y * TILE_SIZE + TILE_SIZE * 0.5);
+          entry.container.setVisible(true);
+        }
+
+        var keys = Object.keys(this.auraBeaconMap);
+        for (var k = 0; k < keys.length; k++) {
+          if (!seen[keys[k]]) {
+            this.auraBeaconMap[keys[k]].container.setVisible(false);
+          }
+        }
+      }
+
+      getOrCreateUnitView(unitKey) {
+        var view = this.unitViewMap[unitKey];
+        if (view) return view;
+
+        var container = this.add.container(0, 0);
+        container.setDepth(22);
+
+        var auraRing = this.add.circle(0, 0, 29);
+        auraRing.setStrokeStyle(2.4, 0xd946ef, 0.88);
+        auraRing.isFilled = false;
+        auraRing.setVisible(false);
+
+        // Hearthstone board minion/hero portrait bezel
+        var tokenFrame = this.add.circle(0, 0, 24, 0x161324, 0.72);
+        tokenFrame.setStrokeStyle(2.4, 0xd4af37, 0.95);
+
+        var sprite = this.add.image(0, -2, 'spritesheet_clean', 0);
+        sprite.setDisplaySize(54, 54);
+
+        // Hearthstone Divine Shield golden bubble dome
+        var shieldRing = this.add.circle(0, -1, 26, 0xffe066, 0.22);
+        shieldRing.setStrokeStyle(3, 0xfff3b0, 0.96);
+        shieldRing.setVisible(false);
+
+        // Slim overhead nameplate (heroes & bosses only)
+        var nameBg = this.add.rectangle(0, -32, 68, 13, 0x0f0d1a, 0.88);
+        nameBg.setStrokeStyle(1, 0x64748b, 0.85);
+        var nameTxt = this.add.text(0, -32, '', {
+          fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+          fontSize: '8.5px',
+          fontStyle: 'bold',
+          color: '#f8fafc'
+        }).setOrigin(0.5, 0.5);
+
+        // [Top-Left] Keep the existing number-only level crystal.
+        var lvlOrb = this.add.circle(-20, -18, 9.5, 0x1d4ed8, 0.96);
+        lvlOrb.setStrokeStyle(1.8, 0x93c5fd, 0.98);
+        var lvlTxt = this.add.text(-20, -18, '1', {
+          fontFamily: 'Consolas, "Malgun Gothic", sans-serif',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          stroke: '#091538',
+          strokeThickness: 3
+        }).setOrigin(0.5, 0.5);
+
+        // [Bottom-Left] Icon and value only; no surrounding stat shape.
+        var atkTxt = this.add.text(-20, 20, '⚔ 4', {
+          fontFamily: 'Consolas, "Malgun Gothic", sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          stroke: '#241502',
+          strokeThickness: 3.4
+        }).setOrigin(0.5, 0.5);
+
+        // [Bottom-Right] Heart and current health only; no surrounding stat shape.
+        var hpTxt = this.add.text(20, 20, '♥ 20', {
+          fontFamily: 'Consolas, "Malgun Gothic", sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          stroke: '#2b0509',
+          strokeThickness: 3.4
+        }).setOrigin(0.5, 0.5);
+
+        // [Upper-Right] Shield and armor value only; no surrounding stat shape.
+        var armorTxt = this.add.text(21, -18, '🛡 2', {
+          fontFamily: 'Consolas, "Malgun Gothic", sans-serif',
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#f1f5f9',
+          stroke: '#0f172a',
+          strokeThickness: 3
+        }).setOrigin(0.5, 0.5);
+
+        container.add([
+          auraRing,
+          tokenFrame,
+          sprite,
+          shieldRing,
+          nameBg,
+          nameTxt,
+          lvlOrb,
+          lvlTxt,
+          armorTxt,
+          atkTxt,
+          hpTxt
+        ]);
+
+        view = {
+          container: container,
+          auraRing: auraRing,
+          tokenFrame: tokenFrame,
+          sprite: sprite,
+          shieldRing: shieldRing,
+          nameBg: nameBg,
+          nameTxt: nameTxt,
+          lvlOrb: lvlOrb,
+          lvlTxt: lvlTxt,
+          armorTxt: armorTxt,
+          atkTxt: atkTxt,
+          hpTxt: hpTxt
+        };
+        this.unitViewMap[unitKey] = view;
+        return view;
+      }
+
+      syncUnits(state, player, T) {
+        var activeKeys = {};
+
+        if (player && player.alive) {
+          this.playerFootRing.setPosition(player.x * TILE_SIZE + TILE_SIZE * 0.5, player.y * TILE_SIZE + TILE_SIZE * 0.5 + 2);
+          this.playerFootRing.setVisible(true);
+        } else {
+          this.playerFootRing.setVisible(false);
+        }
+
+        // Render Monsters & World Bosses in VISIBLE tiles
+        var monsters = Array.isArray(state.monsters) ? state.monsters : [];
+        for (var m = 0; m < monsters.length; m++) {
+          var mon = monsters[m];
+          if (!mon || mon.alive === false || (typeof mon.hp === 'number' && mon.hp <= 0)) continue;
+
+          var mCell = getTileCell(state, mon.x, mon.y);
+          var mFog = getTileFog(state, mon.x, mon.y, mCell);
+          if (mFog !== T.FOG_STATES.VISIBLE) continue;
+
+          var mKey = 'mon_' + (mon.id || (mon.x + '_' + mon.y));
+          activeKeys[mKey] = true;
+          var mView = this.getOrCreateUnitView(mKey);
+          var isBoss = mon.category === 'WORLD_BOSS' || mon.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
+          var isVault = mon.category === 'VAULT_GUARD';
+
+          mView.container.setPosition(mon.x * TILE_SIZE + TILE_SIZE * 0.5, mon.y * TILE_SIZE + TILE_SIZE * 0.5);
+          mView.container.setDepth(isBoss || isVault ? 23 : 20);
+          mView.container.setVisible(true);
+
+          mView.tokenFrame.setRadius(isBoss ? 26 : (isVault ? 24 : 22));
+          mView.tokenFrame.setStrokeStyle(isBoss ? 2.8 : (isVault ? 2.4 : 1.8), isBoss ? 0xef4444 : (isVault ? 0xfbbf24 : 0x64748b), 0.92);
+
+          mView.sprite.setFrame(T.clamp(mon.spriteFrame, 0, 15));
+          mView.sprite.setDisplaySize(isBoss ? 60 : (isVault ? 54 : 50), isBoss ? 60 : (isVault ? 54 : 50));
+          mView.sprite.clearTint();
+
+          var mCombat = normalizeMonsterCombatant(mon, T);
+          mView.shieldRing.setVisible(mCombat.shield);
+          mView.auraRing.setVisible(isBoss || isVault);
+          if (isBoss || isVault) {
+            mView.auraRing.setStrokeStyle(2.4, isBoss ? 0xfbbf24 : 0xe879f9, 0.88);
+          }
+
+          if (isBoss || isVault || mon.category === 'CAMP') {
+            mView.nameBg.setVisible(true);
+            mView.nameTxt.setVisible(true);
+            mView.nameTxt.setText(isBoss ? '🐉 적룡 보스' : (isVault ? '👑 비고 수호자' : '⛺ ' + (mon.name || '우두머리').slice(0, 6)));
+            mView.nameTxt.setColor(isBoss ? '#fca5a5' : (isVault ? '#fde68a' : '#fdba74'));
+            mView.nameBg.setStrokeStyle(1.2, isBoss ? 0xef4444 : (isVault ? 0xd4af37 : 0xf97316), 0.9);
+            mView.nameBg.setSize(Math.max(56, mView.nameTxt.width + 10), 13);
+          } else {
+            mView.nameBg.setVisible(false);
+            mView.nameTxt.setVisible(false);
+          }
+
+          // Top-Left Tier / Boss Gem
+          var mTier = T.safeInt(mon.tier, 1);
+          mView.lvlOrb.setFillStyle(isBoss ? 0x7f1d1d : 0x1e3a8a, 0.95);
+          mView.lvlOrb.setStrokeStyle(1.6, isBoss ? 0xfbbf24 : 0x7dd3fc, 0.95);
+          mView.lvlTxt.setText(isBoss ? '★' : String(mTier));
+          mView.lvlTxt.setColor(isBoss ? '#fde047' : '#e0f2fe');
+
+          // Bottom-Left Yellow Attack Orb
+          mView.atkTxt.setText('⚔ ' + mCombat.atk);
+          mView.atkTxt.setColor('#ffffff');
+
+          // Bottom-Right Red Health Orb (damaged tint when hp < maxHp)
+          var mDamaged = mCombat.hp < mCombat.maxHp;
+          mView.hpTxt.setText('♥ ' + mCombat.hp);
+          mView.hpTxt.setColor(mDamaged ? '#fecdd3' : '#ffffff');
+          mView.hpTxt.setColor(mDamaged ? '#fecdd3' : '#ffffff');
+
+          // Above-Health Silver Armor Orb (only when armor > 0!)
+          var showMArmor = mCombat.armor > 0;
+          mView.armorTxt.setVisible(showMArmor);
+          if (showMArmor) {
+            mView.armorTxt.setText('🛡 ' + mCombat.armor);
+          }
+        }
+
+        // Render Player & Visible AI Rivals
+        var heroes = Array.isArray(state.heroes) ? state.heroes : [];
+        for (var i = 0; i < heroes.length; i++) {
+          var hero = heroes[i];
+          if (!hero || !hero.alive) continue;
+
+          var isMe = Boolean(player && hero.id === player.id);
+          var hCell = getTileCell(state, hero.x, hero.y);
+          var hFog = getTileFog(state, hero.x, hero.y, hCell);
+          if (!isMe && hFog !== T.FOG_STATES.VISIBLE) continue;
+
+          var hKey = 'hero_' + hero.id;
+          activeKeys[hKey] = true;
+          var hView = this.getOrCreateUnitView(hKey);
+
+          hView.container.setPosition(hero.x * TILE_SIZE + TILE_SIZE * 0.5, hero.y * TILE_SIZE + TILE_SIZE * 0.5);
+          hView.container.setDepth(isMe ? 25 : 23);
+          hView.container.setVisible(true);
+
+          var truceLeft = !isMe && player && player.truces ? T.safeInt(player.truces[hero.id], 0) : 0;
+          var bounty = T.safeInt(hero.notoriety, 0);
+          hView.tokenFrame.setRadius(isMe ? 25 : 24);
+          hView.tokenFrame.setStrokeStyle(
+            isMe ? 2.8 : 2.3,
+            isMe ? 0x48c78e : (truceLeft > 0 ? 0x5aa9e6 : (bounty >= 100 ? 0xe05252 : 0xd4af37)),
+            0.98
+          );
+
+          hView.sprite.setFrame(T.clamp(hero.spriteFrame, 0, 15));
+          hView.sprite.setDisplaySize(isMe ? 56 : 54, isMe ? 56 : 54);
+          hView.sprite.clearTint();
+
+          var hCombat = normalizeHeroCombatant(hero, T);
+          hView.shieldRing.setVisible(hCombat.shield);
+
+          var relicCnt = Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0;
+          var hasRelicAura = Boolean(hero.hasRelicAura || relicCnt >= T.RELIC_AURA_THRESHOLD || T.safeInt(hero.ascensionTurns, 0) > 0);
+          hView.auraRing.setVisible(hasRelicAura);
+          if (hasRelicAura) {
+            hView.auraRing.setStrokeStyle(2.5, T.safeInt(hero.ascensionTurns, 0) > 0 ? 0xef4444 : 0xd946ef, 0.92);
+          }
+
+          var prefix = isMe ? '⭐' : (truceLeft > 0 ? '🤝' : (bounty >= 100 ? '💀' : ''));
+          var winTag = T.safeInt(hero.ascensionTurns, 0) > 0
+            ? ' 🚨각성'
+            : (T.safeInt(hero.coronationTurns, 0) > 0 ? ' 🏛️대관' : '');
+          hView.nameBg.setVisible(true);
+          hView.nameTxt.setVisible(true);
+          hView.nameTxt.setText(prefix + hero.name + (relicCnt > 0 ? ' 👑' + relicCnt : '') + winTag);
+          hView.nameTxt.setColor(isMe ? '#6ee7b7' : (truceLeft > 0 ? '#93c5fd' : (bounty >= 100 ? '#fca5a5' : '#fde68a')));
+          hView.nameBg.setStrokeStyle(1.2, isMe ? 0x48c78e : (truceLeft > 0 ? 0x5aa9e6 : 0xd4af37), 0.95);
+          hView.nameBg.setSize(Math.max(54, hView.nameTxt.width + 10), 13);
+
+          // [Top-Left] Blue Mana-Crystal Level Gem (gold trim at Lv.7+)
+          var hLvl = T.clamp(hero.level, 1, 10);
+          var isHighLvl = hLvl >= 7;
+          hView.lvlOrb.setFillStyle(isHighLvl ? 0x4338ca : 0x1d4ed8, 0.98);
+          hView.lvlOrb.setStrokeStyle(1.9, isHighLvl ? 0xfde047 : 0x93c5fd, 0.98);
+          hView.lvlTxt.setText(String(hLvl));
+          hView.lvlTxt.setColor(isHighLvl ? '#fef08a' : '#ffffff');
+
+          // [Bottom-Left] Yellow Attack Orb (green buffed text when tempBuff active!)
+          var isBuffedAtk = Boolean(hero.tempBuff && T.safeInt(hero.tempBuff.atk, 0) > 0);
+          hView.atkTxt.setText('⚔ ' + hCombat.atk);
+          hView.atkTxt.setColor(isBuffedAtk ? '#86efac' : '#ffffff');
+
+          // [Bottom-Right] Red Health Orb (Hearthstone damaged highlight when hp < maxHp)
+          var hDamaged = hCombat.hp < hCombat.maxHp;
+          hView.hpTxt.setText('♥ ' + hCombat.hp);
+          hView.hpTxt.setColor(hDamaged ? '#fca5a5' : '#ffffff');
+          hView.hpTxt.setColor(hDamaged ? '#fca5a5' : '#ffffff');
+
+          // [Above Health] Silver Armor Shield Orb (shown when armor > 0)
+          var showHArmor = hCombat.armor > 0;
+          hView.armorTxt.setVisible(showHArmor);
+          if (showHArmor) {
+            hView.armorTxt.setText('🛡 ' + hCombat.armor);
+          }
+        }
+
+        var unitKeys = Object.keys(this.unitViewMap);
+        for (var u = 0; u < unitKeys.length; u++) {
+          if (!activeKeys[unitKeys[u]]) {
+            this.unitViewMap[unitKeys[u]].container.setVisible(false);
+          }
+        }
+      }
+
+      snapshotEntityPositions(state) {
+        var map = {};
+        if (state && Array.isArray(state.heroes)) {
+          for (var i = 0; i < state.heroes.length; i++) {
+            var h = state.heroes[i];
+            if (h) map[h.id] = { x: h.x, y: h.y, key: 'hero_' + h.id };
+          }
+        }
+        if (state && Array.isArray(state.monsters)) {
+          for (var m = 0; m < state.monsters.length; m++) {
+            var mon = state.monsters[m];
+            if (mon && mon.id) map[mon.id] = { x: mon.x, y: mon.y, key: 'mon_' + mon.id };
+          }
+        }
+        this.prevEntityPositions = map;
+      }
+
+      playCombatSequence(cr, prevPositions, state, T) {
+        var audio = getAudio();
+        var player = getPlayerHero(state);
+
+        var atkPos = (cr.attackerX !== undefined && cr.attackerY !== undefined)
+          ? { x: cr.attackerX, y: cr.attackerY }
+          : (prevPositions[cr.attackerId] || (player ? { x: player.x, y: player.y } : null));
+
+        var defPos = (cr.defenderX !== undefined && cr.defenderY !== undefined)
+          ? { x: cr.defenderX, y: cr.defenderY }
+          : ((cr.targetX !== undefined && cr.targetY !== undefined)
+            ? { x: cr.targetX, y: cr.targetY }
+            : (prevPositions[cr.defenderId] || atkPos));
+
+        if (!atkPos || !defPos) return;
+
+        // Only play visual/audio clash if at least one participant is player or inside current vision
+        var atkFog = getTileFog(state, atkPos.x, atkPos.y);
+        var defFog = getTileFog(state, defPos.x, defPos.y);
+        var involvesPlayer = Boolean(player && (cr.attackerId === player.id || cr.defenderId === player.id));
+        if (!involvesPlayer && atkFog !== T.FOG_STATES.VISIBLE && defFog !== T.FOG_STATES.VISIBLE) {
+          return;
+        }
+
+        var strikeA = cr.attackerStrike || {};
+        var strikeB = cr.defenderStrike || null;
+
+        if (audio) {
+          if (strikeA.blockedByShield || (strikeB && strikeB.blockedByShield)) {
+            audio.playShieldBlock();
+          } else if (strikeA.affinityAdvantage) {
+            audio.playCriticalHit();
+          } else {
+            audio.playBumpHit();
+          }
+        }
+
+        // Camera micro-shake
+        this.cameras.main.shake(125, involvesPlayer ? 0.0048 : 0.0025);
+
+        // 35% Bump Lunge Tween on attacker container
+        var atkView = this.unitViewMap['hero_' + cr.attackerId] || this.unitViewMap['mon_' + cr.attackerId];
+        var defView = this.unitViewMap['hero_' + cr.defenderId] || this.unitViewMap['mon_' + cr.defenderId];
+
+        var ax = atkPos.x * TILE_SIZE + TILE_SIZE * 0.5;
+        var ay = atkPos.y * TILE_SIZE + TILE_SIZE * 0.5;
+        var dx = defPos.x * TILE_SIZE + TILE_SIZE * 0.5;
+        var dy = defPos.y * TILE_SIZE + TILE_SIZE * 0.5;
+
+        if (atkView && atkView.container.visible) {
+          var lungeX = ax + (dx - ax) * 0.35;
+          var lungeY = ay + (dy - ay) * 0.35;
+          this.tweens.add({
+            targets: atkView.container,
+            x: lungeX,
+            y: lungeY,
+            duration: 95,
+            yoyo: true,
+            ease: 'Quad.easeOut'
+          });
+        }
+
+        // Defender white hit flash
+        if (defView && defView.container.visible) {
+          defView.sprite.setTintFill(0xffffff);
+          this.time.delayedCall(115, function () {
+            if (defView && defView.sprite && defView.sprite.scene) {
+              defView.sprite.clearTint();
+            }
+          });
+        }
+
+        // Impact slash ring on defender tile
+        var impactRing = this.add.circle(dx, dy, 10);
+        impactRing.setStrokeStyle(3, strikeA.blockedByShield ? 0xffe066 : 0xff5c6c, 0.95);
+        impactRing.isFilled = false;
+        impactRing.setDepth(34);
+        this.tweens.add({
+          targets: impactRing,
+          scale: 2.6,
+          alpha: 0,
+          duration: 260,
+          onComplete: function () { impactRing.destroy(); }
+        });
+
+        // Floating Combat Texts on Defender
+        var defLines = [];
+        if (strikeA.affinityAdvantage) {
+          defLines.push({ text: '⚡ 상성 우위!', color: '#6ee7ff' });
+        }
+        if (strikeA.blockedByShield) {
+          defLines.push({ text: '🛡️ SHIELD BLOCK!', color: '#ffe066' });
+        } else {
+          var parts = [];
+          if (T.safeInt(strikeA.armorDamage, 0) > 0) parts.push('-' + strikeA.armorDamage + '🛡️');
+          if (T.safeInt(strikeA.hpDamage, 0) > 0) parts.push('-' + strikeA.hpDamage + '❤️');
+          if (parts.length === 0) parts.push('0 피해');
+          defLines.push({ text: parts.join(' '), color: '#ff6b7a' });
+        }
+        if (cr.defenderAfter && cr.defenderAfter.died) {
+          defLines.push({ text: '💀 처치!', color: '#fde047' });
+        }
+        for (var i = 0; i < defLines.length; i++) {
+          this.spawnFloatingText(dx, dy - 14 - i * 16, defLines[i].text, defLines[i].color, i * 65);
+        }
+
+        // Floating Combat Texts on Attacker (Counter-strike & Lifesteal)
+        var atkLines = [];
+        if (strikeB) {
+          if (strikeB.blockedByShield) {
+            atkLines.push({ text: '🛡️ SHIELD BLOCK!', color: '#ffe066' });
+          } else if (T.safeInt(strikeB.armorDamage, 0) > 0 || T.safeInt(strikeB.hpDamage, 0) > 0) {
+            var bParts = [];
+            if (T.safeInt(strikeB.armorDamage, 0) > 0) bParts.push('-' + strikeB.armorDamage + '🛡️');
+            if (T.safeInt(strikeB.hpDamage, 0) > 0) bParts.push('-' + strikeB.hpDamage + '❤️');
+            atkLines.push({ text: bParts.join(' '), color: '#fb923c' });
+          }
+        } else if (cr.defenderAfter && cr.defenderAfter.died) {
+          atkLines.push({ text: '⚡ 선타 무피해!', color: '#fde047' });
+        }
+        if (T.safeInt(strikeA.lifestealHeal, 0) > 0) {
+          atkLines.push({ text: '+' + strikeA.lifestealHeal + '🩸', color: '#4ade80' });
+        }
+        for (var j = 0; j < atkLines.length; j++) {
+          this.spawnFloatingText(ax, ay - 14 - j * 16, atkLines[j].text, atkLines[j].color, 80 + j * 65);
+        }
+      }
+
+      playHeroPowerVfx(gx, gy, labelText, targetGx, targetGy) {
+        var wx = gx * TILE_SIZE + TILE_SIZE * 0.5;
+        var wy = gy * TILE_SIZE + TILE_SIZE * 0.5;
+
+        var ring = this.add.circle(wx, wy, 14);
+        ring.setStrokeStyle(3.5, 0x60a5fa, 0.95);
+        ring.isFilled = false;
+        ring.setDepth(35);
+
+        this.tweens.add({
+          targets: ring,
+          scale: 3.1,
+          alpha: 0,
+          duration: 380,
+          ease: 'Cubic.easeOut',
+          onComplete: function () { ring.destroy(); }
+        });
+
+        if (labelText) {
+          this.spawnFloatingText(wx, wy - 20, '✨ ' + labelText, '#93c5fd', 0);
+        }
+
+        if (typeof targetGx === 'number' && typeof targetGy === 'number' && (targetGx !== gx || targetGy !== gy)) {
+          var tx = targetGx * TILE_SIZE + TILE_SIZE * 0.5;
+          var ty = targetGy * TILE_SIZE + TILE_SIZE * 0.5;
+          var bolt = this.add.circle(wx, wy, 8, 0x38bdf8, 0.95);
+          bolt.setStrokeStyle(2, 0xe0f2fe, 1);
+          bolt.setDepth(36);
+          var self = this;
+          this.tweens.add({
+            targets: bolt,
+            x: tx,
+            y: ty,
+            duration: 180,
+            ease: 'Quad.easeIn',
+            onComplete: function () {
+              bolt.destroy();
+              self.spawnFloatingText(tx, ty - 16, '☄️ 비전 직격!', '#7dd3fc', 0);
+            }
+          });
+        }
+      }
+
+      spawnFloatingText(worldX, worldY, text, color, delayMs) {
+        var self = this;
+        this.time.delayedCall(delayMs || 0, function () {
+          if (!self.scene || !self.add) return;
+          var txt = self.add.text(worldX, worldY, text, {
+            fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: color || '#ffffff',
+            stroke: '#09070f',
+            strokeThickness: 4
+          }).setOrigin(0.5, 0.5);
+          txt.setDepth(40);
+
+          self.tweens.add({
+            targets: txt,
+            y: worldY - 30,
+            alpha: 0,
+            duration: 820,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { txt.destroy(); }
+          });
+        });
+      }
+
+      updatePulseAnimations() {
+        var s = 1 + Math.sin(this.pulsePhase) * 0.10;
+        var bob = Math.sin(this.pulsePhase * 0.85) * 3.5;
+
+        var rKeys = Object.keys(this.relicBeaconMap);
+        for (var i = 0; i < rKeys.length; i++) {
+          var rb = this.relicBeaconMap[rKeys[i]];
+          if (rb && rb.container.visible) {
+            rb.outerRing.setScale(s);
+            rb.icon.y = -2 + bob;
+          }
+        }
+
+        var aKeys = Object.keys(this.auraBeaconMap);
+        for (var j = 0; j < aKeys.length; j++) {
+          var ab = this.auraBeaconMap[aKeys[j]];
+          if (ab && ab.container.visible) {
+            ab.waveRing.setScale(1 + Math.sin(this.pulsePhase * 1.2) * 0.16);
+          }
+        }
+
+        if (this.playerFootRing && this.playerFootRing.visible) {
+          this.playerFootRing.setScale(1 + Math.sin(this.pulsePhase * 0.9) * 0.06);
+        }
+
+        if (this.autoTargetMarker && this.autoTargetMarker.visible && this.autoTargetRing) {
+          this.autoTargetRing.setScale(1 + Math.sin(this.pulsePhase * 1.5) * 0.14);
+        }
+      }
+    };
+  }
+
+  // ============================================================================
+  // PUBLIC SCENE CONTROLLER API
+  // ============================================================================
+
+  function createGame(containerId, callbacks) {
+    if (callbacks) {
+      sceneCallbacks.onReady = callbacks.onReady || null;
+      sceneCallbacks.onTileClick = callbacks.onTileClick || null;
+      sceneCallbacks.onCityClick = callbacks.onCityClick || null;
+      sceneCallbacks.onTargetPowerClick = callbacks.onTargetPowerClick || null;
+      sceneCallbacks.onTileHover = callbacks.onTileHover || null;
+      sceneCallbacks.onTileOut = callbacks.onTileOut || null;
+    }
+
+    if (typeof Phaser === 'undefined' || !BootScene || !WorldScene) {
+      return null;
+    }
+
+    if (activeGame) {
+      return activeGame;
+    }
+
+    var parentEl = typeof document !== 'undefined' ? document.getElementById(containerId) : null;
+    var initW = (parentEl && parentEl.clientWidth) ? parentEl.clientWidth : 960;
+    var initH = (parentEl && parentEl.clientHeight) ? parentEl.clientHeight : 700;
+
+    var config = {
+      type: Phaser.AUTO,
+      parent: containerId,
+      width: Math.max(320, initW),
+      height: Math.max(320, initH),
+      backgroundColor: '#0c0a14',
+      pixelArt: true,
+      roundPixels: true,
+      scale: {
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.NO_CENTER
+      },
+      scene: [BootScene, WorldScene]
+    };
+
+    activeGame = new Phaser.Game(config);
+    return activeGame;
+  }
+
+  function getWorldScene() {
+    return activeWorldScene;
+  }
+
+  return Object.freeze({
+    TILE_SIZE: TILE_SIZE,
+    BootScene: BootScene,
+    WorldScene: WorldScene,
+    createGame: createGame,
+    getWorldScene: getWorldScene,
+    buildClashTooltipData: buildClashTooltipData,
+    findNextStepBfs: findNextStepBfs
+  });
+});

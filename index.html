@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14121d">
+  <title>그 외의 영웅들 — 대륙 연대기</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="broadcast-bar">
+      <div class="brand"><span class="brand-mark">OH</span><span>그 외의 영웅들</span></div>
+      <button id="broadcast-ticker-btn" class="ticker-button" type="button" aria-label="대륙 연대기 열기">
+        <span id="ticker-category" class="ticker-cat cat-gold">세계 방송</span>
+        <span id="ticker-text">대륙의 새로운 이야기를 기다리는 중…</span>
+        <span id="broadcast-count-badge" class="count-badge">0</span>
+      </button>
+      <div class="top-actions"><span id="turn-badge" class="turn-badge">TURN 0</span><button id="btn-new-game" class="icon-button" type="button" title="새 대륙">새 대륙</button></div>
+    </header>
+
+    <section class="game-layout">
+      <section class="map-column" aria-label="대륙 지도">
+        <div id="victory-tracker-bar" class="victory-tracker-bar" role="status" aria-live="polite"></div>
+        <div id="phaser-container" class="map-frame"></div>
+        <div class="map-footer"><span id="tile-status-info">대륙 지도를 탐험하세요.</span><span id="descent-countdown" class="descent-countdown"></span></div>
+        <div id="targeting-banner" class="targeting-banner hidden">☄️ 영능 대상 타일을 선택하세요 · 취소하려면 Esc</div>
+        <div id="clash-tooltip" class="clash-tooltip hidden"></div>
+      </section>
+
+      <aside class="command-panel" aria-label="영웅 사령부">
+        <section class="panel hero-panel">
+          <div class="hero-heading"><div id="player-portrait" class="pixel-sprite player-portrait"></div><div class="hero-name"><strong id="player-fullname">영웅</strong><span id="player-class-role">대륙 개척자</span><span class="level-line"><b id="player-level-badge">Lv.1</b> · <span id="player-xp-text">0 / 30 XP</span></span></div></div>
+          <div class="xp-track"><i id="player-xp-fill"></i></div>
+          <div class="battle-stats"><div class="battle-stat atk"><small><span class="stat-glyph" aria-hidden="true">⚔</span> 공격력 <span id="sub-atk"></span></small><strong id="val-atk">0</strong></div><div id="badge-hp" class="battle-stat hp"><small><span class="stat-glyph" aria-hidden="true">♥</span> 체력</small><strong id="val-hp">0 / 0</strong></div><div class="battle-stat armor"><small><span class="stat-glyph" aria-hidden="true">🛡</span> 방어도</small><strong id="val-armor">0</strong></div></div>
+          <div id="player-keywords-row" class="keyword-row"></div>
+          <div class="hero-economy"><span id="stat-gold">💰 0G</span><span id="stat-potions">🧪 물약 1/3</span><span id="stat-notoriety">💀 현상금 0G</span><span id="stat-suzerain">👑 종주 0/5</span></div>
+          <div class="action-grid"><button id="btn-hero-power" class="action-button power-button" type="button"><span id="hero-power-title">고유 영능</span><small id="hero-power-desc">영웅의 힘을 사용합니다</small><b id="hero-power-cd" class="power-cd-pill">준비</b></button><button id="btn-dash-pursuit" class="action-button dash-button" type="button"><span id="dash-pursuit-title">⚡ 질주 돌격 [F]</span><small id="dash-pursuit-desc">2칸 쾌속 이동 · 부상/영물 표적 3칸 즉시 추격 타격</small><b id="dash-pursuit-cd" class="power-cd-pill">READY</b></button><button id="btn-use-potion" class="action-button" type="button">🧪 물약</button><button id="btn-rest" class="action-button" type="button">⛺ 휴식 [.]</button><button id="btn-city-visit" class="action-button" type="button">🏰 도시 방문 [E]</button><button id="btn-auto-explore" class="action-button auto-button" type="button">🧭 자동탐험 [O]</button><button id="btn-center-cam" class="action-button" type="button">⌖ 영웅 위치</button></div>
+          <div class="audio-actions"><button id="btn-bgm-toggle" class="text-button" type="button">♫ 배경음</button><button id="btn-mute-toggle" class="text-button" type="button">🔊 음소거</button></div>
+        </section>
+        <section class="panel gear-panel"><div class="panel-title">장비와 고대 영물 <span id="vanished-relics-badge"></span></div><div id="gear-summary-box" class="gear-summary-box"></div><div id="spirit-relic-slots" class="relic-slots"></div></section>
+        <section class="panel intel-panel"><div class="panel-title">대륙 정보 <span id="rival-alive-badge" class="count-badge"></span></div><div class="intel-grid"><div><h3>지도</h3><div id="minimap-grid" class="minimap-grid"></div></div><div><h3>영웅 순위</h3><div id="rival-leaderboard" class="rival-leaderboard"></div></div></div></section>
+      </aside>
+    </section>
+  </main>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <div id="victory-warning-modal" class="modal-backdrop victory-warning-backdrop hidden" role="alertdialog" aria-modal="true" aria-labelledby="victory-warning-title"><section class="modal-card victory-warning-card"><button id="btn-close-victory-warning" class="close-button" type="button" aria-label="닫기">×</button><div class="victory-warning-icon">🚨</div><h2 id="victory-warning-title">상대의 승리 임박</h2><p id="victory-warning-message"></p><button id="btn-victory-warning-locate" class="primary-button" type="button">지도에서 위치 확인</button></section></div>
+  <div id="hero-select-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="영웅 선택"><section class="modal-card hero-select-card"><header class="modal-header"><div><p class="eyebrow">새로운 대륙이 기다립니다</p><h1>영웅을 선택하세요</h1></div></header><div id="hero-select-grid" class="hero-select-grid"></div><div class="seed-row"><label for="seed-input">대륙 시드</label><input id="seed-input" type="number" inputmode="numeric"><button id="btn-random-seed" class="text-button" type="button">무작위</button></div><footer class="modal-actions"><button id="btn-cancel-hero-select" class="secondary-button" type="button">돌아가기</button><button id="btn-start-expedition" class="primary-button" type="button">출정하기</button></footer></section></div>
+
+  <div id="city-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="도시국가"><section class="modal-card"><header class="modal-header"><div><p class="eyebrow">문명과 외교</p><h2>도시국가</h2></div><button id="btn-close-city-modal" class="close-button" type="button" aria-label="닫기">×</button></header><div id="city-modal-body" class="modal-body"></div></section></div>
+  <div id="encounter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="영웅 조우"><section class="modal-card"><header class="modal-header"><div><p class="eyebrow">대륙의 만남</p><h2>라이벌과 조우</h2></div></header><div id="encounter-modal-body" class="modal-body"></div></section></div>
+  <div id="ending-modal" class="modal-backdrop ending-backdrop hidden" role="dialog" aria-modal="true" aria-label="사후 대륙 연대기"><section id="ending-modal-card" class="modal-card ending-card"><header class="modal-header"><div><p class="eyebrow">대륙 사후 연대기</p><h2>그 외의 영웅들의 이야기</h2></div></header><div id="ending-modal-body" class="modal-body"><div class="aftermath-timeline" id="aftermath-timeline"></div><button id="btn-reveal-all-chronicle" class="tiny-link-btn hidden" type="button">연대기 모두 펼치기</button></div><footer class="modal-actions ending-footer"><button id="btn-ending-new-continent" class="primary-button" type="button">새 대륙에서 다시 시작</button></footer></section></div>
+  <aside id="chronicle-drawer" class="chronicle-drawer hidden" aria-label="대륙 연대기"><header class="drawer-header"><h2>대륙 연대기</h2><button id="btn-close-drawer" class="close-button" type="button" aria-label="닫기">×</button></header><div id="chronicle-filter-bar" class="chronicle-filter-bar"><button type="button" class="active" data-log-filter="ALL">전체</button><button type="button" data-log-filter="RELIC">영물·위업</button><button type="button" data-log-filter="DIPLOMACY">외교</button><button type="button" data-log-filter="COMBAT">전투</button></div><div id="chronicle-log-list" class="chronicle-log-list"></div></aside>
+
+  <script src="vendor/phaser.min.js"></script>
+  <script src="src/types.js"></script>
+  <script src="src/assets-bundle.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/scene.js"></script>
+  <script src="src/ui.js"></script>
+</body>
+</html>
