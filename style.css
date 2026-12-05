@@ -3047,6 +3047,23 @@ input:focus-visible {
     display: none;
   }
 
+  .action-grid .power-button #hero-power-title,
+  .action-grid .dash-button #dash-pursuit-title {
+    overflow: hidden;
+    font-size: 0;
+    white-space: nowrap;
+  }
+
+  .action-grid .power-button #hero-power-title::before {
+    content: "✨ 영능";
+    font-size: 10px;
+  }
+
+  .action-grid .dash-button #dash-pursuit-title::before {
+    content: "⚡ 돌격";
+    font-size: 10px;
+  }
+
   .action-grid .power-cd-pill {
     grid-column: auto;
     grid-row: auto;
