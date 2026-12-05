@@ -3062,4 +3062,9 @@ input:focus-visible {
   .audio-actions {
     display: none;
   }
+
+  body:has(.modal-backdrop:not(.hidden)) .action-grid,
+  body:has(.chronicle-drawer:not(.hidden)) .action-grid {
+    display: none;
+  }
 }
