@@ -2996,8 +2996,10 @@
 
       if (pSim.hp <= 0) return false;
       if (mSim.hp <= 0) {
-        var minSafeRemain = (mon.category === 'WORLD_BOSS' || mon.category === 'VAULT_GUARD')
-          ? Math.max(6, Math.floor(player.maxHp * 0.28))
+        var isBossOrVault = mon.category === 'WORLD_BOSS' || mon.category === 'VAULT_GUARD';
+        var bossRatio = (player.level >= 6) ? 0.22 : 0.28;
+        var minSafeRemain = isBossOrVault
+          ? Math.max(5, Math.floor(player.maxHp * bossRatio))
           : Math.ceil(player.maxHp * 0.5);
         return pSim.hp >= minSafeRemain;
       }
@@ -3200,15 +3202,395 @@
     return null;
   }
 
-  function hasAdjacentUnexplored(state, x, y) {
+  function countAdjacentUnexplored(state, x, y, preferWastelandBonus) {
+    var count = 0;
     for (var d = 0; d < Types.CARDINAL_DIRS.length; d++) {
       var nx = x + Types.CARDINAL_DIRS[d].dx;
       var ny = y + Types.CARDINAL_DIRS[d].dy;
       if (Types.inBounds(nx, ny, state.width, state.height)) {
-        if (state.grid[ny][nx].fog === Types.FOG_STATES.UNEXPLORED) return true;
+        if (state.grid[ny][nx].fog === Types.FOG_STATES.UNEXPLORED) {
+          count += 1;
+        }
       }
     }
-    return false;
+    if (preferWastelandBonus && count > 0) {
+      var hereTile = state.grid[y][x].tileId;
+      if (hereTile === Types.TILE_TYPES.WASTELAND || hereTile === Types.TILE_TYPES.RUINS) {
+        count += 2;
+      }
+    }
+    return count;
+  }
+
+  function hasAdjacentUnexplored(state, x, y) {
+    return countAdjacentUnexplored(state, x, y, false) > 0;
+  }
+
+  function selectGreedyAutoExploreStep(state, player, isTileUnsafeForAutoExplore) {
+    var stamp = nextBfsStamp();
+    var startIdx = player.y * state.width + player.x;
+    var qHead = 0;
+    var qTail = 0;
+
+    bfsVisited[startIdx] = stamp;
+    bfsParent[startIdx] = -1;
+    bfsDist[startIdx] = 0;
+    bfsQueue[qTail++] = startIdx;
+
+    while (qHead < qTail) {
+      var cur = bfsQueue[qHead++];
+      var curD = bfsDist[cur];
+      if (curD >= 140) continue;
+
+      var cx = cur % state.width;
+      var cy = (cur - cx) / state.width;
+
+      for (var d = 0; d < Types.CARDINAL_DIRS.length; d++) {
+        var nx = cx + Types.CARDINAL_DIRS[d].dx;
+        var ny = cy + Types.CARDINAL_DIRS[d].dy;
+        if (!Types.inBounds(nx, ny, state.width, state.height)) continue;
+
+        var nIdx = ny * state.width + nx;
+        if (bfsVisited[nIdx] === stamp) continue;
+
+        var cell = state.grid[ny][nx];
+        if (!Types.isTilePassable(cell.tileId)) continue;
+        if (isTileUnsafeForAutoExplore(nx, ny)) continue;
+
+        bfsVisited[nIdx] = stamp;
+        bfsParent[nIdx] = cur;
+        bfsDist[nIdx] = curD + 1;
+        bfsQueue[qTail++] = nIdx;
+      }
+    }
+
+    function firstStepToTile(tx, ty) {
+      var tIdx = ty * state.width + tx;
+      if (tIdx === startIdx || bfsVisited[tIdx] !== stamp) return null;
+      var stepIdx = tIdx;
+      while (bfsParent[stepIdx] !== startIdx && bfsParent[stepIdx] !== -1) {
+        stepIdx = bfsParent[stepIdx];
+      }
+      var sx = stepIdx % state.width;
+      var sy = (stepIdx - sx) / state.width;
+      return {
+        x: sx,
+        y: sy,
+        dx: sx - player.x,
+        dy: sy - player.y,
+        dist: bfsDist[tIdx],
+        goalX: tx,
+        goalY: ty
+      };
+    }
+
+    function bestApproachStepAround(tx, ty) {
+      var direct = firstStepToTile(tx, ty);
+      if (direct) return direct;
+      var bestAdjIdx = -1;
+      var bestAdjDist = 99999;
+      for (var r = 1; r <= 2; r++) {
+        for (var dy = -r; dy <= r; dy++) {
+          for (var dx = -r; dx <= r; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+            var ax = tx + dx;
+            var ay = ty + dy;
+            if (!Types.inBounds(ax, ay, state.width, state.height)) continue;
+            var aIdx = ay * state.width + ax;
+            if (aIdx !== startIdx && bfsVisited[aIdx] === stamp && bfsDist[aIdx] < bestAdjDist) {
+              bestAdjDist = bfsDist[aIdx];
+              bestAdjIdx = aIdx;
+            }
+          }
+        }
+        if (bestAdjIdx !== -1) {
+          var gx = bestAdjIdx % state.width;
+          var gy = (bestAdjIdx - gx) / state.width;
+          return firstStepToTile(gx, gy);
+        }
+      }
+      return null;
+    }
+
+    var isMidLate = Types.safeInt(player.level, 1) >= 6;
+    var hasKnownSlayableBoss = false;
+    var bestBossAnchor = null;
+    var bestBossScore = -999999;
+
+    // Evaluate Dragon / Imperial Vault anchors first when Lv.6+
+    if (isMidLate) {
+      for (var bi = 0; bi < state.monsters.length; bi++) {
+        var bMon = state.monsters[bi];
+        if (!bMon || bMon.hp <= 0) continue;
+        if (bMon.category !== 'WORLD_BOSS' && bMon.category !== 'VAULT_GUARD') continue;
+
+        var bCell = state.grid[bMon.y][bMon.x];
+        var bExplored = bCell.fog >= Types.FOG_STATES.EXPLORED;
+        var bSlayable = canSafelyAutoSlayMonster(player, bMon);
+
+        if (bExplored && bSlayable) {
+          var bStep = firstStepToTile(bMon.x, bMon.y);
+          if (bStep) {
+            hasKnownSlayableBoss = true;
+            var bBase = bMon.category === 'WORLD_BOSS' ? 440 : 390;
+            var bSc = bBase - bStep.dist * 4;
+            if (bSc > bestBossScore) {
+              bestBossScore = bSc;
+              bestBossAnchor = { x: bMon.x, y: bMon.y, dist: bStep.dist, step: bStep, kind: bMon.category };
+            }
+          }
+        } else if (
+          bExplored &&
+          bMon.category === 'WORLD_BOSS' &&
+          !player.autoExploreNotifiedPois['boss_' + bMon.id] &&
+          !player.autoExploreNotifiedPois['danger_' + bMon.id] &&
+          player.hp >= Math.floor(player.maxHp * 0.72) &&
+          Types.manhattanDist(player.x, player.y, bMon.x, bMon.y) > 2
+        ) {
+          // Scout toward newly discovered un-notified Ancient Dragon dungeon
+          var scoutStep = bestApproachStepAround(bMon.x, bMon.y);
+          if (scoutStep) {
+            var scoutSc = 320 - scoutStep.dist * 4;
+            if (scoutSc > bestBossScore) {
+              bestBossScore = scoutSc;
+              bestBossAnchor = { x: bMon.x, y: bMon.y, dist: scoutStep.dist, step: scoutStep, kind: 'SCOUT_BOSS' };
+            }
+          }
+        }
+      }
+    }
+
+    // 1. Healing Spring Check (higher threshold before tackling a known Dragon at Lv.6+)
+    var springHpRatio = (isMidLate && hasKnownSlayableBoss) ? 0.85 : 0.75;
+    var needSpring = player.hp <= Math.floor(player.maxHp * springHpRatio);
+    if (needSpring) {
+      var bestSpringStep = null;
+      var bestSpringDist = 99999;
+      var maxSpringDist = (player.hp <= Math.floor(player.maxHp * 0.6)) ? 28 : 12;
+      for (var sy = 0; sy < state.height; sy++) {
+        for (var sx = 0; sx < state.width; sx++) {
+          var sCell = state.grid[sy][sx];
+          if (sCell.fog >= Types.FOG_STATES.EXPLORED &&
+              sCell.tileId === Types.TILE_TYPES.HEALING_SPRING &&
+              Types.safeInt(sCell.springCooldown, 0) <= 0) {
+            var sIdx = sy * state.width + sx;
+            if (sIdx !== startIdx && bfsVisited[sIdx] === stamp && bfsDist[sIdx] <= maxSpringDist && bfsDist[sIdx] < bestSpringDist) {
+              bestSpringDist = bfsDist[sIdx];
+              bestSpringStep = firstStepToTile(sx, sy);
+            }
+          }
+        }
+      }
+      if (bestSpringStep) return bestSpringStep;
+    }
+
+    // 2. Unclaimed Spirit Relics (`state.worldRelics`) — globally revealed (`revealedToAll: true`), NEVER ignore even in UNEXPLORED fog!
+    var bestRelicAnchor = null;
+    var bestRelicDist = 99999;
+    if (Array.isArray(state.worldRelics)) {
+      for (var rw = 0; rw < state.worldRelics.length; rw++) {
+        var wr = state.worldRelics[rw];
+        if (!wr || wr.claimed || wr.collected) continue;
+        var isRevealed = wr.revealedToAll !== false || state.grid[wr.y][wr.x].fog >= Types.FOG_STATES.EXPLORED;
+        if (!isRevealed) continue;
+
+        var rStep = firstStepToTile(wr.x, wr.y);
+        if (!rStep) {
+          rStep = bestApproachStepAround(wr.x, wr.y);
+        }
+        if (rStep && rStep.dist < bestRelicDist) {
+          bestRelicDist = rStep.dist;
+          bestRelicAnchor = { x: wr.x, y: wr.y, dist: rStep.dist, step: rStep, kind: 'SPIRIT_RELIC' };
+        }
+      }
+    }
+
+    // If literally adjacent (`dist === 1`) to a safe Spirit Relic or Slayable Boss, grab/strike immediately without detouring!
+    if (bestRelicAnchor && bestRelicAnchor.dist === 1 && firstStepToTile(bestRelicAnchor.x, bestRelicAnchor.y)) {
+      return bestRelicAnchor.step;
+    }
+    if (bestBossAnchor && bestBossAnchor.dist === 1 && bestBossAnchor.kind !== 'SCOUT_BOSS') {
+      return bestBossAnchor.step;
+    }
+
+    // Choose Macro Strategic Anchor:
+    //   - Spirit Relic generally takes top priority; at Lv.6+, an already-close slayable Dragon can beat a very distant relic.
+    var macroAnchor = null;
+    if (bestRelicAnchor && bestBossAnchor) {
+      if (isMidLate && bestBossAnchor.kind === 'WORLD_BOSS' && bestBossAnchor.dist + 5 < bestRelicAnchor.dist) {
+        macroAnchor = bestBossAnchor;
+      } else {
+        macroAnchor = bestRelicAnchor;
+      }
+    } else {
+      macroAnchor = bestRelicAnchor || bestBossAnchor;
+    }
+
+    // 3. Greedy En-Route Opportunistic Detour (`가는 길 고블린/오크 캠프 및 보물 유적 그리디 정리`)
+    if (macroAnchor) {
+      var bestDetourStep = null;
+      var bestDetourScore = -999999;
+
+      // 3a. En-route Bandit Camps (`CAMP`) & Vault Guards (and adjacent 1-step blocking monsters)
+      for (var mi = 0; mi < state.monsters.length; mi++) {
+        var cMon = state.monsters[mi];
+        if (!cMon || cMon.hp <= 0) continue;
+        var mCell = state.grid[cMon.y][cMon.x];
+        if (mCell.fog < Types.FOG_STATES.EXPLORED) continue;
+        if (!canSafelyAutoSlayMonster(player, cMon)) continue;
+
+        var mIdx = cMon.y * state.width + cMon.x;
+        if (mIdx === startIdx || bfsVisited[mIdx] !== stamp) continue;
+        var dToMon = bfsDist[mIdx];
+        var detour = dToMon + Types.manhattanDist(cMon.x, cMon.y, macroAnchor.x, macroAnchor.y) - macroAnchor.dist;
+
+        if (cMon.category === 'CAMP' || cMon.category === 'VAULT_GUARD') {
+          var maxCampDetour = isMidLate ? 4 : 3;
+          var closeGrabDist = isMidLate ? 3 : 2;
+          if ((detour <= maxCampDetour && dToMon <= macroAnchor.dist + 2) || dToMon <= closeGrabDist) {
+            var campVal = (cMon.category === 'VAULT_GUARD' ? 280 : (cMon.tier >= 2 ? 210 : 190)) - dToMon * 6 - Math.max(0, detour) * 14;
+            if (campVal > bestDetourScore) {
+              bestDetourScore = campVal;
+              bestDetourStep = firstStepToTile(cMon.x, cMon.y);
+            }
+          }
+        } else if (cMon.category === 'WILD') {
+          // At Lv.6+, do NOT chase off-route wild goblins; only clear if literally adjacent (`dToMon === 1`) and directly on route (`detour <= 0`)
+          if (isMidLate) {
+            if (dToMon === 1 && detour <= 0) {
+              var onPathWildVal = (cMon.tier >= 2 ? 130 : 115);
+              if (onPathWildVal > bestDetourScore) {
+                bestDetourScore = onPathWildVal;
+                bestDetourStep = firstStepToTile(cMon.x, cMon.y);
+              }
+            }
+          } else if (dToMon <= 2 && detour <= 2) {
+            var earlyWildVal = 140 - dToMon * 8 - Math.max(0, detour) * 14;
+            if (earlyWildVal > bestDetourScore) {
+              bestDetourScore = earlyWildVal;
+              bestDetourStep = firstStepToTile(cMon.x, cMon.y);
+            }
+          }
+        }
+      }
+
+      // 3b. En-route Explored Treasure Shrines (`TILE_TYPES.SHRINE`)
+      for (var shy = 0; shy < state.height; shy++) {
+        for (var shx = 0; shx < state.width; shx++) {
+          if (shx === macroAnchor.x && shy === macroAnchor.y) continue;
+          var shCell = state.grid[shy][shx];
+          if (shCell.fog < Types.FOG_STATES.EXPLORED || shCell.tileId !== Types.TILE_TYPES.SHRINE) continue;
+          var shIdx = shy * state.width + shx;
+          if (shIdx === startIdx || bfsVisited[shIdx] !== stamp) continue;
+          var dToSh = bfsDist[shIdx];
+          var shDetour = dToSh + Types.manhattanDist(shx, shy, macroAnchor.x, macroAnchor.y) - macroAnchor.dist;
+          if ((shDetour <= 4 && dToSh <= macroAnchor.dist + 2) || dToSh <= 2) {
+            var shVal = 195 - dToSh * 6 - Math.max(0, shDetour) * 14;
+            if (shVal > bestDetourScore) {
+              bestDetourScore = shVal;
+              bestDetourStep = firstStepToTile(shx, shy);
+            }
+          }
+        }
+      }
+
+      if (bestDetourStep) {
+        return bestDetourStep;
+      }
+      return macroAnchor.step;
+    }
+
+    // 4. General Greedy Utility Scoring (when no active Spirit Relic or known Dragon anchor is available)
+    var bestGoalStep = null;
+    var bestGoalScore = -999999;
+    var centerX = Math.floor(state.width / 2);
+    var centerY = Math.floor(state.height / 2);
+
+    // 4a. Score Safely Slayable Monsters (Camps >> Wild Orcs >> Wild Goblins at Lv.6+)
+    for (var mIdx2 = 0; mIdx2 < state.monsters.length; mIdx2++) {
+      var mon = state.monsters[mIdx2];
+      if (!mon || mon.hp <= 0) continue;
+      var monCell = state.grid[mon.y][mon.x];
+      if (monCell.fog < Types.FOG_STATES.EXPLORED) continue;
+      if (!canSafelyAutoSlayMonster(player, mon)) continue;
+
+      var monFlat = mon.y * state.width + mon.x;
+      if (monFlat === startIdx || bfsVisited[monFlat] !== stamp) continue;
+      var monDist = bfsDist[monFlat];
+      var monScore = -999999;
+
+      if (mon.category === 'WORLD_BOSS') {
+        monScore = 440 - monDist * 4;
+      } else if (mon.category === 'VAULT_GUARD') {
+        monScore = 390 - monDist * 4;
+      } else if (mon.category === 'CAMP') {
+        // Bandit / Orc Camps are always valuable greedy targets even at Lv.6+
+        monScore = (isMidLate ? (mon.tier >= 2 ? 215 : 195) : (mon.tier >= 2 ? 190 : 175)) - monDist * 5;
+      } else if (mon.category === 'WILD') {
+        if (isMidLate) {
+          // Lv.6+: stop wandering after tier-1 wild goblins (`goblin_scout`); only clear if adjacent (`dist === 1`), or nearby tier-2 orc
+          if (Types.safeInt(mon.tier, 1) <= 1) {
+            monScore = (monDist === 1) ? 95 : -999999;
+          } else {
+            monScore = (monDist <= 4) ? (122 - monDist * 10) : -999999;
+          }
+        } else {
+          monScore = (Types.safeInt(mon.tier, 1) >= 2 ? 160 : 148) - monDist * 6;
+        }
+      }
+
+      if (monScore > bestGoalScore) {
+        bestGoalScore = monScore;
+        bestGoalStep = firstStepToTile(mon.x, mon.y);
+      }
+    }
+
+    // 4b. Score Explored Shrines, Un-notified Actionable Cities, and Frontier Fog (biased toward inland Wasteland at Lv.6+ to locate Dragons!)
+    for (var gy = 0; gy < state.height; gy++) {
+      for (var gx = 0; gx < state.width; gx++) {
+        var gIdx = gy * state.width + gx;
+        if (gIdx === startIdx || bfsVisited[gIdx] !== stamp) continue;
+        var gDist = bfsDist[gIdx];
+        var gCell = state.grid[gy][gx];
+        var tileScore = -999999;
+
+        if (gCell.fog >= Types.FOG_STATES.EXPLORED) {
+          if (gCell.tileId === Types.TILE_TYPES.SHRINE) {
+            tileScore = (isMidLate ? 205 : 185) - gDist * 5;
+          } else {
+            var cityHere = getCityAt(state, gx, gy);
+            if (cityHere && !cityHere.isRuined && !player.autoExploreNotifiedPois['city_' + cityHere.id]) {
+              if (player.gold >= 35 || canCompleteCityQuest(state, player, cityHere)) {
+                tileScore = (isMidLate ? 155 : 162) - gDist * 5;
+              }
+            }
+          }
+
+          if (tileScore < 0) {
+            var adjUnexp = countAdjacentUnexplored(state, gx, gy, isMidLate);
+            if (adjUnexp > 0) {
+              var inlandBonus = 0;
+              if (isMidLate) {
+                // Ancient Red Dragons spawn inland (`8 <= x,y <= W-9`); bias Lv.6+ frontier toward continental interior & wasteland!
+                var distFromCenter = Types.chebyshevDist(gx, gy, centerX, centerY);
+                inlandBonus = Math.max(0, 14 - distFromCenter) * 2 + Math.min(8, adjUnexp * 2);
+              }
+              tileScore = (isMidLate ? 125 : 128) + inlandBonus - gDist * (isMidLate ? 4 : 5);
+            }
+          }
+        } else if (gCell.fog === Types.FOG_STATES.UNEXPLORED) {
+          var unexpInland = isMidLate ? Math.max(0, 14 - Types.chebyshevDist(gx, gy, centerX, centerY)) * 2 : 0;
+          tileScore = 105 + unexpInland - gDist * (isMidLate ? 4 : 5);
+        }
+
+        if (tileScore > bestGoalScore) {
+          bestGoalScore = tileScore;
+          bestGoalStep = firstStepToTile(gx, gy);
+        }
+      }
+    }
+
+    return bestGoalStep;
   }
 
   function executeAutoExploreStep(state, rng) {
@@ -3233,44 +3615,7 @@
       return false;
     }
 
-    // Priority 1: Healing spring when below 75% HP, Explored Shrines, Known Spirit Relics, Safe One-Shot Goblins, or Frontier
-    var needSpring = player.hp <= Math.floor(player.maxHp * 0.75);
-    var step = findFirstStepTowardPredicate(
-      state,
-      player,
-      function (x, y, cell) {
-        if (needSpring && cell.fog >= Types.FOG_STATES.EXPLORED && cell.tileId === Types.TILE_TYPES.HEALING_SPRING && Types.safeInt(cell.springCooldown, 0) <= 0) {
-          return !isTileUnsafeForAutoExplore(x, y);
-        }
-        if (getWorldRelicAt(state, x, y) && cell.fog >= Types.FOG_STATES.EXPLORED) {
-          return !isTileUnsafeForAutoExplore(x, y);
-        }
-        if (cell.fog >= Types.FOG_STATES.EXPLORED && cell.tileId === Types.TILE_TYPES.SHRINE) {
-          return !isTileUnsafeForAutoExplore(x, y);
-        }
-        var mon = getMonsterAt(state, x, y);
-        if (mon && cell.fog >= Types.FOG_STATES.EXPLORED && (mon.category === 'WILD' || mon.category === 'CAMP' || mon.category === 'VAULT_GUARD' || mon.category === 'WORLD_BOSS')) {
-          if (canSafelyAutoSlayMonster(player, mon)) {
-            return true;
-          }
-        }
-        var cityHere = getCityAt(state, x, y);
-        if (cityHere && !cityHere.isRuined && cell.fog >= Types.FOG_STATES.EXPLORED && !player.autoExploreNotifiedPois['city_' + cityHere.id]) {
-          if (player.gold >= 35 || canCompleteCityQuest(state, player, cityHere)) {
-            return !isTileUnsafeForAutoExplore(x, y);
-          }
-        }
-        if (cell.fog >= Types.FOG_STATES.EXPLORED && hasAdjacentUnexplored(state, x, y)) {
-          return !isTileUnsafeForAutoExplore(x, y);
-        }
-        if (cell.fog === Types.FOG_STATES.UNEXPLORED) {
-          return true;
-        }
-        return false;
-      },
-      isTileUnsafeForAutoExplore,
-      140
-    );
+    var step = selectGreedyAutoExploreStep(state, player, isTileUnsafeForAutoExplore);
 
     if (!step) {
       state.autoExploreStopReason = Types.AUTO_EXPLORE_STOP_REASONS.NO_MORE_TARGETS;

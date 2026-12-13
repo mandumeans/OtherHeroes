@@ -510,8 +510,59 @@ input:focus-visible {
 .mobile-hero-hud,
 .mobile-tab-bar,
 .mobile-sheet-header,
-.top-mute-btn {
+.top-mute-btn,
+.hero-mobile-preview,
+.ending-mobile-tabs,
+.city-quest-dock-btn {
   display: none;
+}
+
+.city-plunder-info-strip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(224, 82, 82, 0.52);
+  background: linear-gradient(145deg, #321820, #21141c);
+  margin-bottom: 12px;
+}
+
+.city-plunder-info-strip .pixel-sprite {
+  flex: none;
+  border: 1px solid #993b3b;
+  border-radius: 6px;
+  background-color: #1a1116;
+}
+
+.plunder-strip-text {
+  min-width: 0;
+  flex: 1;
+  font-size: 12px;
+  color: #f4d8dc;
+}
+
+.plunder-strip-text strong {
+  color: #fca5a5;
+}
+
+.plunder-strip-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #fda4af;
+}
+
+.city-bottom-duo {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.city-plunder-dock-btn {
+  flex: 1;
+  padding: 10px 14px;
 }
 
 .map-footer {
@@ -2144,6 +2195,18 @@ input:focus-visible {
   white-space: nowrap;
 }
 
+.city-mobile-dismiss-row {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.city-dismiss-btn {
+  min-height: 44px;
+  padding: 10px 18px;
+  font-weight: 700;
+}
+
 .city-action-button,
 .encounter-choice {
   display: block;
@@ -3385,7 +3448,7 @@ input:focus-visible {
     white-space: nowrap;
   }
 
-  /* 3. Command Panel as Clean Tab View (`hero` vs `intel`) */
+  /* 3. Command Panel as Clean Zero-Scroll Tab View (`hero` vs `intel`) */
   .command-panel {
     flex: 1;
     width: 100%;
@@ -3398,8 +3461,73 @@ input:focus-visible {
     overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 2px 2px 12px;
+    gap: 6px;
+    padding: 2px 2px 6px;
+  }
+
+  .command-panel .panel {
+    padding: 9px 10px;
+  }
+
+  .command-panel .panel-title {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+
+  .command-panel .player-portrait {
+    width: 48px;
+    height: 48px;
+  }
+
+  .command-panel .hero-name strong {
+    font-size: 14px;
+  }
+
+  .command-panel .hero-name > span {
+    font-size: 10.5px;
+  }
+
+  .command-panel .xp-track {
+    margin: 6px 0;
+    height: 5px;
+  }
+
+  .command-panel .battle-stat {
+    padding: 5px 7px;
+  }
+
+  .command-panel .battle-stat strong {
+    font-size: 15px;
+  }
+
+  .command-panel .keyword-row {
+    margin: 5px 0;
+    min-height: 18px;
+  }
+
+  .command-panel .hero-economy {
+    padding: 5px 2px;
+    font-size: 10.5px;
+  }
+
+  .command-panel .audio-actions {
+    margin-top: 5px;
+  }
+
+  .command-panel .audio-actions .text-button {
+    min-height: 34px;
+    padding: 4px 8px;
+  }
+
+  .command-panel .gear-summary-box {
+    padding: 6px 7px;
+    margin-bottom: 6px;
+  }
+
+  .command-panel .empty-relic-hint {
+    padding: 6px 8px;
+    font-size: 10px;
+    line-height: 1.35;
   }
 
   .game-layout[data-mobile-tab="map"] .command-panel {
@@ -3424,23 +3552,49 @@ input:focus-visible {
   }
 
   .mobile-sheet-header {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: 6px;
+    padding: 4px 8px;
     border: 1px solid rgba(212, 175, 55, 0.35);
     border-radius: 7px;
     background: #1d192b;
     color: var(--gold-bright);
-    font-size: 13px;
+    font-size: 12.5px;
   }
 
   .mobile-sheet-header .close-button {
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0 8px;
-    font-size: 20px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 7px;
+    font-size: 19px;
+  }
+
+  .intel-subtab-bar {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .intel-subtab-btn {
+    min-height: 30px;
+    padding: 3px 8px;
+    border: 1px solid #483f59;
+    border-radius: 5px;
+    background: #262136;
+    color: #cfc6de;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .intel-subtab-btn.active {
+    border-color: var(--gold);
+    background: #3a3020;
+    color: var(--gold-bright);
   }
 
   .game-layout[data-mobile-tab="hero"] .intel-panel {
@@ -3459,32 +3613,58 @@ input:focus-visible {
     box-shadow: none;
   }
 
+  .intel-panel {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .intel-panel h3 {
+    display: none;
+  }
+
+  .intel-panel[data-intel-view="ranks"] .intel-map-col {
+    display: none;
+  }
+
+  .intel-panel[data-intel-view="map"] .intel-rank-col {
+    display: none;
+  }
+
   .intel-grid {
+    flex: 1;
+    min-height: 0;
     grid-template-columns: 1fr;
-    gap: 12px;
+    gap: 6px;
   }
 
   .minimap-grid {
-    max-width: min(260px, 74vw);
-    margin: 0 auto;
+    max-width: min(300px, 80vw, 48dvh);
+    margin: 4px auto;
   }
 
   .rival-leaderboard {
     max-height: none;
-    gap: 6px;
+    gap: 4px;
   }
 
   .lb-row {
-    padding: 7px 8px;
-    font-size: 11px;
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+
+  .lb-portrait {
+    width: 24px !important;
+    height: 24px !important;
   }
 
   .lb-name-line {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 
   .lb-sub-line {
-    font-size: 10px;
+    font-size: 9.5px;
   }
 
   /* 4. Fixed Single-Row 6-Action Thumb Bar + 4-Tab Bottom Navigation */
@@ -3642,6 +3822,11 @@ input:focus-visible {
     font-weight: 800;
   }
 
+  /* Never show desktop mouse-hover `#clash-tooltip` on mobile; only show `.clash-tooltip-pinned` (long-press sheet) */
+  .clash-tooltip:not(.clash-tooltip-pinned) {
+    display: none !important;
+  }
+
   /* Long-Press Tactical Bottom Sheet (`#clash-tooltip.clash-tooltip-pinned`) */
   .clash-tooltip.clash-tooltip-pinned {
     left: 8px !important;
@@ -3683,28 +3868,31 @@ input:focus-visible {
     overflow: hidden;
   }
 
-  /* 5. Bottom-Sheet Modals & Chronicle Drawer on Mobile */
+  /* 5. ZERO-SCROLL FIXED-BUTTON MODALS ON MOBILE (100% Buttons Always Pinned!) */
   .modal-backdrop {
-    align-items: flex-end;
+    align-items: stretch;
     justify-content: stretch;
     padding: 0;
   }
 
   .modal-card,
   .hero-select-card,
+  .city-modal-card,
+  .encounter-modal-card,
   .ending-card {
+    display: flex;
+    flex-direction: column;
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    max-height: 92svh;
-    max-height: 92dvh;
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding: 0 14px;
-    border-radius: 14px 14px 0 0;
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
+    height: 100svh;
+    height: 100dvh;
+    max-height: 100svh;
+    max-height: 100dvh;
+    overflow: hidden;
+    padding: max(6px, env(safe-area-inset-top, 0px)) 12px max(8px, env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+    border: 0;
   }
 
   .victory-warning-backdrop {
@@ -3714,40 +3902,66 @@ input:focus-visible {
   }
 
   .victory-warning-card {
+    height: auto;
+    max-height: 90dvh;
     width: min(420px, 100%);
     border-radius: 12px;
     border: 2px solid #ef4444;
-    padding: 26px 20px 20px;
+    padding: 24px 18px 18px;
   }
 
   .modal-header {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    margin: 0 -14px 12px;
-    padding: 12px 14px 10px;
-    background: rgba(31, 26, 45, 0.98);
-    backdrop-filter: blur(8px);
+    flex: none;
+    position: static;
+    margin: 0 0 8px;
+    padding: 6px 0 8px;
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .modal-header .eyebrow {
+    margin-bottom: 2px;
+    font-size: 9.5px;
   }
 
   .modal-header h1,
   .modal-header h2 {
-    font-size: 17px;
+    font-size: 16.5px;
+  }
+
+  .modal-header .close-button {
+    min-width: 38px;
+    min-height: 38px;
+    padding: 0 8px;
+  }
+
+  .modal-scroll-area {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    overflow-y: auto;
   }
 
   .modal-body {
-    padding-bottom: 12px;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+    overflow: hidden;
   }
 
   .modal-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-    margin: 8px -14px 0;
-    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    flex: none;
+    position: static;
+    margin: 8px 0 0;
+    padding: 8px 0 0;
     border-top: 1px solid rgba(212, 175, 55, 0.25);
-    background: rgba(23, 20, 33, 0.98);
-    backdrop-filter: blur(8px);
+    background: transparent;
+    backdrop-filter: none;
   }
 
   .modal-actions .primary-button,
@@ -3757,145 +3971,520 @@ input:focus-visible {
     font-size: 13.5px;
   }
 
-  /* Prevent iOS Safari auto-zoom on input focus (`font-size >= 16px`) */
-  .seed-row {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .seed-row input {
-    flex: 1;
-    min-width: 130px;
-    min-height: 44px;
-    font-size: 16px;
-  }
-
-  .seed-row .text-button {
-    min-height: 44px;
-    padding: 8px 14px;
-    font-size: 12.5px;
-  }
-
-  .hero-select-grid,
-  .city-actions-grid {
-    grid-template-columns: 1fr;
-    gap: 8px;
+  /* 5A. Hero Selection Modal — 4x2 All-8-Visible Tiles + Live Detail Card (Zero Scroll!) */
+  .hero-select-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .hero-pick-card {
-    padding: 10px 11px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 7px 4px;
+    border-radius: 7px;
+  }
+
+  .hpc-top {
+    flex-direction: column;
+    gap: 4px;
   }
 
   .hpc-portrait {
-    width: 48px;
-    height: 48px;
+    width: 44px !important;
+    height: 44px !important;
   }
 
+  .hpc-title,
+  .hpc-role-tag,
+  .hpc-pick-card .hpc-vic-tag,
+  .hero-pick-card .hpc-vic-tag,
+  .hpc-stats-bar,
+  .hpc-power-box,
   .hpc-quote {
     display: none;
   }
 
-  /* Compact Side-by-Side VS Encounter Stage on Phones */
-  .enc-vs-stage {
-    grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
-    gap: 6px;
+  .hpc-name {
+    font-size: 11.5px;
+    line-height: 1.15;
   }
 
-  .enc-fighter-card {
-    padding: 8px 6px;
+  .hpc-name small {
+    display: block;
+    font-size: 9.5px;
+    color: #bfb6cf;
   }
 
-  .enc-portrait {
+  .hero-mobile-preview {
+    display: grid;
+    gap: 7px;
+    padding: 10px 11px;
+    border: 1.5px solid #8a7138;
+    border-radius: 8px;
+    background: linear-gradient(155deg, #2b2439 0%, #1d1829 100%);
+  }
+
+  .hmp-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hmp-portrait {
+    flex: none;
+    border: 1.5px solid var(--gold);
+    border-radius: 6px;
+    background-color: #171422;
+  }
+
+  .hmp-title {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    gap: 3px;
+  }
+
+  .hmp-title strong {
+    font-size: 14px;
+    color: #fff2c6;
+  }
+
+  .hmp-title small {
+    font-size: 11px;
+    color: #c5bdd4;
+  }
+
+  .hmp-tags .hpc-role-tag {
+    display: inline-block;
+    margin: 0;
+    font-size: 10.5px;
+  }
+
+  .hmp-tags .hpc-vic-tag {
+    display: inline-block;
+    margin: 0;
+    font-size: 10px;
+  }
+
+  .hmp-stats {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    background: rgba(12, 10, 20, 0.62);
+    font-size: 11px;
+    color: #e6dcf2;
+  }
+
+  .hmp-stats b {
+    color: var(--gold-bright);
+  }
+
+  .hmp-power {
+    display: grid;
+    gap: 2px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: #d7cfe6;
+  }
+
+  .hmp-power strong {
+    color: #fde68a;
+    font-size: 11.5px;
+  }
+
+  .seed-row {
+    flex-wrap: nowrap;
+    gap: 7px;
+    margin: 0;
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .seed-row input {
+    flex: 1;
+    min-width: 90px;
+    min-height: 40px;
+    padding: 5px 8px;
+    font-size: 16px;
+  }
+
+  .seed-row .text-button {
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
+
+  /* 5B. City-State Modal — Compact Info Top + Fixed 2x2/Duo Action Dock Bottom (Zero Scroll!) */
+  .city-modal-layout {
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .city-info-pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .city-header-row {
+    gap: 10px;
+    padding: 8px 10px;
+    margin-bottom: 0;
+  }
+
+  .city-tile-preview {
     width: 48px !important;
     height: 48px !important;
   }
 
-  .enc-f-name {
+  .city-header-info {
+    gap: 2px;
+  }
+
+  .city-header-info h3 {
+    font-size: 14.5px;
+  }
+
+  .city-bonus-line,
+  .city-suz-line {
+    font-size: 11px;
+  }
+
+  .favor-gauge-box {
+    padding: 8px 10px;
+    margin-bottom: 0;
+  }
+
+  .favor-label-row {
+    font-size: 11px;
+    margin-bottom: 5px;
+  }
+
+  .favor-bar-track {
+    height: 11px;
+  }
+
+  .favor-rivals-line {
+    margin-top: 5px;
+    font-size: 10px;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .city-quest-card {
+    padding: 7px 10px;
+    margin-bottom: 0;
+  }
+
+  .cq-inline-btn {
+    display: none;
+  }
+
+  .cq-title {
+    font-size: 11.5px;
+  }
+
+  .cq-desc {
+    font-size: 10.5px;
+  }
+
+  .city-plunder-info-strip {
+    gap: 9px;
+    padding: 7px 10px;
+    margin-bottom: 0;
+  }
+
+  .city-plunder-info-strip .pixel-sprite {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .plunder-strip-text {
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+
+  .plunder-strip-text small {
+    font-size: 10px;
+  }
+
+  .city-fixed-actions {
+    flex: none;
+    display: grid;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(212, 175, 55, 0.28);
+  }
+
+  .city-actions-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 0;
+  }
+
+  .city-quest-dock-btn {
+    display: flex;
+  }
+
+  .city-actions-grid .retro-btn {
+    min-height: 48px;
+    padding: 6px 9px;
+    gap: 1px;
+  }
+
+  .city-actions-grid .retro-btn strong {
     font-size: 12px;
+  }
+
+  .city-actions-grid .retro-btn small {
+    font-size: 10px;
+  }
+
+  .city-bottom-duo {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 6px;
+  }
+
+  .city-plunder-dock-btn,
+  .city-dismiss-btn {
+    min-height: 46px;
+    padding: 6px 10px;
+    width: 100%;
+  }
+
+  .city-plunder-dock-btn strong {
+    font-size: 12px;
+  }
+
+  .city-plunder-dock-btn small {
+    font-size: 9.5px;
+  }
+
+  /* 5C. AI Rival Encounter Modal — Compact VS + Fixed 5-Button Dock (Zero Scroll!) */
+  .encounter-modal-layout {
+    justify-content: space-between;
+    gap: 7px;
+  }
+
+  .enc-info-pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .enc-vs-stage {
+    grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr);
+    gap: 5px;
+    margin-bottom: 0;
+  }
+
+  .enc-fighter-card {
+    padding: 6px 5px;
+    gap: 2px;
+  }
+
+  .enc-portrait {
+    width: 40px !important;
+    height: 40px !important;
+    margin-bottom: 1px;
+  }
+
+  .enc-f-name {
+    font-size: 11.5px;
   }
 
   .enc-f-meta,
   .enc-f-loot {
-    font-size: 10px;
+    font-size: 9.5px;
+    line-height: 1.25;
   }
 
   .enc-f-stats {
-    padding: 3px 5px;
-    font-size: 10.5px;
+    margin-top: 1px;
+    padding: 2px 5px;
+    font-size: 10px;
   }
 
   .enc-vs-badge {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
+    font-size: 10px;
+  }
+
+  .enc-aff-banner {
+    padding: 5px 8px;
     font-size: 10.5px;
+    margin-bottom: 0;
+  }
+
+  .enc-quote-box {
+    padding: 6px 9px;
+    font-size: 10.5px;
+    line-height: 1.3;
+    margin-bottom: 0;
+  }
+
+  .enc-fixed-actions {
+    flex: none;
+    padding-top: 6px;
+    border-top: 1px solid rgba(212, 175, 55, 0.25);
+  }
+
+  .enc-choices-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .enc-choice-btn[data-enc-choice="DUEL"] {
+    grid-column: span 2;
+    order: 4;
+  }
+
+  .enc-choice-btn[data-enc-choice="PASS_BY"] {
+    order: 3;
   }
 
   .enc-choice-btn {
-    min-height: 52px;
-    padding: 9px 11px;
-  }
-
-  .city-plunder-box,
-  .city-quest-card,
-  .chronicle-winner-spotlight,
-  .epitaph-card {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .city-actions-grid .retro-btn,
-  .city-quest-card .retro-btn,
-  .city-plunder-box .btn-crimson {
     min-height: 48px;
+    padding: 6px 8px;
+    gap: 7px;
   }
 
-  /* Responsive Stacked Fates Table in Ending Modal */
-  .fates-table,
-  .fates-table tbody,
-  .fates-table tr,
-  .fates-table td {
-    display: block;
-    width: 100%;
+  .enc-choice-icon {
+    width: 26px;
+    height: 26px;
+    font-size: 14px;
   }
 
-  .fates-table thead {
+  .enc-choice-text strong {
+    font-size: 11.5px;
+  }
+
+  .enc-choice-text small {
+    font-size: 9.5px;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  /* 5D. Ending / Post-Mortem Chronicle Modal — Sub-Tabbed View + Fixed Restart Button */
+  .ending-mobile-tabs {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+
+  .ending-tab-btn {
+    min-height: 36px;
+    padding: 5px 6px;
+    border: 1px solid #5e503b;
+    border-radius: 6px;
+    background: rgba(24, 19, 16, 0.78);
+    color: #d8c8ad;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .ending-tab-btn.active {
+    border-color: var(--gold-bright);
+    background: #3d3120;
+    color: #fff4cc;
+  }
+
+  .ending-pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .ending-card[data-ending-tab="summary"] .ending-pane-timeline,
+  .ending-card[data-ending-tab="summary"] .ending-pane-fates,
+  .ending-card[data-ending-tab="timeline"] .ending-pane-summary,
+  .ending-card[data-ending-tab="timeline"] .ending-pane-fates,
+  .ending-card[data-ending-tab="fates"] .ending-pane-summary,
+  .ending-card[data-ending-tab="fates"] .ending-pane-timeline {
     display: none;
   }
 
-  .fates-table tbody tr {
+  .ending-banner {
+    padding: 10px 12px;
     margin-bottom: 8px;
-    padding: 8px 10px;
-    border: 1px solid #4d4238;
-    border-radius: 7px;
-    background: rgba(18, 15, 24, 0.72);
   }
 
-  .fates-table tbody td {
-    display: flex;
-    justify-content: space-between;
+  .ending-banner h2 {
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .epitaph-card,
+  .chronicle-winner-spotlight {
+    flex-direction: row;
     align-items: center;
     gap: 10px;
-    padding: 4px 0;
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
-    text-align: right;
+    padding: 9px 11px;
+    margin-bottom: 8px;
   }
 
-  .fates-table tbody td:last-child {
-    border-bottom: 0;
+  .winner-big-portrait {
+    width: 54px !important;
+    height: 54px !important;
   }
 
-  .fates-table tbody td::before {
-    content: attr(data-label);
-    color: #cbbba4;
+  .winner-spot-info h3 {
+    font-size: 14.5px;
+  }
+
+  .winner-stats-line,
+  .winner-relics-line,
+  .epitaph-meta,
+  .epitaph-summary {
     font-size: 10.5px;
-    font-weight: 700;
-    text-align: left;
-    flex: none;
   }
 
-  .fate-hero-cell {
-    justify-content: flex-end;
-    text-align: right;
+  .aftermath-section {
+    margin-bottom: 0;
+  }
+
+  .aftermath-timeline {
+    max-height: none;
+  }
+
+  /* Compact 8-Row Fates Table (All 8 Heroes Fit Without Huge Cards!) */
+  .fates-table {
+    font-size: 10.5px;
+  }
+
+  .fates-table thead th,
+  .fates-table tbody td {
+    padding: 5px 6px;
+  }
+
+  .fates-table th:nth-child(4),
+  .fates-table td:nth-child(4) {
+    font-size: 9.5px;
+  }
+
+  .fate-hero-cell .pixel-sprite {
+    width: 22px !important;
+    height: 22px !important;
   }
 
   /* Chronicle Drawer Bottom/Full Sheet above Mobile Tab Bar */

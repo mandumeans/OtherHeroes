@@ -600,6 +600,17 @@
         return nextZoom;
       }
 
+      isTouchLikePointer(pointer) {
+        return Boolean(
+          (pointer && pointer.wasTouch) ||
+          (pointer && pointer.event && pointer.event.pointerType === 'touch') ||
+          (typeof window !== 'undefined' && window.matchMedia && (
+            window.matchMedia('(pointer: coarse)').matches ||
+            window.matchMedia('(hover: none)').matches
+          ))
+        );
+      }
+
       bindPointerControls() {
         var self = this;
         var cam = this.cameras.main;
@@ -627,12 +638,12 @@
           self.dragState.camY = cam.scrollY;
 
           self.clearLongPressTimer();
-          var isTouchLike = Boolean(
-            pointer.wasTouch ||
-            (pointer.event && pointer.event.pointerType === 'touch') ||
-            (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
-          );
+          var isTouchLike = self.isTouchLikePointer(pointer);
           if (isTouchLike) {
+            // Touch tap / drag should immediately clear any open tooltip or hover card!
+            if (typeof sceneCallbacks.onTileOut === 'function') {
+              sceneCallbacks.onTileOut();
+            }
             self.longPressTimer = setTimeout(function () {
               self.longPressTimer = null;
               if (!self.dragState.down || self.dragState.moved || self.pinchState.active) return;
@@ -653,7 +664,7 @@
                 var clientY = typeof domEvt.clientY === 'number' ? domEvt.clientY : pointer.y;
                 sceneCallbacks.onTileLongPress(tipData, clientX, clientY);
               }
-            }, 340);
+            }, 380);
           }
         });
 
@@ -687,10 +698,7 @@
             return;
           }
 
-          var isTouchPointer = Boolean(
-            pointer.wasTouch ||
-            (pointer.event && pointer.event.pointerType === 'touch')
-          );
+          var isTouchPointer = self.isTouchLikePointer(pointer);
 
           if (self.dragState.down && pointer.isDown) {
             var dx = pointer.x - self.dragState.startX;

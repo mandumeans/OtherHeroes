@@ -80,6 +80,8 @@
     chronicleFilter: 'ALL',
     chronicleDrawerOpen: false,
     mobileTab: 'map',
+    intelSubTab: 'ranks',
+    endingSubTab: 'summary',
     mobilePinnedTooltip: null,
     lastBroadcastCount: 0,
     shownVictoryMilestones: {},
@@ -293,7 +295,11 @@
     }
     var sheetTitleEl = byId('mobile-sheet-title');
     if (sheetTitleEl) {
-      sheetTitleEl.textContent = nextTab === 'intel' ? '👑 대륙 미니맵 & 8인 영웅 순위' : '🛡️ 내 영웅 스탯 · 장비 · 영물';
+      sheetTitleEl.textContent = nextTab === 'intel' ? '👑 대륙 현황' : '🛡️ 내 영웅 · 장비 · 영물';
+    }
+    var intelSubBar = byId('intel-subtab-bar');
+    if (intelSubBar) {
+      intelSubBar.classList.toggle('hidden', nextTab !== 'intel');
     }
     var cmdPanel = byId('command-panel');
     if (cmdPanel && nextTab !== 'map') {
@@ -308,6 +314,22 @@
       }
     } else {
       hideHoverTooltip();
+    }
+  }
+
+  function setIntelSubTab(subKey) {
+    var key = subKey === 'map' ? 'map' : 'ranks';
+    uiState.intelSubTab = key;
+    var intelPanel = byId('intel-panel');
+    if (intelPanel) {
+      intelPanel.setAttribute('data-intel-view', key);
+    }
+    var bar = byId('intel-subtab-bar');
+    if (bar) {
+      var btns = bar.querySelectorAll('[data-intel-sub]');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('active', btns[i].getAttribute('data-intel-sub') === key);
+      }
     }
   }
 
@@ -428,6 +450,9 @@
 
     var options = opts || {};
     if (uiState.terminalCinematicActive) return uiState.gameState;
+    if (isMobileViewport()) {
+      hideHoverTooltip();
+    }
     var prevState = uiState.gameState;
     var prevPlayer = getPlayerHero(prevState);
     var prevSuz = prevPlayer ? countHeroSuzerainties(prevState, prevPlayer.id) : 0;
@@ -2429,6 +2454,10 @@
       return;
     }
 
+    if (!isTouchSheet && isMobileViewport()) {
+      return;
+    }
+
     if (!isTouchSheet && uiState.mobilePinnedTooltip) {
       return;
     }
@@ -2551,13 +2580,13 @@
           : (tipData.worldRelic
             ? '👑 영물 제단으로 이동'
             : (tipData.passable ? '🎯 이 타일로 이동' : '')));
-      if (actLabel) {
-        html +=
-          '<div class="tip-touch-actions">' +
-            '<button type="button" class="primary-button tip-act-btn" data-tip-go-x="' + tipData.x + '" data-tip-go-y="' + tipData.y + '">' + actLabel + '</button>' +
-            '<button type="button" class="secondary-button tip-dismiss-btn" data-tip-close="1">닫기</button>' +
-          '</div>';
-      }
+      html +=
+        '<div class="tip-touch-actions">' +
+          (actLabel
+            ? '<button type="button" class="primary-button tip-act-btn" data-tip-go-x="' + tipData.x + '" data-tip-go-y="' + tipData.y + '">' + actLabel + '</button>'
+            : '') +
+          '<button type="button" class="secondary-button tip-dismiss-btn" data-tip-close="1">닫기</button>' +
+        '</div>';
     }
 
     tipEl.innerHTML = html;
@@ -2565,7 +2594,7 @@
     tipEl.classList.remove('hidden');
 
     if (isTouchSheet) {
-      uiState.mobilePinnedTooltip = { x: tipData.x, y: tipData.y };
+      uiState.mobilePinnedTooltip = { x: tipData.x, y: tipData.y, openedAt: Date.now() };
       tipEl.style.left = '';
       tipEl.style.top = '';
       return;
@@ -2683,10 +2712,12 @@
     var grid = byId('hero-select-grid');
     if (!T || !grid) return;
 
+    var selectedHero = T.HERO_BY_ID[uiState.selectedHeroClassId] || T.HERO_CLASSES[0];
     var html = '';
     for (var i = 0; i < T.HERO_CLASSES.length; i++) {
       var h = T.HERO_CLASSES[i];
       var selected = h.id === uiState.selectedHeroClassId;
+      if (selected) selectedHero = h;
       var pStyle = getAtlasSpriteStyle('spritesheet_clean', h.spriteFrame, 64);
       var roleName = T.COMBAT_ROLE_LABELS[h.combatRole] || h.combatRole;
       var beatsRole = T.COMBAT_ROLE_LABELS[T.CLASS_AFFINITY[h.combatRole]] || '';
@@ -2719,6 +2750,37 @@
         '</button>';
     }
     grid.innerHTML = html;
+
+    var previewEl = byId('hero-mobile-preview');
+    if (previewEl && selectedHero) {
+      var selStyle = getAtlasSpriteStyle('spritesheet_clean', selectedHero.spriteFrame, 52);
+      var selRole = T.COMBAT_ROLE_LABELS[selectedHero.combatRole] || selectedHero.combatRole;
+      var selBeats = T.COMBAT_ROLE_LABELS[T.CLASS_AFFINITY[selectedHero.combatRole]] || '';
+      var selVicText = (T.PREFERRED_VICTORY_LABELS && T.PREFERRED_VICTORY_LABELS[selectedHero.preferredVictory]) || '⚔️ 전투·패권 특화';
+      var selVicCls = 'vic-focus-' + String(selectedHero.preferredVictory || 'DOMINATION').toLowerCase();
+      previewEl.innerHTML =
+        '<div class="hmp-head">' +
+          '<div class="pixel-sprite hmp-portrait" style="' + selStyle + '"></div>' +
+          '<div class="hmp-title">' +
+            '<div><strong>' + escapeHtml(selectedHero.fullName) + '</strong> <small>(' + escapeHtml(selectedHero.className) + ')</small></div>' +
+            '<div class="hmp-tags">' +
+              '<span class="hpc-role-tag">' + escapeHtml(selRole) + '▸' + escapeHtml(selBeats) + '</span> ' +
+              '<span class="hpc-vic-tag ' + selVicCls + '">' + escapeHtml(selVicText) + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="hmp-stats">' +
+          '<span>⚔️공 <b>' + selectedHero.baseAtk + '</b></span>' +
+          '<span>🛡️방 <b>' + selectedHero.baseMaxArmor + '</b></span>' +
+          '<span>❤️체 <b>' + selectedHero.baseMaxHp + '</b></span>' +
+          '<span>💰<b>' + selectedHero.startGold + 'G</b></span>' +
+          '<span>👁️시야 <b>' + selectedHero.visionRadius + '</b></span>' +
+        '</div>' +
+        '<div class="hmp-power">' +
+          '<strong>✨ ' + escapeHtml(selectedHero.heroPower.name) + ' <small>(쿨 ' + selectedHero.heroPower.cooldown + '턴)</small></strong>' +
+          '<span>' + escapeHtml(selectedHero.heroPower.description) + '</span>' +
+        '</div>';
+    }
   }
 
   // ============================================================================
@@ -2738,6 +2800,7 @@
     var city = findCityById(s, cityId);
     if (!s || !city || city.isRuined) return;
 
+    hideHoverTooltip();
     stopAutoExplore();
     stopAutoTargetOrder();
     uiState.activeCityModalId = cityId;
@@ -2801,22 +2864,23 @@
     var gearCost = getDiscountedCost(state, player, T.CITY_STATE_CONFIG.buyGearCost);
 
     var quest = city.quest || null;
+    var hasActiveQuest = Boolean(quest && !quest.completed);
+    var qCost = hasActiveQuest && quest.goldCost ? getDiscountedCost(state, player, quest.goldCost) : 0;
     var questHtml = '';
-    if (quest && !quest.completed) {
-      var qCost = quest.goldCost ? getDiscountedCost(state, player, quest.goldCost) : 0;
+    if (hasActiveQuest) {
       questHtml =
         '<div class="city-quest-card">' +
-          '<div>' +
-            '<div class="cq-title">📜 도시 현안 퀘스트: <strong>' + escapeHtml(quest.name || '특별 의뢰') + '</strong></div>' +
+          '<div class="cq-info">' +
+            '<div class="cq-title">📜 퀘스트: <strong>' + escapeHtml(quest.name || '특별 의뢰') + '</strong></div>' +
             '<div class="cq-desc">' + escapeHtml(quest.description || ('완료 시 우호도 +' + T.safeInt(quest.favorGain, 25) + ' · +' + T.safeInt(quest.xpGain, 25) + ' XP')) +
-              (qCost > 0 ? ' (헌납 비용 ' + qCost + 'G)' : '') + '</div>' +
+              (qCost > 0 ? ' (헌납 ' + qCost + 'G)' : '') + '</div>' +
           '</div>' +
-          '<button type="button" class="retro-btn btn-emerald" data-city-action="COMPLETE_QUEST">' +
+          '<button type="button" class="retro-btn btn-emerald cq-inline-btn" data-city-action="COMPLETE_QUEST">' +
             '퀘스트 보고/수행' +
           '</button>' +
         '</div>';
     } else {
-      questHtml = '<div class="city-quest-card cq-done">✅ 현재 수행 가능한 도시 퀘스트가 완료되었거나 준비 중입니다.</div>';
+      questHtml = '<div class="city-quest-card cq-done">✅ 현재 수행 가능한 도시 퀘스트가 완료되었습니다.</div>';
     }
 
     // Preview 1:1 clash against City Guard Captain (`9 / 3🛡️ / 28❤️ + 보호막`)
@@ -2843,60 +2907,69 @@
       combatRole: null
     };
     var guardClash = T.previewClash(pCombat, gCombat);
-    var guardPortraitStyle = getAtlasSpriteStyle('spritesheet_clean', T.SPRITE_FRAMES.MONSTER_GUARD, 46);
+    var guardPortraitStyle = getAtlasSpriteStyle('spritesheet_clean', T.SPRITE_FRAMES.MONSTER_GUARD, 42);
 
     body.innerHTML =
-      '<div class="city-header-row" style="border-left: 4px solid ' + escapeHtml(city.bannerColor || '#d4af37') + ';">' +
-        '<div class="pixel-sprite city-tile-preview" style="' + tileStyle + '"></div>' +
-        '<div class="city-header-info">' +
-          '<h3>' + escapeHtml(city.name) + ' <small>(' + escapeHtml(city.type) + ')</small></h3>' +
-          '<div class="city-bonus-line">👑 종주국 혜택: <strong>' + escapeHtml(city.suzerainBonus ? city.suzerainBonus.description : '') + '</strong></div>' +
-          '<div class="city-suz-line">현재 종주국: <strong>' + escapeHtml(suzHero ? suzHero.fullName : '공석 (우호도 40 이상 최다 영웅 등극)') + '</strong></div>' +
-        '</div>' +
-      '</div>' +
-
-      '<div class="favor-gauge-box">' +
-        '<div class="favor-label-row">' +
-          '<span>🤝 내 우호도: <strong>' + myFavor + ' / 100</strong> (종주 기준선: 40)</span>' +
-          '<span>내 보유 금화: 💰 ' + T.safeInt(player.gold, 0) + 'G</span>' +
-        '</div>' +
-        '<div class="favor-bar-track">' +
-          '<div class="favor-bar-fill" style="width:' + myFavor + '%;"></div>' +
-          '<div class="favor-threshold-mark" style="left:40%;" title="종주국 최소 기준 (40)"></div>' +
-        '</div>' +
-        '<div class="favor-rivals-line">영웅별 우호도: ' + escapeHtml(favorChips.join(' · ')) + '</div>' +
-      '</div>' +
-
-      questHtml +
-
-      '<div class="city-actions-grid">' +
-        '<button type="button" class="retro-btn btn-gold" data-city-action="DONATE_GOLD" ' + (player.gold < donateCost ? 'disabled' : '') + '>' +
-          '<strong>💰 금화 후원 (' + donateCost + 'G)</strong>' +
-          '<small>우호도 +' + T.CITY_STATE_CONFIG.donateFavorGain + ' · 경험치 +' + T.CITY_STATE_CONFIG.donateXpGain + ' XP</small>' +
-        '</button>' +
-        '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_POTION" ' + (player.gold < potionCost || player.potions >= 3 ? 'disabled' : '') + '>' +
-          '<strong>🧪 회복 물약 구매 (' + potionCost + 'G)</strong>' +
-          '<small>+12❤️ 물약 충원 (현재 ' + player.potions + '/3)</small>' +
-        '</button>' +
-        '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
-          '<strong>🗡️ 무기고 장비 구매 (' + gearCost + 'G)</strong>' +
-          '<small>영구 누적 스탯 무구 즉시 입수</small>' +
-        '</button>' +
-      '</div>' +
-
-      '<div class="city-plunder-box">' +
-        '<div class="plunder-info">' +
-          '<div class="pixel-sprite" style="' + guardPortraitStyle + '"></div>' +
-          '<div>' +
-            '<div class="plunder-title">🔥 선전포고 및 도시 약탈 (수비대장 1:1 결투)</div>' +
-            '<div class="plunder-desc">수비대장 스탯: <strong>⚔️' + gCombat.atk + ' / 🛡️' + gCombat.armor + ' / ❤️' + gCombat.hp + ' (보호막)</strong> → 1합 교전 시 내 잔여 ❤️' + guardClash.attackerAfter.hp + ' vs 적 ❤️' + guardClash.defenderAfter.hp + '</div>' +
-            '<div class="plunder-warn">처치 시 <strong>+150G + 고급 장비 강탈</strong> · 대륙 <strong>현상금 +180G 수배</strong> & 도시 25턴 폐허화!</div>' +
+      '<div class="city-info-pane">' +
+        '<div class="city-header-row" style="border-left: 4px solid ' + escapeHtml(city.bannerColor || '#d4af37') + ';">' +
+          '<div class="pixel-sprite city-tile-preview" style="' + tileStyle + '"></div>' +
+          '<div class="city-header-info">' +
+            '<h3>' + escapeHtml(city.name) + ' <small>(' + escapeHtml(city.type) + ')</small></h3>' +
+            '<div class="city-bonus-line">👑 종주 혜택: <strong>' + escapeHtml(city.suzerainBonus ? city.suzerainBonus.description : '') + '</strong></div>' +
+            '<div class="city-suz-line">종주국: <strong>' + escapeHtml(suzHero ? suzHero.fullName : '공석 (우호 40+ 최다 등극)') + '</strong></div>' +
           '</div>' +
         '</div>' +
-        '<button type="button" class="retro-btn btn-crimson" data-city-action="PLUNDER_CITY">' +
-          '⚔️ 선전포고 & 약탈' +
-        '</button>' +
-      '</div>';
+
+        '<div class="favor-gauge-box">' +
+          '<div class="favor-label-row">' +
+            '<span>🤝 우호도: <strong>' + myFavor + ' / 100</strong> (종주 40)</span>' +
+            '<span>보유 금화: 💰 <strong>' + T.safeInt(player.gold, 0) + 'G</strong></span>' +
+          '</div>' +
+          '<div class="favor-bar-track">' +
+            '<div class="favor-bar-fill" style="width:' + myFavor + '%;"></div>' +
+            '<div class="favor-threshold-mark" style="left:40%;" title="종주국 최소 기준 (40)"></div>' +
+          '</div>' +
+          '<div class="favor-rivals-line">우호 현황: ' + escapeHtml(favorChips.join(' · ')) + '</div>' +
+        '</div>' +
+
+        questHtml +
+
+        '<div class="city-plunder-info-strip">' +
+          '<div class="pixel-sprite" style="' + guardPortraitStyle + '"></div>' +
+          '<div class="plunder-strip-text">' +
+            '<div><strong>🔥 약탈 수비대장</strong> ⚔️' + gCombat.atk + ' · 🛡️' + gCombat.armor + ' · ❤️' + gCombat.hp + '(보호막) → 1합 후 내 ❤️<strong>' + guardClash.attackerAfter.hp + '</strong> vs 적 ❤️<strong>' + guardClash.defenderAfter.hp + '</strong></div>' +
+            '<small>처치 시 +150G + 고급 무구 · 현상금 +180G & 25턴 폐허화</small>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<footer class="city-fixed-actions">' +
+        '<div class="city-actions-grid">' +
+          '<button type="button" class="retro-btn btn-gold" data-city-action="DONATE_GOLD" ' + (player.gold < donateCost ? 'disabled' : '') + '>' +
+            '<strong>💰 후원 (' + donateCost + 'G)</strong>' +
+            '<small>우호+' + T.CITY_STATE_CONFIG.donateFavorGain + ' · +' + T.CITY_STATE_CONFIG.donateXpGain + 'XP</small>' +
+          '</button>' +
+          '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_POTION" ' + (player.gold < potionCost || player.potions >= 3 ? 'disabled' : '') + '>' +
+            '<strong>🧪 물약 (' + potionCost + 'G)</strong>' +
+            '<small>+12❤️ (' + player.potions + '/3)</small>' +
+          '</button>' +
+          '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
+            '<strong>🗡️ 장비 (' + gearCost + 'G)</strong>' +
+            '<small>영구 누적 무구</small>' +
+          '</button>' +
+          '<button type="button" class="retro-btn btn-emerald city-quest-dock-btn" data-city-action="COMPLETE_QUEST" ' + (!hasActiveQuest ? 'disabled' : '') + '>' +
+            '<strong>📜 퀘스트 수행</strong>' +
+            '<small>' + (hasActiveQuest ? (qCost > 0 ? ('헌납 ' + qCost + 'G') : ('우호+' + T.safeInt(quest.favorGain, 25))) : '의뢰 완료됨') + '</small>' +
+          '</button>' +
+        '</div>' +
+        '<div class="city-bottom-duo">' +
+          '<button type="button" class="retro-btn btn-crimson city-plunder-dock-btn" data-city-action="PLUNDER_CITY">' +
+            '<strong>⚔️ 선전포고 & 약탈</strong>' +
+            '<small>+150G·장비 (현상금+180G)</small>' +
+          '</button>' +
+          '<button type="button" class="secondary-button city-dismiss-btn" data-close-city-modal="1">지도로 닫기</button>' +
+        '</div>' +
+      '</footer>';
 
     void sceneApi;
   }
@@ -2936,6 +3009,8 @@
     var modal = byId('encounter-modal');
     var body = byId('encounter-modal-body');
     if (!T || !modal || !body || !state || !state.activeEncounter) return;
+
+    hideHoverTooltip();
 
     var enc = state.activeEncounter;
     var player = getPlayerHero(state);
@@ -3010,34 +3085,38 @@
     }
 
     body.innerHTML =
-      '<div class="enc-vs-stage">' +
-        '<div class="enc-fighter-card">' +
-          '<div class="pixel-sprite enc-portrait" style="' + myStyle + '"></div>' +
-          '<div class="enc-f-name">⭐ ' + escapeHtml(isMobileViewport() ? player.name : player.fullName) + '</div>' +
-          '<div class="enc-f-meta">Lv.' + player.level + ' · ' + escapeHtml(myRole) + ' 계통</div>' +
-          '<div class="enc-f-stats">⚔️' + player.atk + '  🛡️' + player.armor + '/' + player.maxArmor + '  ❤️' + player.hp + '/' + player.maxHp + '</div>' +
-          '<div class="enc-f-loot">무구 ' + (Array.isArray(player.equipments) ? player.equipments.length : 0) + '종 · 영물 ' + (Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0) + '개</div>' +
-        '</div>' +
+      '<div class="enc-info-pane">' +
+        '<div class="enc-vs-stage">' +
+          '<div class="enc-fighter-card">' +
+            '<div class="pixel-sprite enc-portrait" style="' + myStyle + '"></div>' +
+            '<div class="enc-f-name">⭐ ' + escapeHtml(isMobileViewport() ? player.name : player.fullName) + '</div>' +
+            '<div class="enc-f-meta">Lv.' + player.level + ' · ' + escapeHtml(myRole) + ' 계통</div>' +
+            '<div class="enc-f-stats">⚔️' + player.atk + '  🛡️' + player.armor + '/' + player.maxArmor + '  ❤️' + player.hp + '/' + player.maxHp + '</div>' +
+            '<div class="enc-f-loot">무구 ' + (Array.isArray(player.equipments) ? player.equipments.length : 0) + '종 · 영물 ' + (Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0) + '개</div>' +
+          '</div>' +
 
-        '<div class="enc-vs-badge">VS</div>' +
+          '<div class="enc-vs-badge">VS</div>' +
 
-        '<div class="enc-fighter-card enc-rival-card">' +
-          '<div class="pixel-sprite enc-portrait" style="' + rvStyle + '"></div>' +
-          '<div class="enc-f-name">' + escapeHtml(isMobileViewport() ? rival.name : (rival.fullName || rival.name)) + '</div>' +
-          '<div class="enc-f-meta">Lv.' + rival.level + ' · ' + escapeHtml(rvRole) + '<br><span class="pers-pill">' + escapeHtml(persLabel) + '</span>' + (rvVicLabel ? ' <span class="pers-pill">' + escapeHtml(rvVicLabel) + '</span>' : '') + '</div>' +
-          '<div class="enc-f-stats">⚔️' + rival.atk + '  🛡️' + rival.armor + '/' + rival.maxArmor + '  ❤️' + rival.hp + '/' + rival.maxHp + '</div>' +
-          '<div class="enc-f-loot">무구 ' + rGears + '종 · 👑영물 ' + rRelics + '개' +
-            (rival.notoriety > 0 ? ' · 💀현상금 ' + rival.notoriety + 'G' : '') +
-            (truceLeft > 0 ? ' · 🤝동맹 ' + truceLeft + 'T' : '') +
+          '<div class="enc-fighter-card enc-rival-card">' +
+            '<div class="pixel-sprite enc-portrait" style="' + rvStyle + '"></div>' +
+            '<div class="enc-f-name">' + escapeHtml(isMobileViewport() ? rival.name : (rival.fullName || rival.name)) + '</div>' +
+            '<div class="enc-f-meta">Lv.' + rival.level + ' · ' + escapeHtml(rvRole) + '<br><span class="pers-pill">' + escapeHtml(persLabel) + '</span>' + (rvVicLabel ? ' <span class="pers-pill">' + escapeHtml(rvVicLabel) + '</span>' : '') + '</div>' +
+            '<div class="enc-f-stats">⚔️' + rival.atk + '  🛡️' + rival.armor + '/' + rival.maxArmor + '  ❤️' + rival.hp + '/' + rival.maxHp + '</div>' +
+            '<div class="enc-f-loot">무구 ' + rGears + '종 · 👑영물 ' + rRelics + '개' +
+              (rival.notoriety > 0 ? ' · 💀' + rival.notoriety + 'G' : '') +
+              (truceLeft > 0 ? ' · 🤝' + truceLeft + 'T' : '') +
+            '</div>' +
           '</div>' +
         '</div>' +
+
+        affBanner +
+
+        '<div class="enc-quote-box">💬 <strong>' + escapeHtml(rival.name) + '</strong>: “' + escapeHtml(quote) + '”</div>' +
       '</div>' +
 
-      affBanner +
-
-      '<div class="enc-quote-box">💬 <strong>' + escapeHtml(rival.name) + '</strong>: “' + escapeHtml(quote) + '”</div>' +
-
-      '<div class="enc-choices-list">' + btnsHtml + '</div>';
+      '<footer class="enc-fixed-actions">' +
+        '<div class="enc-choices-list">' + btnsHtml + '</div>' +
+      '</footer>';
 
     modal.classList.remove('hidden');
   }
@@ -3133,6 +3212,9 @@
       '</div>'
     ) : '';
 
+    uiState.endingSubTab = 'summary';
+    container.setAttribute('data-ending-tab', 'summary');
+
     if (isPlayerDead) {
       var epitaph = (pm && pm.playerEpitaph) || {
         fullName: player ? player.fullName : '이름 없는 영웅',
@@ -3145,7 +3227,7 @@
         finalRank: 8,
         summaryText: '아르카디아의 험난한 패권 다툼 속에서 장렬히 산화했습니다.'
       };
-      var epPortrait = getAtlasSpriteStyle('spritesheet_clean', player ? player.spriteFrame : 0, 62);
+      var epPortrait = getAtlasSpriteStyle('spritesheet_clean', player ? player.spriteFrame : 0, 56);
       var aftermath = (pm && Array.isArray(pm.aftermathEvents)) ? pm.aftermathEvents : [];
 
       var aftermathHtml = '';
@@ -3162,64 +3244,92 @@
       }
 
       body.innerHTML =
-        '<div class="ending-banner sepia-banner">' +
-          '<div class="ending-eyebrow">💀 영구 탈락 & 사후 대륙 연대기 (POST-MORTEM CHRONICLE)</div>' +
-          '<h2>“당신의 여정은 T' + T.safeInt(epitaph.deathTurn, state.turn) + '에 멈췄지만, 아르카디아의 영물 쟁탈전은 계속되었습니다...”</h2>' +
+        '<div class="ending-mobile-tabs" role="tablist">' +
+          '<button type="button" class="ending-tab-btn active" data-ending-nav="summary">✝️ 요약·패왕</button>' +
+          '<button type="button" class="ending-tab-btn" data-ending-nav="timeline">📜 사후 기록 (' + aftermath.length + ')</button>' +
+          '<button type="button" class="ending-tab-btn" data-ending-nav="fates">⚔️ 8인 운명</button>' +
         '</div>' +
 
-        '<div class="epitaph-card">' +
-          '<div class="pixel-sprite epitaph-portrait" style="' + epPortrait + '"></div>' +
-          '<div class="epitaph-body">' +
-            '<div class="epitaph-title">✝️ 생전 묘비명 — ' + escapeHtml(epitaph.fullName) + ' (최종 #' + T.safeInt(epitaph.finalRank, 8) + '위)</div>' +
-            '<div class="epitaph-meta">T' + T.safeInt(epitaph.deathTurn, state.turn) + ' 전사 · 사인: <strong>' + escapeHtml(epitaph.killerName || '전사') + '</strong> · 도달 Lv.' + T.safeInt(epitaph.levelReached, 1) + ' · 영웅 처치 ' + T.safeInt(epitaph.heroKills, 0) + ' · 적룡 토벌 ' + T.safeInt(epitaph.bossKills, 0) + '</div>' +
-            '<div class="epitaph-summary">' + escapeHtml(epitaph.summaryText || '') + '</div>' +
+        '<div class="ending-pane ending-pane-summary">' +
+          '<div class="ending-banner sepia-banner">' +
+            '<div class="ending-eyebrow">💀 영구 탈락 & 사후 대륙 연대기</div>' +
+            '<h2>“당신의 여정은 T' + T.safeInt(epitaph.deathTurn, state.turn) + '에 멈췄지만, 아르카디아의 영물 쟁탈전은 계속되었습니다...”</h2>' +
+          '</div>' +
+
+          '<div class="epitaph-card">' +
+            '<div class="pixel-sprite epitaph-portrait" style="' + epPortrait + '"></div>' +
+            '<div class="epitaph-body">' +
+              '<div class="epitaph-title">✝️ 생전 묘비명 — ' + escapeHtml(epitaph.fullName) + ' (최종 #' + T.safeInt(epitaph.finalRank, 8) + '위)</div>' +
+              '<div class="epitaph-meta">T' + T.safeInt(epitaph.deathTurn, state.turn) + ' 전사 · 사인: <strong>' + escapeHtml(epitaph.killerName || '전사') + '</strong> · Lv.' + T.safeInt(epitaph.levelReached, 1) + ' · 영웅 처치 ' + T.safeInt(epitaph.heroKills, 0) + ' · 적룡 ' + T.safeInt(epitaph.bossKills, 0) + '</div>' +
+              '<div class="epitaph-summary">' + escapeHtml(epitaph.summaryText || '') + '</div>' +
+            '</div>' +
+          '</div>' +
+
+          winnerSpotlightHtml +
+        '</div>' +
+
+        '<div class="ending-pane ending-pane-timeline">' +
+          '<div class="aftermath-section">' +
+            '<div class="aftermath-header">' +
+              '<span>📜 당신이 쓰러진 뒤 대륙에서 벌어진 일들 (' + aftermath.length + '건)</span>' +
+              '<button type="button" id="btn-reveal-all-chronicle" class="tiny-link-btn">전체 즉시 펼치기</button>' +
+            '</div>' +
+            '<div class="aftermath-timeline" id="aftermath-timeline">' + aftermathHtml + '</div>' +
           '</div>' +
         '</div>' +
 
-        '<div class="aftermath-section">' +
-          '<div class="aftermath-header">' +
-            '<span>📜 당신이 쓰러진 뒤 대륙에서 벌어진 일들 (' + aftermath.length + '건)</span>' +
-            '<button type="button" id="btn-reveal-all-chronicle" class="tiny-link-btn">전체 즉시 펼치기</button>' +
+        '<div class="ending-pane ending-pane-fates">' +
+          '<div class="fates-section">' +
+            '<h4>⚔️ 아르카디아 8인 영웅 최종 운명록</h4>' +
+            '<table class="fates-table"><thead><tr><th>순위</th><th>영웅</th><th>영물</th><th>최종 운명</th><th>점수</th></tr></thead><tbody>' +
+              fatesRowsHtml +
+            '</tbody></table>' +
           '</div>' +
-          '<div class="aftermath-timeline" id="aftermath-timeline">' + aftermathHtml + '</div>' +
-        '</div>' +
-
-        winnerSpotlightHtml +
-
-        '<div class="fates-section">' +
-          '<h4>⚔️ 아르카디아 8인 영웅 최종 운명록</h4>' +
-          '<table class="fates-table"><thead><tr><th>순위</th><th>영웅</th><th>영물</th><th>최종 운명</th><th>점수</th></tr></thead><tbody>' +
-            fatesRowsHtml +
-          '</tbody></table>' +
         '</div>';
 
       // Animate sequential reveal of Post-Mortem Chronicle timeline
       scheduleChronicleReveal();
     } else if (isPlayerWin) {
       body.innerHTML =
-        '<div class="ending-banner royal-banner">' +
-          '<div class="ending-eyebrow">🏆 아르카디아 대륙 제패 달성! (SOVEREIGN VICTORY)</div>' +
-          '<h2>찬란한 대관식! 당신이 그 외의 모든 영웅들을 넘어 아르카디아의 패왕에 등극했습니다!</h2>' +
+        '<div class="ending-mobile-tabs" role="tablist">' +
+          '<button type="button" class="ending-tab-btn active" data-ending-nav="summary">🏆 승리 요약</button>' +
+          '<button type="button" class="ending-tab-btn" data-ending-nav="fates">⚔️ 8인 운명</button>' +
         '</div>' +
-        winnerSpotlightHtml +
-        '<div class="fates-section">' +
-          '<h4>⚔️ 아르카디아 8인 영웅 최종 운명록 (시드 #' + state.seed + ')</h4>' +
-          '<table class="fates-table"><thead><tr><th>순위</th><th>영웅</th><th>영물</th><th>최종 운명</th><th>점수</th></tr></thead><tbody>' +
-            fatesRowsHtml +
-          '</tbody></table>' +
+        '<div class="ending-pane ending-pane-summary">' +
+          '<div class="ending-banner royal-banner">' +
+            '<div class="ending-eyebrow">🏆 아르카디아 대륙 제패 달성! (SOVEREIGN VICTORY)</div>' +
+            '<h2>찬란한 대관식! 당신이 그 외의 모든 영웅들을 넘어 아르카디아의 패왕에 등극했습니다!</h2>' +
+          '</div>' +
+          winnerSpotlightHtml +
+        '</div>' +
+        '<div class="ending-pane ending-pane-fates">' +
+          '<div class="fates-section">' +
+            '<h4>⚔️ 아르카디아 8인 영웅 최종 운명록 (시드 #' + state.seed + ')</h4>' +
+            '<table class="fates-table"><thead><tr><th>순위</th><th>영웅</th><th>영물</th><th>최종 운명</th><th>점수</th></tr></thead><tbody>' +
+              fatesRowsHtml +
+            '</tbody></table>' +
+          '</div>' +
         '</div>';
     } else {
       body.innerHTML =
-        '<div class="ending-banner rival-win-banner">' +
-          '<div class="ending-eyebrow">👑 대륙 패권 종료 — 경쟁 영웅의 선제 승리</div>' +
-          '<h2>다른 영웅이 먼저 승리 조건을 달성하여 아르카디아의 왕관을 차지했습니다!</h2>' +
+        '<div class="ending-mobile-tabs" role="tablist">' +
+          '<button type="button" class="ending-tab-btn active" data-ending-nav="summary">👑 결과 요약</button>' +
+          '<button type="button" class="ending-tab-btn" data-ending-nav="fates">⚔️ 8인 운명</button>' +
         '</div>' +
-        winnerSpotlightHtml +
-        '<div class="fates-section">' +
-          '<h4>⚔️ 아르카디아 8인 영웅 최종 운명록</h4>' +
-          '<table class="fates-table"><thead><tr><th>순위</th><th>영웅</th><th>영물</th><th>최종 운명</th><th>점수</th></tr></thead><tbody>' +
-            fatesRowsHtml +
-          '</tbody></table>' +
+        '<div class="ending-pane ending-pane-summary">' +
+          '<div class="ending-banner rival-win-banner">' +
+            '<div class="ending-eyebrow">👑 대륙 패권 종료 — 경쟁 영웅의 선제 승리</div>' +
+            '<h2>다른 영웅이 먼저 승리 조건을 달성하여 아르카디아의 왕관을 차지했습니다!</h2>' +
+          '</div>' +
+          winnerSpotlightHtml +
+        '</div>' +
+        '<div class="ending-pane ending-pane-fates">' +
+          '<div class="fates-section">' +
+            '<h4>⚔️ 아르카디아 8인 영웅 최종 운명록</h4>' +
+            '<table class="fates-table"><thead><tr><th>순위</th><th>영웅</th><th>영물</th><th>최종 운명</th><th>점수</th></tr></thead><tbody>' +
+              fatesRowsHtml +
+            '</tbody></table>' +
+          '</div>' +
         '</div>';
     }
 
@@ -3425,6 +3535,17 @@
       });
     }
 
+    // Light-dismiss any open clash tooltip when tapping/clicking anywhere outside `#clash-tooltip`
+    document.addEventListener('pointerdown', function (e) {
+      var tipEl = byId('clash-tooltip');
+      if (!tipEl || tipEl.classList.contains('hidden')) return;
+      if (e.target && tipEl.contains(e.target)) return;
+      if (uiState.mobilePinnedTooltip && uiState.mobilePinnedTooltip.openedAt && (Date.now() - uiState.mobilePinnedTooltip.openedAt < 180)) {
+        return;
+      }
+      hideHoverTooltip();
+    }, true);
+
     var mobileTabBar = byId('mobile-tab-bar');
     if (mobileTabBar) {
       mobileTabBar.addEventListener('click', function (e) {
@@ -3456,6 +3577,36 @@
     if (closeMobileSheetBtn) {
       closeMobileSheetBtn.addEventListener('click', function () {
         setMobileTab('map');
+      });
+    }
+
+    var intelSubBarEl = byId('intel-subtab-bar');
+    if (intelSubBarEl) {
+      intelSubBarEl.addEventListener('click', function (e) {
+        var subBtn = e.target.closest('[data-intel-sub]');
+        if (!subBtn) return;
+        setIntelSubTab(subBtn.getAttribute('data-intel-sub'));
+        var Audio = getAudio();
+        if (Audio) Audio.playUiClick();
+      });
+    }
+
+    var endingBodyEl = byId('ending-modal-body');
+    if (endingBodyEl) {
+      endingBodyEl.addEventListener('click', function (e) {
+        var tabBtn = e.target.closest('[data-ending-nav]');
+        if (!tabBtn) return;
+        var navKey = tabBtn.getAttribute('data-ending-nav') || 'summary';
+        uiState.endingSubTab = navKey;
+        var cardEl = byId('ending-modal-card');
+        if (cardEl) cardEl.setAttribute('data-ending-tab', navKey);
+        var allTabs = endingBodyEl.querySelectorAll('[data-ending-nav]');
+        for (var i = 0; i < allTabs.length; i++) {
+          allTabs[i].classList.toggle('active', allTabs[i] === tabBtn);
+        }
+        if (navKey === 'timeline') {
+          revealAllChronicleStepsImmediately();
+        }
       });
     }
 
@@ -3667,11 +3818,13 @@
       });
     }
 
-    // Modal 2: City-State Actions (plus backdrop click dismiss)
+    // Modal 2: City-State Actions (plus backdrop click & footer close button)
     var cityModalEl = byId('city-modal');
     if (cityModalEl) {
       cityModalEl.addEventListener('click', function (e) {
-        if (e.target === cityModalEl) closeCityModal();
+        if (e.target === cityModalEl || e.target.closest('[data-close-city-modal]')) {
+          closeCityModal();
+        }
       });
     }
     var cityBody = byId('city-modal-body');

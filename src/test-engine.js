@@ -1209,6 +1209,209 @@ runSuite('Auto-Explore (`AUTO_EXPLORE_STEP`) Advancement & All 7 Stop Reasons', 
     const next = Engine.dispatch(st, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
     assert.equal(next.autoExploreStopReason, Types.AUTO_EXPLORE_STOP_REASONS.NO_MORE_TARGETS);
   }
+
+  // Greedy Priority A: Global Spirit Relic in UNEXPLORED fog is never ignored for nearby wild goblins or fog
+  {
+    let st = Engine.createInitialState({ seed: 709, playerClassId: 'paladin' });
+    for (const h of st.heroes) {
+      if (!h.isPlayer) { h.x = 2; h.y = 2; }
+    }
+    clearAreaAround(st, 16, 16, 10);
+    const p = Engine.getPlayer(st);
+    p.x = 12;
+    p.y = 16;
+
+    // Place a tempting wild goblin 2 tiles LEFT at (10, 16) + unexplored fog to the LEFT
+    const gobDef = Types.MONSTER_TEMPLATES.goblin_scout;
+    st.monsters = [{
+      id: 'test_goblin_near',
+      entityType: 'MONSTER',
+      isMonster: true,
+      templateId: gobDef.id,
+      name: gobDef.name,
+      tier: gobDef.tier,
+      spriteFrame: gobDef.spriteFrame,
+      category: 'WILD',
+      x: 10,
+      y: 16,
+      atk: gobDef.atk,
+      armor: 0,
+      maxArmor: 0,
+      hp: gobDef.maxHp,
+      maxHp: gobDef.maxHp,
+      shield: false,
+      keywords: []
+    }];
+    st.grid[16] = st.grid[16].slice();
+    st.grid[16][9] = Object.assign({}, st.grid[16][9], { fog: Types.FOG_STATES.UNEXPLORED });
+
+    // Place an unclaimed Spirit Relic 8 tiles RIGHT at (20, 16) inside UNEXPLORED fog
+    const rel = Types.SPIRIT_RELIC_BY_ID.relic_storm_blade;
+    st.grid[16][20] = Object.assign({}, st.grid[16][20], {
+      tileId: Types.TILE_TYPES.SHRINE,
+      spiritRelicId: rel.id,
+      fog: Types.FOG_STATES.UNEXPLORED
+    });
+    st.worldRelics = [{
+      id: rel.id,
+      relicId: rel.id,
+      name: rel.name,
+      x: 20,
+      y: 16,
+      source: 'INITIAL_ALTAR',
+      descentTurn: 1,
+      spriteFrame: rel.spriteFrame,
+      revealedToAll: true
+    }];
+
+    // Auto-Explore must march RIGHT toward the Spirit Relic (x: 12 -> 13), NOT left toward the 2-tile goblin!
+    const step1 = Engine.dispatch(st, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
+    assert.equal(Engine.getPlayer(step1).x, 13, 'Auto-Explore pursues Spirit Relic in unexplored fog over nearby goblin');
+
+    // Keep stepping until SPIRIT_RELIC_ADJACENT at x=19, then verify one more AUTO_EXPLORE_STEP claims the relic!
+    let cur = step1;
+    for (let i = 0; i < 10; i++) {
+      if (cur.autoExploreStopReason === Types.AUTO_EXPLORE_STOP_REASONS.SPIRIT_RELIC_ADJACENT) break;
+      cur = Engine.dispatch(cur, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
+    }
+    assert.equal(Engine.getPlayer(cur).x, 19, 'arrived adjacent to the distant Spirit Relic');
+    assert.equal(cur.autoExploreStopReason, Types.AUTO_EXPLORE_STOP_REASONS.SPIRIT_RELIC_ADJACENT);
+
+    const claimed = Engine.dispatch(cur, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
+    assert.equal(Engine.getPlayer(claimed).x, 20, 'resumed Auto-Explore steps directly onto the Spirit Relic');
+    assert.equal(Engine.getPlayer(claimed).spiritRelics.length, 1, 'Spirit Relic claimed automatically without wandering off');
+  }
+
+  // Greedy Priority B: Lv.6+ ignores off-route wild goblins, prioritizes Ancient Dragon, and greedily clears en-route Bandit Camps!
+  {
+    let st = Engine.createInitialState({ seed: 710, playerClassId: 'berserker' });
+    for (const h of st.heroes) {
+      if (!h.isPlayer) { h.x = 2; h.y = 2; }
+    }
+    clearAreaAround(st, 16, 16, 11);
+    st.worldRelics = [];
+    for (const c of st.cityStates) {
+      Engine.getPlayer(st).autoExploreNotifiedPois['city_' + c.id] = 1;
+    }
+
+    const p = Engine.getPlayer(st);
+    p.x = 12;
+    p.y = 16;
+    p.level = 7;
+    p.xp = 420;
+    p.equipments = [
+      Types.GEAR_BY_ID.dragonbane_lance,
+      Types.GEAR_BY_ID.runed_warplate,
+      Types.GEAR_BY_ID.mithril_cuirass
+    ];
+    p.spiritRelics = [Types.SPIRIT_RELIC_BY_ID.relic_storm_blade];
+    p.atk = 18;
+    p.armor = 7;
+    p.maxArmor = 7;
+    p.hp = 52;
+    p.maxHp = 52;
+
+    const gobDef = Types.MONSTER_TEMPLATES.goblin_scout;
+    const campDef = Types.MONSTER_TEMPLATES.goblin_bandit;
+    const dragDef = Types.MONSTER_TEMPLATES.ancient_dragon;
+
+    // 1) Nearby wild goblin 2 tiles LEFT at (10, 16) — Lv.6+ must NOT turn left for it!
+    // 2) En-route Goblin Bandit Camp at (15, 17) (detour = 0..2 along route to Dragon at (21, 16)) — must clear greedily on the way!
+    // 3) Ancient Red Dragon at (21, 16) — primary Lv.6+ target!
+    st.grid[17] = st.grid[17].slice();
+    st.grid[17][15] = Object.assign({}, st.grid[17][15], {
+      tileId: Types.TILE_TYPES.BANDIT_CAMP,
+      fog: Types.FOG_STATES.EXPLORED
+    });
+    st.grid[16] = st.grid[16].slice();
+    st.grid[16][21] = Object.assign({}, st.grid[16][21], {
+      tileId: Types.TILE_TYPES.BOSS_DUNGEON,
+      fog: Types.FOG_STATES.EXPLORED
+    });
+
+    st.monsters = [
+      {
+        id: 'wild_gob_left',
+        entityType: 'MONSTER',
+        isMonster: true,
+        templateId: gobDef.id,
+        name: gobDef.name,
+        tier: gobDef.tier,
+        spriteFrame: gobDef.spriteFrame,
+        category: 'WILD',
+        x: 10,
+        y: 16,
+        atk: gobDef.atk,
+        armor: 0,
+        maxArmor: 0,
+        hp: gobDef.maxHp,
+        maxHp: gobDef.maxHp,
+        shield: false,
+        keywords: [],
+        goldReward: gobDef.goldReward,
+        xpReward: gobDef.xpReward
+      },
+      {
+        id: 'enroute_camp',
+        entityType: 'MONSTER',
+        isMonster: true,
+        templateId: campDef.id,
+        name: campDef.name,
+        tier: campDef.tier,
+        spriteFrame: campDef.spriteFrame,
+        category: 'CAMP',
+        x: 15,
+        y: 17,
+        atk: campDef.atk,
+        armor: campDef.maxArmor,
+        maxArmor: campDef.maxArmor,
+        hp: campDef.maxHp,
+        maxHp: campDef.maxHp,
+        shield: false,
+        keywords: [],
+        goldReward: campDef.goldReward,
+        xpReward: campDef.xpReward
+      },
+      {
+        id: 'target_dragon',
+        entityType: 'MONSTER',
+        isMonster: true,
+        templateId: dragDef.id,
+        name: dragDef.name,
+        tier: dragDef.tier,
+        spriteFrame: dragDef.spriteFrame,
+        category: 'WORLD_BOSS',
+        x: 21,
+        y: 16,
+        atk: dragDef.atk,
+        armor: dragDef.maxArmor,
+        maxArmor: dragDef.maxArmor,
+        hp: dragDef.maxHp,
+        maxHp: dragDef.maxHp,
+        shield: false,
+        keywords: [Types.KEYWORDS.PIERCE],
+        goldReward: dragDef.goldReward,
+        xpReward: dragDef.xpReward
+      }
+    ];
+
+    let cur = st;
+    for (let step = 0; step < 16; step++) {
+      cur = Engine.dispatch(cur, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
+      // Keep distant test rivals pinned so they don't wander into the corridor
+      for (const h of cur.heroes) {
+        if (!h.isPlayer) { h.x = 2; h.y = 2; }
+      }
+      assert.ok(Engine.getPlayer(cur).x >= 12, 'Lv.6+ hero never backtracks left to chase the nearby wild goblin');
+      if (Engine.getPlayer(cur).bossKills >= 1) break;
+    }
+
+    const campStillAlive = cur.monsters.some(m => m.id === 'enroute_camp' && m.hp > 0);
+    const wildGobStillAlive = cur.monsters.some(m => m.id === 'wild_gob_left' && m.hp > 0);
+    assert.equal(wildGobStillAlive, true, 'off-route wild goblin was ignored at Lv.6+');
+    assert.equal(campStillAlive, false, 'en-route Goblin Bandit Camp was greedily cleared along the way');
+    assert.equal(Engine.getPlayer(cur).bossKills, 1, 'Ancient Red Dragon was slain after clearing the en-route camp');
+  }
 });
 
 // ============================================================================
