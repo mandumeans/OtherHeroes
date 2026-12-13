@@ -2,10 +2,12 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#14121d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>그 외의 영웅들 — 대륙 연대기</title>
-  <link rel="stylesheet" href="style.css?v=302c90d">
+  <link rel="stylesheet" href="style.css?v=20261213m3">
 </head>
 <body>
   <main class="app-shell">
@@ -16,32 +18,71 @@
         <span id="ticker-text">대륙의 새로운 이야기를 기다리는 중…</span>
         <span id="broadcast-count-badge" class="count-badge">0</span>
       </button>
-      <div class="top-actions"><span id="turn-badge" class="turn-badge">TURN 0</span><button id="btn-new-game" class="icon-button" type="button" title="새 대륙">새 대륙</button></div>
+      <div class="top-actions">
+        <span id="turn-badge" class="turn-badge">TURN 0</span>
+        <button id="btn-top-mute" class="icon-button top-mute-btn" type="button" aria-label="사운드 음소거 전환" title="사운드 전환">🔊</button>
+        <button id="btn-new-game" class="icon-button" type="button" title="새 대륙">새 대륙</button>
+      </div>
     </header>
 
-    <section class="game-layout">
+    <section id="game-layout" class="game-layout" data-mobile-tab="map">
       <section class="map-column" aria-label="대륙 지도">
         <div id="victory-tracker-bar" class="victory-tracker-bar" role="status" aria-live="polite"></div>
-        <div id="phaser-container" class="map-frame"></div>
+
+        <div id="mobile-hero-hud" class="mobile-hero-hud" aria-label="내 영웅 요약">
+          <button id="btn-mobile-hero-card" class="mhh-hero-btn" type="button" aria-label="내 영웅 사령부 열기">
+            <span id="mhh-portrait" class="pixel-sprite mhh-portrait"></span>
+            <span class="mhh-meta">
+              <strong id="mhh-name">영웅</strong>
+              <small id="mhh-sub">Lv.1 · 💰 0G</small>
+            </span>
+          </button>
+          <div class="mhh-stats">
+            <span class="mhh-stat mhh-atk" title="공격력"><small>⚔</small><b id="mhh-atk">0</b></span>
+            <span id="mhh-hp-box" class="mhh-stat mhh-hp" title="체력"><small>♥</small><b id="mhh-hp">0/0</b></span>
+            <span class="mhh-stat mhh-armor" title="방어도"><small>🛡</small><b id="mhh-armor">0</b></span>
+          </div>
+        </div>
+
+        <div class="map-viewport-wrap">
+          <div id="phaser-container" class="map-frame"></div>
+          <div class="map-float-controls" aria-label="지도 카메라 조작">
+            <button id="btn-zoom-in" class="map-fab" type="button" aria-label="지도 확대" title="확대">+</button>
+            <button id="btn-zoom-out" class="map-fab" type="button" aria-label="지도 축소" title="축소">−</button>
+            <button id="btn-map-recenter" class="map-fab map-fab-accent" type="button" aria-label="내 영웅 위치로 이동" title="영웅 위치">⌖</button>
+          </div>
+          <button id="targeting-banner" class="targeting-banner hidden" type="button" aria-live="polite">☄️ 영능 대상 타일을 선택하세요 · 탭하여 취소</button>
+        </div>
+
         <div class="map-footer"><span id="tile-status-info">대륙 지도를 탐험하세요.</span><span id="descent-countdown" class="descent-countdown"></span></div>
-        <div id="targeting-banner" class="targeting-banner hidden">☄️ 영능 대상 타일을 선택하세요 · 취소하려면 Esc</div>
-        <div id="clash-tooltip" class="clash-tooltip hidden"></div>
+        <div id="clash-tooltip" class="clash-tooltip hidden" role="dialog" aria-label="타일 전술 정보"></div>
       </section>
 
-      <aside class="command-panel" aria-label="영웅 사령부">
+      <aside id="command-panel" class="command-panel" aria-label="영웅 사령부">
+        <header class="mobile-sheet-header">
+          <strong id="mobile-sheet-title">영웅 사령부</strong>
+          <button id="btn-close-mobile-sheet" class="close-button" type="button" aria-label="지도로 돌아가기">×</button>
+        </header>
         <section class="panel hero-panel">
           <div class="hero-heading"><div id="player-portrait" class="pixel-sprite player-portrait"></div><div class="hero-name"><strong id="player-fullname">영웅</strong><span id="player-class-role">대륙 개척자</span><span class="level-line"><b id="player-level-badge">Lv.1</b> · <span id="player-xp-text">0 / 30 XP</span></span></div></div>
           <div class="xp-track"><i id="player-xp-fill"></i></div>
           <div class="battle-stats"><div class="battle-stat atk"><small><span class="stat-glyph" aria-hidden="true">⚔</span> 공격력 <span id="sub-atk"></span></small><strong id="val-atk">0</strong></div><div id="badge-hp" class="battle-stat hp"><small><span class="stat-glyph" aria-hidden="true">♥</span> 체력</small><strong id="val-hp">0 / 0</strong></div><div class="battle-stat armor"><small><span class="stat-glyph" aria-hidden="true">🛡</span> 방어도</small><strong id="val-armor">0</strong></div></div>
           <div id="player-keywords-row" class="keyword-row"></div>
           <div class="hero-economy"><span id="stat-gold">💰 0G</span><span id="stat-potions">🧪 물약 1/3</span><span id="stat-notoriety">💀 현상금 0G</span><span id="stat-suzerain">👑 종주 0/5</span></div>
-          <div class="action-grid"><button id="btn-hero-power" class="action-button power-button" type="button"><span id="hero-power-title">고유 영능</span><small id="hero-power-desc">영웅의 힘을 사용합니다</small><b id="hero-power-cd" class="power-cd-pill">준비</b></button><button id="btn-dash-pursuit" class="action-button dash-button" type="button"><span id="dash-pursuit-title">⚡ 질주 돌격 [F]</span><small id="dash-pursuit-desc">2칸 쾌속 이동 · 부상/영물 표적 3칸 즉시 추격 타격</small><b id="dash-pursuit-cd" class="power-cd-pill">READY</b></button><button id="btn-use-potion" class="action-button" type="button">🧪 물약</button><button id="btn-rest" class="action-button" type="button">⛺ 휴식 [.]</button><button id="btn-city-visit" class="action-button" type="button">🏰 도시 방문 [E]</button><button id="btn-auto-explore" class="action-button auto-button" type="button">🧭 자동탐험 [O]</button><button id="btn-center-cam" class="action-button" type="button">⌖ 영웅 위치</button></div>
+          <div id="action-grid" class="action-grid"><button id="btn-hero-power" class="action-button power-button" type="button"><span id="hero-power-title">고유 영능</span><small id="hero-power-desc">영웅의 힘을 사용합니다</small><b id="hero-power-cd" class="power-cd-pill">준비</b></button><button id="btn-dash-pursuit" class="action-button dash-button" type="button"><span id="dash-pursuit-title">⚡ 질주 돌격 [F]</span><small id="dash-pursuit-desc">2칸 쾌속 이동 · 부상/영물 표적 3칸 즉시 추격 타격</small><b id="dash-pursuit-cd" class="power-cd-pill">READY</b></button><button id="btn-use-potion" class="action-button" type="button">🧪 물약</button><button id="btn-rest" class="action-button" type="button">⛺ 휴식 [.]</button><button id="btn-city-visit" class="action-button" type="button">🏰 도시 방문 [E]</button><button id="btn-auto-explore" class="action-button auto-button" type="button">🧭 자동탐험 [O]</button><button id="btn-center-cam" class="action-button center-cam-button" type="button">⌖ 영웅 위치</button></div>
           <div class="audio-actions"><button id="btn-bgm-toggle" class="text-button" type="button">♫ 배경음</button><button id="btn-mute-toggle" class="text-button" type="button">🔊 음소거</button></div>
         </section>
         <section class="panel gear-panel"><div class="panel-title">장비와 고대 영물 <span id="vanished-relics-badge"></span></div><div id="gear-summary-box" class="gear-summary-box"></div><div id="spirit-relic-slots" class="relic-slots"></div></section>
         <section class="panel intel-panel"><div class="panel-title">대륙 정보 <span id="rival-alive-badge" class="count-badge"></span></div><div class="intel-grid"><div><h3>지도</h3><div id="minimap-grid" class="minimap-grid"></div></div><div><h3>영웅 순위</h3><div id="rival-leaderboard" class="rival-leaderboard"></div></div></div></section>
       </aside>
     </section>
+
+    <nav id="mobile-tab-bar" class="mobile-tab-bar" aria-label="모바일 화면 전환">
+      <button type="button" class="mobile-tab-btn active" data-mobile-nav="map">🗺️ 대륙 지도</button>
+      <button type="button" class="mobile-tab-btn" data-mobile-nav="hero">🛡️ 내 영웅·장비</button>
+      <button type="button" class="mobile-tab-btn" data-mobile-nav="intel">👑 대륙 현황 <b id="mobile-tab-alive" class="tab-mini-badge">8</b></button>
+      <button type="button" class="mobile-tab-btn" data-mobile-nav="chronicle">📜 연대기 <b id="mobile-tab-logs" class="tab-mini-badge">0</b></button>
+    </nav>
   </main>
 
   <div id="terminal-cinematic-overlay" class="terminal-cinematic-overlay hidden" aria-live="assertive" aria-atomic="true">

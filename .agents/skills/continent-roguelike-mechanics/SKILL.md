@@ -5,7 +5,7 @@ description: "Other Heroes(그 외의 영웅들) 6대 핵심 메카닉(절차적
 
 # Continent Roguelike Mechanics Skill (`Other Heroes`)
 
-이 문서는 `@game-designer`, `@game-engine-dev`, `@qa-adversary`가 반드시 준수해야 하는 **『그 외의 영웅들 (Other Heroes)』**의 6대 핵심 메카닉 규격입니다.
+이 문서는 `@coordinator`, `@builder`, `@qa-adversary`가 반드시 준수해야 하는 **『그 외의 영웅들 (Other Heroes)』**의 6대 핵심 메카닉 규격입니다.
 
 ---
 

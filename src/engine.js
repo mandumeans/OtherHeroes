@@ -881,22 +881,36 @@
         syncHeroStats(hk, state, { grantMaxHpDelta: true, grantArmorDelta: true });
         if (!silent) {
           var reqSuz = Types.VICTORY_CONFIG.DIPLOMATIC.requiredSuzerainCities || 3;
-          var corReq = Types.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 6;
+          var corReq = Types.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 8;
           var oldC = Types.safeInt(prevSuzCounts[hk.id], 0);
           var newC = Types.safeInt(hk.suzerainCount, 0);
+          var ownedNames = [];
+          for (var ci = 0; ci < state.cityStates.length; ci++) {
+            var cObj = state.cityStates[ci];
+            if (cObj && !cObj.isRuined && cObj.suzerainId === hk.id) {
+              ownedNames.push((cObj.name || '').split(' ').pop());
+            }
+          }
+          var firstSuzCity = null;
+          for (var fc = 0; fc < state.cityStates.length; fc++) {
+            if (state.cityStates[fc] && !state.cityStates[fc].isRuined && state.cityStates[fc].suzerainId === hk.id) {
+              firstSuzCity = state.cityStates[fc];
+              break;
+            }
+          }
           if (newC === reqSuz - 1 && oldC < reqSuz - 1) {
             pushBroadcast(
               state,
               Types.BROADCAST_CATEGORIES.CORONATION_WARNING,
-              '⚠️ [외교 승리 임박] ' + hk.fullName + '이(가) 도시국가 ' + newC + '곳의 종주국이 되었습니다! 1곳만 더 먹으면 외교 승리가 시작됩니다!',
-              { actorId: hk.id, x: hk.x, y: hk.y }
+              '⚠️ [외교 승리 임박] ' + hk.fullName + '이(가) 도시국가 ' + newC + '곳(' + ownedNames.join('·') + ') 종주국 달성! 1곳만 더 먹으면 대관식이 시작됩니다!',
+              { actorId: hk.id, x: firstSuzCity ? firstSuzCity.x : hk.x, y: firstSuzCity ? firstSuzCity.y : hk.y }
             );
           } else if (newC >= reqSuz && oldC < reqSuz) {
             pushBroadcast(
               state,
               Types.BROADCAST_CATEGORIES.CORONATION_WARNING,
-              '🚨 [외교 승리 개시] ' + hk.fullName + '이(가) 과반 ' + newC + '곳 종주국을 달성했습니다! ' + corReq + '턴 후 외교 승리합니다!',
-              { actorId: hk.id, x: hk.x, y: hk.y }
+              '🚨 [외교 대관식 개시] ' + hk.fullName + '이(가) 과반 ' + newC + '곳(' + ownedNames.join('·') + ') 종주국 달성! ' + corReq + '턴 안에 해당 도시를 약탈하거나 우호도를 역전하십시오!',
+              { actorId: hk.id, x: firstSuzCity ? firstSuzCity.x : hk.x, y: firstSuzCity ? firstSuzCity.y : hk.y }
             );
           }
         }

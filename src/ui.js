@@ -79,8 +79,10 @@
     activeCityModalId: null,
     chronicleFilter: 'ALL',
     chronicleDrawerOpen: false,
+    mobileTab: 'map',
+    mobilePinnedTooltip: null,
     lastBroadcastCount: 0,
-    lastVictoryPopupKey: null,
+    shownVictoryMilestones: {},
     endingShownForTurnStatus: null,
     terminalCinematicActive: false,
     terminalCinematicTimer: null,
@@ -268,6 +270,60 @@
   // TOAST NOTIFICATIONS
   // ============================================================================
 
+  function isMobileViewport() {
+    if (typeof window === 'undefined') return false;
+    var clientW = typeof document !== 'undefined' && document.documentElement ? document.documentElement.clientWidth : 0;
+    if (clientW > 0 && clientW <= 640) return true;
+    return Boolean((window.matchMedia && window.matchMedia('(max-width: 640px)').matches) || window.innerWidth <= 640);
+  }
+
+  function setMobileTab(tabName) {
+    var nextTab = tabName || 'map';
+    if (nextTab === 'chronicle') {
+      toggleChronicleDrawer(true);
+      return;
+    }
+    if (uiState.chronicleDrawerOpen) {
+      toggleChronicleDrawer(false);
+    }
+    uiState.mobileTab = nextTab;
+    var layoutEl = byId('game-layout');
+    if (layoutEl) {
+      layoutEl.setAttribute('data-mobile-tab', nextTab);
+    }
+    var sheetTitleEl = byId('mobile-sheet-title');
+    if (sheetTitleEl) {
+      sheetTitleEl.textContent = nextTab === 'intel' ? '👑 대륙 미니맵 & 8인 영웅 순위' : '🛡️ 내 영웅 스탯 · 장비 · 영물';
+    }
+    var cmdPanel = byId('command-panel');
+    if (cmdPanel && nextTab !== 'map') {
+      cmdPanel.scrollTop = 0;
+    }
+    syncMobileTabButtons();
+    if (nextTab === 'map') {
+      var sceneApi = getSceneApi();
+      var game = sceneApi && sceneApi.getWorldScene && sceneApi.getWorldScene() ? sceneApi.getWorldScene().game : null;
+      if (game && game.scale && typeof game.scale.refresh === 'function') {
+        setTimeout(function () { game.scale.refresh(); }, 30);
+      }
+    } else {
+      hideHoverTooltip();
+    }
+  }
+
+  function syncMobileTabButtons() {
+    var tabBar = byId('mobile-tab-bar');
+    if (!tabBar) return;
+    var activeKey = uiState.chronicleDrawerOpen ? 'chronicle' : (uiState.mobileTab || 'map');
+    var btns = tabBar.querySelectorAll('[data-mobile-nav]');
+    for (var i = 0; i < btns.length; i++) {
+      var k = btns[i].getAttribute('data-mobile-nav');
+      var isAct = k === activeKey;
+      btns[i].classList.toggle('active', isAct);
+      btns[i].setAttribute('aria-current', isAct ? 'true' : 'false');
+    }
+  }
+
   function showToast(message, tone) {
     var container = byId('toast-container');
     if (!container || !message) return;
@@ -334,11 +390,15 @@
 
     uiState.gameState = initialState;
     uiState.lastBroadcastCount = Array.isArray(initialState.broadcasts) ? initialState.broadcasts.length : 0;
+    uiState.mobilePinnedTooltip = null;
+    uiState.shownVictoryMilestones = {};
 
+    setMobileTab('map');
     closeHeroSelectModal();
     closeCityModal();
     closeEncounterModal();
     closeEndingModal();
+    hideHoverTooltip();
 
     if (Audio) {
       Audio.unlock();
@@ -599,20 +659,41 @@
       if (Audio) Audio.playEncounterAlert();
     }
 
-    // World Broadcast Fanfare for major continental events
+    // World Broadcast Fanfare & Auto-Explore Safety Pause for major continental warnings
     var nextBroadcasts = Array.isArray(nextState.broadcasts) ? nextState.broadcasts : [];
     if (nextBroadcasts.length > meta.prevBroadcastLen) {
-      var newest = nextBroadcasts[nextBroadcasts.length - 1];
-      var cat = newest && newest.category;
-      if (cat === 'SPIRIT_DESCENT') {
-        if (Audio) Audio.playWorldBroadcast();
-        showToast('✨ 대륙 세계 방송: ' + (newest.text || newest.message || '새로운 고대 영물이 강림했습니다!'), 'tone-gold');
-      } else if (cat === 'CORONATION_WARNING') {
-        if (Audio) Audio.playWorldBroadcast();
-        showToast(newest.text || newest.message || '🚨 대륙 승리 임박 경보!', 'tone-crimson');
-      } else if (cat === 'HERO_SLAIN' || cat === 'RELIC_VANISHED') {
-        if (Audio && !nextState.activeEncounter && !nextState.lastCombatResult) {
-          Audio.playWorldBroadcast();
+      var playedWarningFanfare = false;
+      for (var bi = meta.prevBroadcastLen; bi < nextBroadcasts.length; bi++) {
+        var bItem = nextBroadcasts[bi];
+        if (!bItem) continue;
+        var bCat = bItem.category;
+        var bMsg = bItem.text || bItem.message || '';
+        if (bCat === 'CORONATION_WARNING') {
+          if (!playedWarningFanfare && Audio) {
+            Audio.playWorldBroadcast();
+            playedWarningFanfare = true;
+          }
+          var isRivalWarning = nextPlayer && bItem.actorId && bItem.actorId !== nextPlayer.id;
+          if (isRivalWarning && (bMsg.indexOf('임박') !== -1 || bMsg.indexOf('개시') !== -1)) {
+            if (uiState.isAutoExploring) {
+              stopAutoExplore('🚨 ' + bMsg);
+            } else {
+              showToast(bMsg, 'tone-crimson');
+            }
+          } else {
+            showToast(bMsg, 'tone-crimson');
+          }
+        } else if (bCat === 'SPIRIT_DESCENT') {
+          if (!playedWarningFanfare && Audio) {
+            Audio.playWorldBroadcast();
+            playedWarningFanfare = true;
+          }
+          showToast('✨ 대륙 세계 방송: ' + (bMsg || '새로운 고대 영물이 강림했습니다!'), 'tone-gold');
+        } else if ((bCat === 'HERO_SLAIN' || bCat === 'RELIC_VANISHED') && !playedWarningFanfare) {
+          if (Audio && !nextState.activeEncounter && !nextState.lastCombatResult) {
+            Audio.playWorldBroadcast();
+            playedWarningFanfare = true;
+          }
         }
       }
     }
@@ -708,6 +789,11 @@
     uiState.targetingPower = Boolean(enabled);
     var banner = byId('targeting-banner');
     if (banner) {
+      if (uiState.targetingPower) {
+        banner.textContent = isMobileViewport()
+          ? '☄️ 영능 조준: 사거리 내 적 타일을 탭하세요 (이 배너를 탭하면 취소)'
+          : '☄️ 영능 대상 타일을 선택하세요 · 취소하려면 Esc 또는 배너 클릭';
+      }
       banner.hidden = !uiState.targetingPower;
       banner.classList.toggle('hidden', !uiState.targetingPower);
     }
@@ -808,11 +894,13 @@
     var banner = byId('targeting-banner');
     if (banner) {
       if (uiState.targetingDash) {
-        banner.textContent = '⚡ 질주 돌격 준비! 이동할 방향(WASD)이나 2칸 내 타일을 클릭하세요 · 취소 Esc';
+        banner.textContent = isMobileViewport()
+          ? '⚡ 질주 돌격: 2칸 내 이동할 타일을 탭하세요 (배너 탭 시 취소)'
+          : '⚡ 질주 돌격 준비! 이동할 방향(WASD)이나 2칸 내 타일을 클릭하세요 · 취소 Esc';
         banner.hidden = false;
         banner.classList.remove('hidden');
       } else if (!uiState.targetingPower) {
-        banner.textContent = '영능 대상 타일을 선택하세요 · 취소하려면 Esc';
+        banner.textContent = '☄️ 영능 대상 타일을 선택하세요 · 탭하여 취소';
         banner.hidden = true;
         banner.classList.add('hidden');
       }
@@ -922,8 +1010,8 @@
     }
     var banner = byId('targeting-banner');
     if (banner && !uiState.targetingPower && !uiState.targetingDash) {
-      banner.textContent = (isCombat ? '⚔️ 연속 자동전투·추격 중: ' : '🎯 자동 이동 중: ') +
-        (order.label || '목표') + ' · 취소하려면 Esc 또는 내 캐릭터 클릭';
+      banner.textContent = (isCombat ? '⚔️ 자동추격: ' : '🎯 자동이동: ') +
+        (order.label || '목표') + (isMobileViewport() ? ' · 탭하여 중지' : ' · 취소 Esc / 배너 클릭');
       banner.hidden = false;
       banner.classList.remove('hidden');
     }
@@ -1172,6 +1260,10 @@
     var player = getPlayerHero(s);
     if (!T || !s || s.status !== 'PLAYING' || !player || !player.alive) return;
     if (s.activeEncounter || isAnyBlockingModalOpen()) return;
+
+    if (uiState.mobilePinnedTooltip) {
+      hideHoverTooltip();
+    }
 
     if (uiState.isAutoExploring) {
       stopAutoExplore('🧭 수동 조작으로 자동탐험을 중지했습니다.');
@@ -1550,7 +1642,11 @@
     var broadcasts = Array.isArray(state.broadcasts) ? state.broadcasts : [];
     var countBadge = byId('broadcast-count-badge');
     if (countBadge) {
-      countBadge.textContent = '📜 연대기 (' + broadcasts.length + ')';
+      countBadge.textContent = isMobileViewport() ? String(broadcasts.length) : ('📜 연대기 (' + broadcasts.length + ')');
+    }
+    var mobTabLogs = byId('mobile-tab-logs');
+    if (mobTabLogs) {
+      mobTabLogs.textContent = String(broadcasts.length);
     }
 
     var catEl = byId('ticker-category');
@@ -1645,41 +1741,92 @@
 
   function maybeShowVictoryPopup(alerts, state, T) {
     if (!Array.isArray(alerts) || !state || !Array.isArray(state.heroes)) return;
+    if (!uiState.shownVictoryMilestones) uiState.shownVictoryMilestones = {};
+
     for (var i = 0; i < alerts.length; i++) {
       var alert = alerts[i];
-      if (!alert || alert.isPlayer || (alert.type !== 'DIPLO_COUNTDOWN' && alert.type !== 'FEAT_COUNTDOWN')) continue;
+      if (!alert || alert.isPlayer) continue;
+      if (alert.type !== 'DIPLO_COUNTDOWN' && alert.type !== 'FEAT_COUNTDOWN' && !(alert.type === 'DIPLO_IMMINENT' && alert.severity === 'CRITICAL')) {
+        continue;
+      }
+
       var rival = null;
       for (var h = 0; h < state.heroes.length; h++) {
         if (state.heroes[h] && state.heroes[h].id === alert.heroId) { rival = state.heroes[h]; break; }
       }
       if (!rival) continue;
 
-      var required = alert.type === 'DIPLO_COUNTDOWN'
-        ? T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired
-        : T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired;
-      var progress = alert.type === 'DIPLO_COUNTDOWN'
-        ? T.safeInt(rival.coronationTurns, 0)
-        : T.safeInt(rival.ascensionTurns, 0);
-      var turnsLeft = required - progress;
-      if (turnsLeft !== 2) continue;
+      var milestone = null;
+      var popupTitle = '';
+      var popupMsg = '';
+      var targetX = typeof alert.x === 'number' ? alert.x : rival.x;
+      var targetY = typeof alert.y === 'number' ? alert.y : rival.y;
 
-      var popupKey = alert.type + ':' + rival.id + ':' + state.turn;
-      if (uiState.lastVictoryPopupKey === popupKey) return;
+      if (alert.type === 'DIPLO_IMMINENT' && alert.severity === 'CRITICAL') {
+        milestone = 'PRE_START';
+        popupTitle = '⚠️ 외교 승리 대관식 초읽기 경보';
+        popupMsg = rival.fullName + '이(가) 이미 도시국가 2곳(' + ((alert.cityNames || []).join('·')) + ')을 장악했고, ' +
+          (alert.nearCityName || '3번째 도시') + ' 종주권까지 목전에 두었습니다! 지금 견제하지 않으면 대관식 카운트다운이 시작됩니다.';
+      } else {
+        var isDiplo = alert.type === 'DIPLO_COUNTDOWN';
+        var required = isDiplo
+          ? (T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 8)
+          : (T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6);
+        var progress = isDiplo
+          ? T.safeInt(rival.coronationTurns, 0)
+          : T.safeInt(rival.ascensionTurns, 0);
+        var turnsLeft = Math.max(0, required - progress);
+
+        // Alert IMMEDIATELY when countdown starts (progress === 0 or 1 -> 7~8 turns left!) AND again at final 3 turns left!
+        if (progress <= 1) {
+          milestone = 'START';
+        } else if (turnsLeft === 3) {
+          milestone = 'FINAL_3T';
+        } else {
+          continue;
+        }
+
+        if (isDiplo) {
+          var citiesLabel = Array.isArray(alert.cityNames) && alert.cityNames.length > 0
+            ? alert.cityNames.join(', ')
+            : '과반 도시국가';
+          popupTitle = milestone === 'START'
+            ? ('🚨 ' + rival.name + ' 외교 대관식 개시! (' + turnsLeft + '턴 남음)')
+            : ('🚨 외교 승리 최종 경보 (' + turnsLeft + '턴 남음!)');
+          popupMsg = rival.fullName + '이(가) [' + citiesLabel + '] 종주권을 장악해 외교 대관식을 진행 중입니다 (' +
+            progress + '/' + required + '턴). 남은 ' + turnsLeft + '턴 안에 해당 도시 중 1곳의 우호도를 역전하거나 약탈·영웅 처치로 저지하세요!';
+        } else {
+          popupTitle = milestone === 'START'
+            ? ('🚨 ' + rival.name + ' 영물 대각성 개시! (' + turnsLeft + '턴 남음)')
+            : ('🚨 영물 승리 최종 경보 (' + turnsLeft + '턴 남음!)');
+          popupMsg = rival.fullName + '이(가) 적룡 3마리와 영물 5개를 모아 영물 대각성을 시작했습니다 (' +
+            progress + '/' + required + '턴). 남은 ' + turnsLeft + '턴 안에 추격하여 처치하세요!';
+          targetX = rival.x;
+          targetY = rival.y;
+        }
+      }
+
+      var milestoneKey = alert.type + ':' + rival.id + ':' + milestone;
+      if (uiState.shownVictoryMilestones[milestoneKey]) continue;
+
       var popup = byId('victory-warning-modal');
       var title = byId('victory-warning-title');
       var message = byId('victory-warning-message');
       var locate = byId('btn-victory-warning-locate');
       if (!popup || !title || !message || !locate) return;
 
-      // Freeze automated turns so the player can react before the rival wins.
+      // Freeze automated turns early so the player actually has 7~8 turns to travel and stop the rival!
       stopAutoExplore();
       stopAutoTargetOrder();
-      uiState.lastVictoryPopupKey = popupKey;
-      var victoryName = alert.type === 'DIPLO_COUNTDOWN' ? '외교 승리' : '영물 승리';
-      title.textContent = '🚨 상대의 ' + victoryName + ' 임박';
-      message.textContent = rival.fullName + '이(가) 승리 조건을 진행 중입니다. 지금 막지 못하면 2턴 뒤 승리합니다. (' + progress + '/' + required + '턴)';
-      locate.setAttribute('data-warning-x', String(rival.x));
-      locate.setAttribute('data-warning-y', String(rival.y));
+      uiState.shownVictoryMilestones[milestoneKey] = state.turn;
+      var Audio = getAudio();
+      if (Audio) Audio.playEncounterAlert();
+
+      title.textContent = popupTitle;
+      message.textContent = popupMsg;
+      locate.textContent = alert.type.indexOf('DIPLO') === 0 ? '🏰 종주 도시 위치 확인' : '🎯 적 영웅 위치 확인';
+      locate.setAttribute('data-warning-x', String(targetX));
+      locate.setAttribute('data-warning-y', String(targetY));
       popup.classList.remove('hidden');
       return;
     }
@@ -1769,6 +1916,30 @@
     if (hpBadge) {
       hpBadge.classList.toggle('low-hp-pulse', player.alive && player.hp <= player.maxHp * 0.4);
     }
+
+    // Sync Compact Mobile Hero Summary Bar (`#mobile-hero-hud`)
+    var mhhPortrait = byId('mhh-portrait');
+    if (mhhPortrait) {
+      applyAtlasSpriteToElement(mhhPortrait, 'spritesheet_clean', player.spriteFrame);
+      mhhPortrait.classList.toggle('has-divine-shield', Boolean(player.shield));
+    }
+    var mhhName = byId('mhh-name');
+    if (mhhName) {
+      mhhName.textContent = player.name || player.fullName;
+    }
+    var mhhSub = byId('mhh-sub');
+    if (mhhSub) {
+      var relCntM = Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0;
+      mhhSub.textContent = 'Lv.' + lvl + ' · 💰' + T.safeInt(player.gold, 0) + 'G · 👑' + suzCount + ' · ✨' + relCntM;
+    }
+    var mhhAtk = byId('mhh-atk');
+    if (mhhAtk) mhhAtk.textContent = String(T.safeInt(player.atk, 4));
+    var mhhHp = byId('mhh-hp');
+    if (mhhHp) mhhHp.textContent = T.safeInt(player.hp, 0) + '/' + T.safeInt(player.maxHp, 20);
+    var mhhHpBox = byId('mhh-hp-box');
+    if (mhhHpBox) mhhHpBox.classList.toggle('low-hp-pulse', player.alive && player.hp <= player.maxHp * 0.4);
+    var mhhArmor = byId('mhh-armor');
+    if (mhhArmor) mhhArmor.textContent = String(T.safeInt(player.armor, 0));
 
     // Active Keywords & Temp Buffs
     var kwRow = byId('player-keywords-row');
@@ -1864,18 +2035,27 @@
       dashBtn.classList.toggle('dash-targeting-active', uiState.targetingDash);
     }
 
+    var isMob = isMobileViewport();
     var potBtn = byId('btn-use-potion');
     if (potBtn) {
       var pots = T.safeInt(player.potions, 0);
-      potBtn.innerHTML = '<span>🧪 물약 [Q]</span><small>+12❤️ (' + pots + '/3)</small>';
+      potBtn.innerHTML = isMob
+        ? ('<span>🧪 물약</span><small>+12❤️ (' + pots + '/3)</small>')
+        : ('<span>🧪 물약 [Q]</span><small>+12❤️ (' + pots + '/3)</small>');
       potBtn.disabled = !player.alive || s.status !== 'PLAYING' || pots <= 0 || player.hp >= player.maxHp;
     }
 
     var autoBtn = byId('btn-auto-explore');
     if (autoBtn) {
-      autoBtn.innerHTML = uiState.isAutoExploring
-        ? '<span>🧭 탐험 정지 [O]</span><small>자동 진행 중...</small>'
-        : '<span>🧭 자동탐험 [O]</span><small>미탐사 추적</small>';
+      if (isMob) {
+        autoBtn.innerHTML = uiState.isAutoExploring
+          ? '<span>🧭 정지</span><small>진행 중</small>'
+          : '<span>🧭 자동</span><small>미탐사</small>';
+      } else {
+        autoBtn.innerHTML = uiState.isAutoExploring
+          ? '<span>🧭 탐험 정지 [O]</span><small>자동 진행 중...</small>'
+          : '<span>🧭 자동탐험 [O]</span><small>미탐사 추적</small>';
+      }
       autoBtn.classList.toggle('btn-active-pulse', uiState.isAutoExploring);
       autoBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
@@ -1883,7 +2063,9 @@
     if (restBtn) {
       var cell = s.grid && s.grid[player.y] ? s.grid[player.y][player.x] : null;
       var tMeta = cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
-      restBtn.innerHTML = '<span>⛺ 휴식 [.]</span><small>+' + T.safeInt(tMeta.restHeal, 2) + '❤️ 회복</small>';
+      restBtn.innerHTML = isMob
+        ? ('<span>⛺ 휴식</span><small>+' + T.safeInt(tMeta.restHeal, 2) + '❤️</small>')
+        : ('<span>⛺ 휴식 [.]</span><small>+' + T.safeInt(tMeta.restHeal, 2) + '❤️ 회복</small>');
       restBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
 
@@ -1892,11 +2074,15 @@
       var adjCity = getAdjacentInteractableCity(s);
       if (adjCity) {
         var shortN = (adjCity.name || '').split(' ').pop();
-        cityBtn.innerHTML = '<span>🏰 ' + escapeHtml(shortN) + ' [E]</span><small>외교·거래·약탈</small>';
+        cityBtn.innerHTML = isMob
+          ? ('<span>🏰 ' + escapeHtml(shortN) + '</span><small>외교·약탈</small>')
+          : ('<span>🏰 ' + escapeHtml(shortN) + ' [E]</span><small>외교·거래·약탈</small>');
         cityBtn.disabled = false;
         cityBtn.classList.add('btn-city-ready');
       } else {
-        cityBtn.innerHTML = '<span>🏰 도시 방문 [E]</span><small>인접 시 활성화</small>';
+        cityBtn.innerHTML = isMob
+          ? '<span>🏰 도시</span><small>인접 시</small>'
+          : '<span>🏰 도시 방문 [E]</span><small>인접 시 활성화</small>';
         cityBtn.disabled = true;
         cityBtn.classList.remove('btn-city-ready');
       }
@@ -1915,6 +2101,13 @@
         var mutedNow = Audio.isMuted();
         muteBtn.textContent = mutedNow ? '🔇 음소거' : '🔊 사운드';
         muteBtn.classList.toggle('muted-toggle', mutedNow);
+      }
+      var topMuteBtn = byId('btn-top-mute');
+      if (topMuteBtn) {
+        var topMuted = Audio.isMuted();
+        topMuteBtn.textContent = topMuted ? '🔇' : '🔊';
+        topMuteBtn.classList.toggle('muted-toggle', topMuted);
+        topMuteBtn.setAttribute('aria-label', topMuted ? '사운드 켜기' : '사운드 음소거');
       }
     }
   }
@@ -2059,13 +2252,15 @@
       }
     }
 
-    // Explored City-States
+    // Explored City-States (or enemy Diplomatic Threat Suzerain City-States even in fog!)
     if (Array.isArray(state.cityStates)) {
       for (var c = 0; c < state.cityStates.length; c++) {
         var city = state.cityStates[c];
         if (!city || !T.inBounds(city.x, city.y, w, h)) continue;
         var cTile = state.grid[city.y][city.x];
-        if (cTile && cTile.fog !== T.FOG_STATES.UNEXPLORED) {
+        var suzH = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
+        var exposeThreatCity = Boolean(suzH && suzH.alive && !suzH.isPlayer && (T.safeInt(suzH.suzerainCount, 0) >= 2 || T.safeInt(suzH.coronationTurns, 0) > 0));
+        if ((cTile && cTile.fog !== T.FOG_STATES.UNEXPLORED) || exposeThreatCity) {
           var cDom = uiState.minimapCells[city.y * w + city.x];
           cDom.style.backgroundColor = city.isRuined ? '#7f1d1d' : (city.bannerColor || '#fde047');
           cDom.style.opacity = '1';
@@ -2151,6 +2346,10 @@
     if (headerBadge) {
       headerBadge.textContent = '생존 ' + aliveTotal + ' / ' + ranked.length + '인';
     }
+    var mobAliveBadge = byId('mobile-tab-alive');
+    if (mobAliveBadge) {
+      mobAliveBadge.textContent = aliveTotal + '/' + ranked.length;
+    }
 
     var rowsHtml = '';
     for (var i = 0; i < ranked.length; i++) {
@@ -2193,6 +2392,7 @@
             '</div>' +
             '<div class="lb-sub-line">' + (statusMeta || '<span class="lb-neutral">대륙 개척 중</span>') + '</div>' +
           '</div>' +
+          (canLocate && !isMe ? '<button type="button" class="lb-track-btn" data-track-hero="' + escapeHtml(h.id) + '" title="이 영웅 추적">🎯추적</button>' : '') +
           '<span class="lb-score">' + item.score + '점</span>' +
         '</div>';
     }
@@ -2219,11 +2419,17 @@
     statusEl.textContent = msg;
   }
 
-  function updateHoverTooltip(tipData, clientX, clientY) {
+  function updateHoverTooltip(tipData, clientX, clientY, options) {
+    var opts = options || {};
+    var isTouchSheet = Boolean(opts.pinnedTouch);
     var tipEl = byId('clash-tooltip');
     var statusEl = byId('tile-status-info');
     if (!tipEl || !tipData) {
       hideHoverTooltip();
+      return;
+    }
+
+    if (!isTouchSheet && uiState.mobilePinnedTooltip) {
       return;
     }
 
@@ -2235,6 +2441,7 @@
     }
 
     var hasRichContent = Boolean(
+      isTouchSheet ||
       tipData.combatPreview ||
       tipData.worldRelic ||
       tipData.auraRivalInFog ||
@@ -2249,7 +2456,10 @@
     }
 
     var html = '<div class="tip-header"><span>(' + tipData.x + ', ' + tipData.y + ') ' + escapeHtml(tipData.terrainName) + '</span>' +
-      (tipData.restHeal > 0 ? '<small>휴식 +' + tipData.restHeal + '❤️</small>' : '') + '</div>';
+      '<span class="tip-header-right">' +
+      (tipData.restHeal > 0 ? '<small>휴식 +' + tipData.restHeal + '❤️</small>' : '') +
+      (isTouchSheet ? '<button type="button" class="tip-close-btn" data-tip-close="1" aria-label="전술 정보 닫기">×</button>' : '') +
+      '</span></div>';
 
     if (tipData.worldRelic) {
       html +=
@@ -2327,14 +2537,39 @@
     }
 
     if (tipData.hasTombstone) {
-      html += '<div class="tip-trace-line">🪦 이곳에서 대륙의 영웅이 전사했습니다.</div>';
+      html += '<div class="tip-trace-line">☠️ 이곳에서 대륙의 영웅이 전사했습니다.</div>';
     }
     if (tipData.trace) {
       html += '<div class="tip-trace-line">👣 ' + escapeHtml(tipData.trace) + '</div>';
     }
 
+    if (isTouchSheet) {
+      var actLabel = tipData.combatPreview
+        ? ('⚔️ ' + escapeHtml(tipData.combatPreview.targetName) + ' 추격·교전')
+        : (tipData.cityInfo && !tipData.cityInfo.isRuined
+          ? ('🏰 ' + escapeHtml(tipData.cityInfo.name) + ' 방문/이동')
+          : (tipData.worldRelic
+            ? '👑 영물 제단으로 이동'
+            : (tipData.passable ? '🎯 이 타일로 이동' : '')));
+      if (actLabel) {
+        html +=
+          '<div class="tip-touch-actions">' +
+            '<button type="button" class="primary-button tip-act-btn" data-tip-go-x="' + tipData.x + '" data-tip-go-y="' + tipData.y + '">' + actLabel + '</button>' +
+            '<button type="button" class="secondary-button tip-dismiss-btn" data-tip-close="1">닫기</button>' +
+          '</div>';
+      }
+    }
+
     tipEl.innerHTML = html;
+    tipEl.classList.toggle('clash-tooltip-pinned', isTouchSheet);
     tipEl.classList.remove('hidden');
+
+    if (isTouchSheet) {
+      uiState.mobilePinnedTooltip = { x: tipData.x, y: tipData.y };
+      tipEl.style.left = '';
+      tipEl.style.top = '';
+      return;
+    }
 
     var vw = window.innerWidth || 1280;
     var vh = window.innerHeight || 720;
@@ -2347,9 +2582,18 @@
     tipEl.style.top = Math.round(top) + 'px';
   }
 
+  function handleTileLongPress(tipData, clientX, clientY) {
+    if (!tipData) return;
+    updateHoverTooltip(tipData, clientX, clientY, { pinnedTouch: true });
+  }
+
   function hideHoverTooltip() {
+    uiState.mobilePinnedTooltip = null;
     var tipEl = byId('clash-tooltip');
-    if (tipEl) tipEl.classList.add('hidden');
+    if (tipEl) {
+      tipEl.classList.add('hidden');
+      tipEl.classList.remove('clash-tooltip-pinned');
+    }
     if (uiState.gameState) renderPlayerTileStatusBar(uiState.gameState);
   }
 
@@ -2362,6 +2606,7 @@
     if (!drawer) return;
     uiState.chronicleDrawerOpen = typeof forceOpen === 'boolean' ? forceOpen : !uiState.chronicleDrawerOpen;
     drawer.classList.toggle('hidden', !uiState.chronicleDrawerOpen);
+    syncMobileTabButtons();
     var Audio = getAudio();
     if (Audio) Audio.playUiClick();
     if (uiState.chronicleDrawerOpen && uiState.gameState) {
@@ -2768,7 +3013,7 @@
       '<div class="enc-vs-stage">' +
         '<div class="enc-fighter-card">' +
           '<div class="pixel-sprite enc-portrait" style="' + myStyle + '"></div>' +
-          '<div class="enc-f-name">⭐ ' + escapeHtml(player.fullName) + '</div>' +
+          '<div class="enc-f-name">⭐ ' + escapeHtml(isMobileViewport() ? player.name : player.fullName) + '</div>' +
           '<div class="enc-f-meta">Lv.' + player.level + ' · ' + escapeHtml(myRole) + ' 계통</div>' +
           '<div class="enc-f-stats">⚔️' + player.atk + '  🛡️' + player.armor + '/' + player.maxArmor + '  ❤️' + player.hp + '/' + player.maxHp + '</div>' +
           '<div class="enc-f-loot">무구 ' + (Array.isArray(player.equipments) ? player.equipments.length : 0) + '종 · 영물 ' + (Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0) + '개</div>' +
@@ -2778,8 +3023,8 @@
 
         '<div class="enc-fighter-card enc-rival-card">' +
           '<div class="pixel-sprite enc-portrait" style="' + rvStyle + '"></div>' +
-          '<div class="enc-f-name">' + escapeHtml(rival.fullName || rival.name) + '</div>' +
-          '<div class="enc-f-meta">Lv.' + rival.level + ' · ' + escapeHtml(rvRole) + ' · <span class="pers-pill">' + escapeHtml(persLabel) + (rvVicLabel ? ' · ' + escapeHtml(rvVicLabel) : '') + '</span></div>' +
+          '<div class="enc-f-name">' + escapeHtml(isMobileViewport() ? rival.name : (rival.fullName || rival.name)) + '</div>' +
+          '<div class="enc-f-meta">Lv.' + rival.level + ' · ' + escapeHtml(rvRole) + '<br><span class="pers-pill">' + escapeHtml(persLabel) + '</span>' + (rvVicLabel ? ' <span class="pers-pill">' + escapeHtml(rvVicLabel) + '</span>' : '') + '</div>' +
           '<div class="enc-f-stats">⚔️' + rival.atk + '  🛡️' + rival.armor + '/' + rival.maxArmor + '  ❤️' + rival.hp + '/' + rival.maxHp + '</div>' +
           '<div class="enc-f-loot">무구 ' + rGears + '종 · 👑영물 ' + rRelics + '개' +
             (rival.notoriety > 0 ? ' · 💀현상금 ' + rival.notoriety + 'G' : '') +
@@ -2857,11 +3102,11 @@
 
       fatesRowsHtml +=
         '<tr class="' + (isWinRow ? 'fate-winner-row ' : '') + (isMeRow ? 'fate-me-row' : '') + '">' +
-          '<td>#' + (f.rank || (i + 1)) + '</td>' +
-          '<td><div class="fate-hero-cell"><span class="pixel-sprite" style="' + fStyle + '"></span><div><strong>' + escapeHtml(f.fullName || f.name || heroRef.fullName || heroRef.name) + '</strong>' + (isMeRow ? ' <span class="me-pill">나</span>' : '') + '<br><small>Lv.' + T.safeInt(f.level || heroRef.level, 1) + ' ' + escapeHtml(f.className || heroRef.className || '') + '</small></div></div></td>' +
-          '<td>👑 ' + fRelics + '개</td>' +
-          '<td>' + escapeHtml(fateDesc) + '</td>' +
-          '<td><strong>' + T.safeInt(f.score !== undefined ? f.score : T.computeHeroScore(heroRef, state), 0) + '점</strong></td>' +
+          '<td data-label="순위">#' + (f.rank || (i + 1)) + '</td>' +
+          '<td data-label="영웅"><div class="fate-hero-cell"><span class="pixel-sprite" style="' + fStyle + '"></span><div><strong>' + escapeHtml(f.fullName || f.name || heroRef.fullName || heroRef.name) + '</strong>' + (isMeRow ? ' <span class="me-pill">나</span>' : '') + '<br><small>Lv.' + T.safeInt(f.level || heroRef.level, 1) + ' ' + escapeHtml(f.className || heroRef.className || '') + '</small></div></div></td>' +
+          '<td data-label="영물">👑 ' + fRelics + '개</td>' +
+          '<td data-label="최종 운명">' + escapeHtml(fateDesc) + '</td>' +
+          '<td data-label="점수"><strong>' + T.safeInt(f.score !== undefined ? f.score : T.computeHeroScore(heroRef, state), 0) + '점</strong></td>' +
         '</tr>';
     }
 
@@ -2925,7 +3170,7 @@
         '<div class="epitaph-card">' +
           '<div class="pixel-sprite epitaph-portrait" style="' + epPortrait + '"></div>' +
           '<div class="epitaph-body">' +
-            '<div class="epitaph-title">🪦 생전 묘비명 — ' + escapeHtml(epitaph.fullName) + ' (최종 #' + T.safeInt(epitaph.finalRank, 8) + '위)</div>' +
+            '<div class="epitaph-title">✝️ 생전 묘비명 — ' + escapeHtml(epitaph.fullName) + ' (최종 #' + T.safeInt(epitaph.finalRank, 8) + '위)</div>' +
             '<div class="epitaph-meta">T' + T.safeInt(epitaph.deathTurn, state.turn) + ' 전사 · 사인: <strong>' + escapeHtml(epitaph.killerName || '전사') + '</strong> · 도달 Lv.' + T.safeInt(epitaph.levelReached, 1) + ' · 영웅 처치 ' + T.safeInt(epitaph.heroKills, 0) + ' · 적룡 토벌 ' + T.safeInt(epitaph.bossKills, 0) + '</div>' +
             '<div class="epitaph-summary">' + escapeHtml(epitaph.summaryText || '') + '</div>' +
           '</div>' +
@@ -3102,6 +3347,9 @@
         var sceneApi = getSceneApi();
         var ws = sceneApi ? sceneApi.getWorldScene() : null;
         if (ws && Number.isFinite(px) && Number.isFinite(py)) {
+          if (isMobileViewport()) {
+            setMobileTab('map');
+          }
           ws.centerOnTile(px, py, true);
         }
       });
@@ -3110,7 +3358,114 @@
     var centerBtn = byId('btn-center-cam');
     if (centerBtn) {
       centerBtn.addEventListener('click', function () {
+        if (isMobileViewport()) setMobileTab('map');
         centerCameraOnPlayer();
+      });
+    }
+
+    var mapRecenterBtn = byId('btn-map-recenter');
+    if (mapRecenterBtn) {
+      mapRecenterBtn.addEventListener('click', function () {
+        centerCameraOnPlayer();
+      });
+    }
+
+    var zoomInBtn = byId('btn-zoom-in');
+    if (zoomInBtn) {
+      zoomInBtn.addEventListener('click', function () {
+        var sceneApi = getSceneApi();
+        var ws = sceneApi ? sceneApi.getWorldScene() : null;
+        if (ws && typeof ws.adjustZoom === 'function') ws.adjustZoom(0.18);
+      });
+    }
+
+    var zoomOutBtn = byId('btn-zoom-out');
+    if (zoomOutBtn) {
+      zoomOutBtn.addEventListener('click', function () {
+        var sceneApi = getSceneApi();
+        var ws = sceneApi ? sceneApi.getWorldScene() : null;
+        if (ws && typeof ws.adjustZoom === 'function') ws.adjustZoom(-0.18);
+      });
+    }
+
+    var targetBannerBtn = byId('targeting-banner');
+    if (targetBannerBtn) {
+      targetBannerBtn.addEventListener('click', function () {
+        if (uiState.targetingDash) {
+          setTargetingDashMode(false);
+          showToast('🛑 질주 돌격 조준을 취소했습니다.', 'tone-gold');
+        } else if (uiState.targetingPower) {
+          setTargetingPowerMode(false);
+          showToast('🛑 영웅 능력 조준을 취소했습니다.', 'tone-gold');
+        } else if (uiState.autoTargetOrder) {
+          stopAutoTargetOrder('🛑 자동 이동/전투를 중지했습니다.');
+        } else if (uiState.isAutoExploring) {
+          stopAutoExplore('🧭 자동탐험을 중지했습니다.');
+        }
+      });
+    }
+
+    var clashTipEl = byId('clash-tooltip');
+    if (clashTipEl) {
+      clashTipEl.addEventListener('click', function (e) {
+        var closeHit = e.target.closest('[data-tip-close]');
+        if (closeHit) {
+          hideHoverTooltip();
+          return;
+        }
+        var goHit = e.target.closest('[data-tip-go-x]');
+        if (goHit) {
+          var gx = parseInt(goHit.getAttribute('data-tip-go-x'), 10);
+          var gy = parseInt(goHit.getAttribute('data-tip-go-y'), 10);
+          hideHoverTooltip();
+          if (Number.isFinite(gx) && Number.isFinite(gy)) {
+            handleMapTileClick(gx, gy);
+          }
+        }
+      });
+    }
+
+    var mobileTabBar = byId('mobile-tab-bar');
+    if (mobileTabBar) {
+      mobileTabBar.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-mobile-nav]');
+        if (!btn) return;
+        var navKey = btn.getAttribute('data-mobile-nav') || 'map';
+        if (navKey === 'chronicle') {
+          toggleChronicleDrawer();
+        } else if (uiState.mobileTab === navKey && !uiState.chronicleDrawerOpen && navKey !== 'map') {
+          setMobileTab('map');
+        } else {
+          setMobileTab(navKey);
+        }
+        var Audio = getAudio();
+        if (Audio) Audio.playUiClick();
+      });
+    }
+
+    var mobileHeroCardBtn = byId('btn-mobile-hero-card');
+    if (mobileHeroCardBtn) {
+      mobileHeroCardBtn.addEventListener('click', function () {
+        setMobileTab(uiState.mobileTab === 'hero' ? 'map' : 'hero');
+        var Audio = getAudio();
+        if (Audio) Audio.playUiClick();
+      });
+    }
+
+    var closeMobileSheetBtn = byId('btn-close-mobile-sheet');
+    if (closeMobileSheetBtn) {
+      closeMobileSheetBtn.addEventListener('click', function () {
+        setMobileTab('map');
+      });
+    }
+
+    var topMuteBtn = byId('btn-top-mute');
+    if (topMuteBtn) {
+      topMuteBtn.addEventListener('click', function () {
+        var Audio = getAudio();
+        if (!Audio) return;
+        Audio.toggleMute();
+        renderActionButtons();
       });
     }
 
@@ -3225,15 +3580,27 @@
         var sceneApi = getSceneApi();
         var ws = sceneApi ? sceneApi.getWorldScene() : null;
         if (ws && Number.isFinite(gx) && Number.isFinite(gy)) {
+          if (isMobileViewport()) setMobileTab('map');
           ws.centerOnTile(gx, gy, true);
         }
       });
     }
 
-    // Leaderboard row click -> pan camera to visible/aura hero (double click starts auto-pursue)!
+    // Leaderboard row click -> pan camera to visible/aura hero (track button or double click starts auto-pursue)!
     var lbEl = byId('rival-leaderboard');
     if (lbEl) {
       lbEl.addEventListener('click', function (e) {
+        var trackBtn = e.target.closest('[data-track-hero]');
+        if (trackBtn && uiState.gameState) {
+          var thid = trackBtn.getAttribute('data-track-hero');
+          var trv = getHeroById(uiState.gameState, thid);
+          var Tt = getTypes();
+          if (trv && trv.alive && Tt && isRivalLocatableByPlayer(uiState.gameState, trv, Tt)) {
+            if (isMobileViewport()) setMobileTab('map');
+            startAutoTargetOrder({ kind: 'ENTITY', targetId: trv.id, isHero: true, label: trv.name });
+          }
+          return;
+        }
         var row = e.target.closest('[data-pan-x]');
         if (!row) return;
         var gx = parseInt(row.getAttribute('data-pan-x'), 10);
@@ -3241,6 +3608,7 @@
         var sceneApi = getSceneApi();
         var ws = sceneApi ? sceneApi.getWorldScene() : null;
         if (ws && Number.isFinite(gx) && Number.isFinite(gy)) {
+          if (isMobileViewport()) setMobileTab('map');
           ws.centerOnTile(gx, gy, true);
         }
       });
@@ -3299,7 +3667,13 @@
       });
     }
 
-    // Modal 2: City-State Actions
+    // Modal 2: City-State Actions (plus backdrop click dismiss)
+    var cityModalEl = byId('city-modal');
+    if (cityModalEl) {
+      cityModalEl.addEventListener('click', function (e) {
+        if (e.target === cityModalEl) closeCityModal();
+      });
+    }
     var cityBody = byId('city-modal-body');
     if (cityBody) {
       cityBody.addEventListener('click', function (e) {
@@ -3359,6 +3733,7 @@
         onTileClick: handleMapTileClick,
         onTargetPowerClick: handleTargetPowerTileClick,
         onTileHover: updateHoverTooltip,
+        onTileLongPress: handleTileLongPress,
         onTileOut: hideHoverTooltip
       });
     }

@@ -13,7 +13,7 @@ if not exist "!HERDR_BIN!" set "HERDR_BIN=herdr"
 rem 1) Already inside a Herdr pane (HERDR_ENV=1): launch coordinator agy directly
 if "%HERDR_ENV%"=="1" (
     cd /d "!PROJECT_DIR!"
-    "!AGY_BIN!" --model gemini-4-carbon-high --dangerously-skip-permissions %*
+    "!AGY_BIN!" --model gemini-4-carbon-low --dangerously-skip-permissions %*
     if errorlevel 1 pause
     exit /b !ERRORLEVEL!
 )

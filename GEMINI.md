@@ -18,7 +18,7 @@
    * `index.html`을 로컬 파일 탐색기에서 더블클릭(`file://`)으로 열었을 때 CORS 에러(`<script type="module" src=...>` 금지)나 콘솔 런타임 에러가 단 1건도 발생해서는 안 됩니다.
 2. **[MQS-2] 정식 16-bit AI PNG 타일셋 & 스프라이트 시트 필수 (`fillRect` 하드코딩 금지)**
    * 코드 안에서 `ctx.fillRect()`, 단색 사각형, ASCII 문자만으로 타일·영웅·도시국가·몬스터를 대충 그리는 행위를 **절대 금지**합니다.
-   * 반드시 `@pixel-artist`가 `.agents/skills/ai-sprite-pipeline/SKILL.md`에 따라 생성·투명화·패킹한 정식 PNG 아틀라스(`assets/tileset_clean.png`, `assets/spritesheet_clean.png`, `src/assets-bundle.js`)를 Phaser 3에 로드해 렌더링해야 합니다.
+   * 반드시 `@builder`가 `.agents/skills/ai-sprite-pipeline/SKILL.md`에 따라 생성·투명화·패킹한 정식 PNG 아틀라스(`assets/tileset_clean.png`, `assets/spritesheet_clean.png`, `src/assets-bundle.js`)를 Phaser 3에 로드해 렌더링해야 합니다.
 3. **[MQS-3] 『그 외의 영웅들』 6대 코어 메카닉 필수 구현 (축소·생략 금지)**
    * 단순 1인 던전 이동이나 껍데기 전투로 축소하는 것을 금지합니다. 아래 6대 시스템이 유기적으로 맞물려야 합니다:
      1. **절차적 정사각 대륙 + 전장의 안개 + 1턴=1행동 & 자동탐험(`O`키/버튼)**
@@ -36,6 +36,6 @@
 ---
 
 ## ⚡ 작업 방식 원칙
-* **Contract-First**: `@game-designer`가 `game-spec.json`과 `src/types.js`를 확정하기 전에 구현을 시작하지 않습니다.
+* **Contract-First**: `@coordinator`가 `game-spec.json`과 `src/types.js`를 확정하기 전에 대규모 구현을 시작하지 않습니다.
 * **Pure Engine Separation**: `src/engine.js`는 브라우저 DOM/Phaser에 전혀 의존하지 않는 순수 Node.js 호환 결정론적 리듀서(`dispatch(state, action, rng)`)로 작성합니다.
 * **Herdr 멀티패널 지원**: `HERDR_ENV=1` 환경에서 실행 중일 경우 `@coordinator`는 `.agents/skills/herdr-orchestration/SKILL.md`에 따라 병렬 패널로 서브 에이전트를 조율할 수 있습니다.

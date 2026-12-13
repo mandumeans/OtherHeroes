@@ -1395,7 +1395,8 @@ runSuite('Early Growth Spacing, FEAT 6-Turn Spirit Ascension & DASH_PURSUIT Purs
   assert.equal(asc.status, 'VICTORY', 'wins FEAT upon completing Ascension 6/6');
   assert.equal(asc.winner.victoryType, Types.VICTORY_TYPES.FEAT);
 
-  // Diplomatic 1-away warning check (2 suzerain cities -> DIPLO_IMMINENT alert & broadcast!)
+  // Diplomatic 1-away & pre-coronation early warning check (2 suzerain cities + near 3rd city -> CRITICAL DIPLO_IMMINENT & 8-turn coronation!)
+  assert.equal(Types.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired, 8, 'Diplomatic coronation requires 8 turns for fair reaction window');
   let dipWarn = Engine.createInitialState({ seed: 953, playerClassId: 'paladin' });
   dipWarn.cityStates[0].favorByHero.diplomat = 60;
   dipWarn.cityStates[1].favorByHero.diplomat = 60;
@@ -1404,9 +1405,13 @@ runSuite('Early Growth Spacing, FEAT 6-Turn Spirit Ascension & DASH_PURSUIT Purs
     dipWarn.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.CORONATION_WARNING && b.text.includes('1곳만 더')),
     '2 suzerain cities emits 1-away Diplomatic Victory early warning broadcast'
   );
+  // Now rival builds high favor (within 20 of threshold) in a 3rd city -> escalates to CRITICAL pre-coronation alert!
+  const unownedCity = dipWarn.cityStates.find(c => c.suzerainId !== 'diplomat');
+  unownedCity.favorByHero.diplomat = 28;
+  const dipAlert = Types.getVictoryImminenceAlerts(dipWarn).find(a => a.type === 'DIPLO_IMMINENT' && a.heroId === 'diplomat');
   assert.ok(
-    Types.getVictoryImminenceAlerts(dipWarn).some(a => a.type === 'DIPLO_IMMINENT' && a.heroId === 'diplomat'),
-    'getVictoryImminenceAlerts surfaces DIPLO_IMMINENT for rival with 2 cities'
+    dipAlert && dipAlert.severity === 'CRITICAL' && dipAlert.nearCityName,
+    'getVictoryImminenceAlerts escalates 2-city + high-favor 3rd city rival to CRITICAL DIPLO_IMMINENT'
   );
 
   // 11C. DASH_PURSUIT: 3-Tile Extended Pursuit Strike vs Wounded Rival + Ruins Cooldown Bonus!

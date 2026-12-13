@@ -45,13 +45,14 @@
 
 body {
   margin: 0;
-  min-width: 360px;
+  min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   background: radial-gradient(ellipse at 50% 0%, #2a233d 0%, var(--bg) 58%, #0d0b14 100%);
   color: var(--cream);
   font-size: 13.5px;
   line-height: 1.45;
-  overflow-x: hidden;
+  overflow-wrap: break-word;
 }
 
 /* Subtle dark fantasy scrollbar */
@@ -444,6 +445,11 @@ input:focus-visible {
   min-width: 0;
 }
 
+.map-viewport-wrap {
+  position: relative;
+  min-width: 0;
+}
+
 .map-frame {
   height: min(76vh, 830px);
   min-height: 500px;
@@ -452,11 +458,60 @@ input:focus-visible {
   border-radius: 8px;
   background: var(--bg-deep);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  overscroll-behavior: none;
 }
 
 .map-frame canvas {
   display: block;
   image-rendering: pixelated;
+}
+
+.map-float-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.map-fab {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1.5px solid rgba(212, 175, 55, 0.55);
+  border-radius: 8px;
+  background: rgba(18, 15, 27, 0.88);
+  color: var(--gold-bright);
+  font: 800 18px/1 Consolas, monospace;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  touch-action: manipulation;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.map-fab:hover {
+  border-color: var(--gold-bright);
+  background: rgba(36, 30, 52, 0.95);
+}
+
+.map-fab:active {
+  transform: scale(0.95);
+}
+
+.map-fab-accent {
+  border-color: rgba(72, 199, 142, 0.65);
+  color: #86efac;
+}
+
+.mobile-hero-hud,
+.mobile-tab-bar,
+.mobile-sheet-header,
+.top-mute-btn {
+  display: none;
 }
 
 .map-footer {
@@ -478,20 +533,24 @@ input:focus-visible {
 
 .targeting-banner {
   position: absolute;
-  top: 14px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 8;
-  padding: 9px 16px;
+  z-index: 10;
+  max-width: calc(100% - 20px);
+  padding: 8px 14px;
   border: 1.5px solid #7dd3fc;
-  border-radius: 6px;
+  border-radius: 7px;
   background: rgba(18, 29, 48, 0.94);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65), 0 0 14px rgba(90, 169, 230, 0.35);
   color: #e0f2fe;
+  font: inherit;
   font-weight: 800;
-  font-size: 12.5px;
-  white-space: nowrap;
-  pointer-events: none;
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
 }
 
 /* ==========================================================================
@@ -533,6 +592,52 @@ input:focus-visible {
 .tip-header small {
   color: #8ce2a8;
   font-weight: 700;
+}
+
+.tip-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tip-close-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #594b31;
+  border-radius: 6px;
+  background: #292338;
+  color: #f3e8c8;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.clash-tooltip-pinned {
+  pointer-events: auto;
+}
+
+.tip-touch-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(212, 175, 55, 0.25);
+}
+
+.tip-act-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+.tip-dismiss-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 12px;
 }
 
 .tip-section {
@@ -1330,7 +1435,7 @@ input:focus-visible {
 
 .lb-row {
   display: grid;
-  grid-template-columns: 20px 28px minmax(0, 1fr) auto;
+  grid-template-columns: 20px 28px minmax(0, 1fr) auto auto;
   gap: 6px;
   align-items: center;
   padding: 4px 6px;
@@ -1338,6 +1443,25 @@ input:focus-visible {
   border: 1px solid #352f45;
   background: #262234;
   font-size: 10px;
+}
+
+.lb-track-btn {
+  padding: 4px 7px;
+  border: 1px solid rgba(250, 204, 21, 0.48);
+  border-radius: 5px;
+  background: rgba(250, 204, 21, 0.14);
+  color: #fef08a;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.lb-track-btn:hover {
+  border-color: var(--gold-bright);
+  background: rgba(250, 204, 21, 0.26);
 }
 
 .lb-locatable {
@@ -1590,6 +1714,8 @@ input:focus-visible {
   padding: 16px;
   background: rgba(8, 7, 13, 0.82);
   backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .modal-backdrop:not(.hidden),
@@ -1602,7 +1728,9 @@ input:focus-visible {
 .modal-card {
   width: min(780px, 96vw);
   max-height: 92vh;
+  max-height: 92dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px 22px;
   border: 1.5px solid #7d6838;
   border-radius: 10px;
@@ -2673,147 +2801,6 @@ input:focus-visible {
   }
 }
 
-@media (max-width: 640px) {
-  body {
-    min-width: 0;
-    min-height: 100svh;
-  }
-
-  .app-shell {
-    min-height: 100svh;
-    padding: 5px 5px calc(120px + env(safe-area-inset-bottom));
-  }
-
-  .broadcast-bar {
-    gap: 8px;
-    min-height: 44px;
-    padding: 5px 7px;
-  }
-
-  .ticker-button {
-    gap: 5px;
-    padding: 5px 7px;
-  }
-
-  .ticker-cat {
-    padding: 2px 5px;
-    font-size: 10px;
-  }
-
-  .ticker-button #ticker-text {
-    font-size: 11px;
-  }
-
-  .brand span:last-child {
-    display: none;
-  }
-
-  .top-actions .icon-button {
-    font-size: 11px;
-    padding: 6px 8px;
-  }
-
-  .turn-badge {
-    font-size: 10.5px;
-    padding: 4px 7px;
-  }
-
-  .command-panel {
-    display: flex;
-  }
-
-  .game-layout {
-    gap: 4px;
-    margin-top: 5px;
-  }
-
-  .victory-tracker-bar {
-    min-height: 30px;
-    margin-bottom: 4px;
-    padding: 4px 7px;
-  }
-
-  .vt-goal-pill {
-    font-size: 9px;
-  }
-
-  .map-frame {
-    height: min(54svh, 430px);
-    min-height: 270px;
-    border-radius: 6px;
-    touch-action: none;
-  }
-
-  .map-frame canvas {
-    width: 100%;
-    height: 100%;
-    touch-action: none;
-  }
-
-  .map-footer {
-    min-height: 25px;
-    gap: 4px;
-    padding: 5px 2px 1px;
-    font-size: 10px;
-  }
-
-  .action-grid {
-    gap: 6px;
-  }
-
-  .action-button {
-    min-height: 42px;
-    touch-action: manipulation;
-  }
-
-  .auto-button {
-    display: none;
-  }
-
-  .hero-select-grid,
-  .city-actions-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .enc-vs-stage {
-    grid-template-columns: 1fr;
-  }
-
-  .enc-vs-badge {
-    margin: 0 auto;
-  }
-
-  .city-plunder-box,
-  .city-quest-card,
-  .chronicle-winner-spotlight,
-  .epitaph-card {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .intel-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .minimap-grid {
-    max-width: 240px;
-    margin: 0 auto;
-  }
-
-  .modal-card {
-    padding: 14px;
-  }
-
-  .seed-row {
-    flex-wrap: wrap;
-  }
-
-  .seed-row input {
-    flex: 1;
-    min-width: 120px;
-  }
-}
-
 /* ===== Dash Pursuit Action Button & Spirit Ascension Alert Styles ===== */
 .dash-button {
   grid-column: span 2;
@@ -3038,36 +3025,176 @@ input:focus-visible {
   border-color: rgba(212, 175, 55, 0.52);
 }
 
+/* ==========================================================================
+   15. COARSE POINTER (TOUCHSCREEN) TARGET SIZE & ERGONOMICS
+   ========================================================================== */
+
+@media (pointer: coarse) {
+  .map-fab {
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+  }
+
+  .close-button {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-grid;
+    place-items: center;
+  }
+
+  .chronicle-filter-bar button,
+  .vt-track-btn,
+  .lb-track-btn {
+    min-height: 38px;
+    padding: 6px 11px;
+  }
+}
+
+/* ==========================================================================
+   16. FULL MOBILE ONE-SCREEN APP SHELL, TABS & BOTTOM SHEETS (<= 640px)
+   ========================================================================== */
+
 @media (max-width: 640px) {
-  .toast-container {
-    top: auto;
-    bottom: calc(137px + env(safe-area-inset-bottom));
-    left: 50%;
-    width: min(92vw, 420px);
+  :root {
+    --mobile-dock-h: calc(108px + env(safe-area-inset-bottom, 0px));
+  }
+
+  html {
+    scroll-padding-bottom: var(--mobile-dock-h);
+  }
+
+  body {
+    min-width: 0;
+    height: 100svh;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    word-break: keep-all;
+  }
+
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100svh;
+    height: 100dvh;
+    min-height: 0;
+    padding: max(5px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) var(--mobile-dock-h) max(6px, env(safe-area-inset-left, 0px));
+  }
+
+  /* 1. Compact Top Broadcast Bar */
+  .broadcast-bar {
+    flex: none;
+    gap: 6px;
+    min-height: 42px;
+    padding: 4px 7px;
+    border-radius: 7px;
+  }
+
+  .brand {
     gap: 0;
   }
 
-  .retro-toast {
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    font-size: 11.5px;
+  }
+
+  .brand span:last-child {
+    display: none;
+  }
+
+  .ticker-button {
+    gap: 5px;
+    min-height: 34px;
+    padding: 4px 7px;
+  }
+
+  .ticker-cat {
+    padding: 2px 5px;
+    font-size: 9.5px;
+  }
+
+  .ticker-button #ticker-text {
+    font-size: 11px;
+  }
+
+  .count-badge {
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+
+  .top-actions {
+    gap: 5px;
+  }
+
+  .turn-badge {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+
+  .top-mute-btn {
+    display: inline-grid;
+    place-items: center;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 6px !important;
+    font-size: 13px !important;
+  }
+
+  .top-actions #btn-new-game {
+    min-height: 34px;
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  /* 2. Tabbed Main Layout (No Endless Page Scroll & Strict 100% Width Clamp!) */
+  .game-layout {
+    flex: 1;
+    width: 100%;
     max-width: 100%;
-    padding: 7px 10px;
-    border-radius: 5px;
-    background: rgba(27, 23, 38, 0.86);
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
-    font-size: 10.5px;
-    line-height: 1.3;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    margin-top: 5px;
+    position: relative;
+  }
+
+  .map-column {
+    flex: 1;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
   }
 
+  .game-layout:not([data-mobile-tab="map"]) .map-column {
+    display: none;
+  }
+
+  /* Swipeable Victory Tracker Strip */
   .victory-tracker-bar {
+    flex: none;
     display: block;
-    max-height: 36px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 30px;
+    max-height: 34px;
+    margin-bottom: 4px;
+    padding: 4px 8px;
     overflow-x: auto;
     overflow-y: hidden;
     white-space: nowrap;
     scrollbar-width: none;
+    scroll-snap-type: x proximity;
   }
 
   .victory-tracker-bar::-webkit-scrollbar {
@@ -3085,7 +3212,8 @@ input:focus-visible {
 
   .victory-tracker-bar .vt-goal-pill {
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: 10.5px;
+    scroll-snap-align: start;
   }
 
   .victory-tracker-bar .vt-alert-row {
@@ -3093,21 +3221,292 @@ input:focus-visible {
     min-width: 100%;
   }
 
+  /* Always-Visible Mobile Hero Summary Strip (ATK / HP / ARMOR + Portrait) */
+  .mobile-hero-hud {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 5px;
+    padding: 4px 7px;
+    border: 1px solid rgba(212, 175, 55, 0.32);
+    border-radius: 7px;
+    background: linear-gradient(90deg, #1f1a2d 0%, #262038 100%);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  .mhh-hero-btn {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+    min-height: 38px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--cream);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .mhh-portrait {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 1.5px solid #7c6738;
+    border-radius: 5px;
+    background-color: #2b2538;
+  }
+
+  .mhh-meta {
+    min-width: 0;
+    display: grid;
+    gap: 1px;
+  }
+
+  .mhh-meta strong {
+    font-size: 12.5px;
+    color: #f8e9be;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mhh-meta small {
+    font-size: 10px;
+    color: #c7bed6;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mhh-stats {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+  }
+
+  .mhh-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    border: 1px solid #413954;
+    background: #2b253a;
+    font: 800 11.5px Consolas, monospace;
+    white-space: nowrap;
+  }
+
+  .mhh-stat small {
+    font-size: 11px;
+  }
+
+  .mhh-atk {
+    border-color: rgba(242, 182, 76, 0.42);
+    color: #f6bf58;
+  }
+
+  .mhh-hp {
+    border-color: rgba(240, 120, 120, 0.45);
+    color: #f87f7f;
+  }
+
+  .mhh-armor {
+    border-color: rgba(142, 188, 236, 0.42);
+    color: #93c5fd;
+  }
+
+  /* Full-Height Interactive Map Frame */
+  .map-viewport-wrap {
+    flex: 1;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .map-frame {
+    flex: 1;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 180px;
+    border-radius: 7px;
+    touch-action: none;
+  }
+
+  .map-frame canvas {
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+
+  .map-float-controls {
+    right: 8px;
+    bottom: 8px;
+    gap: 6px;
+  }
+
+  .targeting-banner {
+    top: 8px;
+    width: calc(100% - 16px);
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .map-footer {
+    flex: none;
+    min-height: 22px;
+    gap: 4px;
+    padding: 4px 2px 0;
+    font-size: 10.5px;
+  }
+
+  .map-footer #tile-status-info {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .map-footer .descent-countdown {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  /* 3. Command Panel as Clean Tab View (`hero` vs `intel`) */
+  .command-panel {
+    flex: 1;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 2px 2px 12px;
+  }
+
+  .game-layout[data-mobile-tab="map"] .command-panel {
+    display: block;
+    flex: 0 0 0;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .game-layout[data-mobile-tab="map"] .command-panel > :not(.hero-panel),
+  .game-layout[data-mobile-tab="map"] .hero-panel > :not(.action-grid) {
+    display: none !important;
+  }
+
+  .game-layout[data-mobile-tab="map"] .hero-panel {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .mobile-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border: 1px solid rgba(212, 175, 55, 0.35);
+    border-radius: 7px;
+    background: #1d192b;
+    color: var(--gold-bright);
+    font-size: 13px;
+  }
+
+  .mobile-sheet-header .close-button {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 20px;
+  }
+
+  .game-layout[data-mobile-tab="hero"] .intel-panel {
+    display: none;
+  }
+
+  .game-layout[data-mobile-tab="intel"] .hero-panel > :not(.action-grid),
+  .game-layout[data-mobile-tab="intel"] .gear-panel {
+    display: none;
+  }
+
+  .game-layout[data-mobile-tab="intel"] .hero-panel {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .intel-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .minimap-grid {
+    max-width: min(260px, 74vw);
+    margin: 0 auto;
+  }
+
+  .rival-leaderboard {
+    max-height: none;
+    gap: 6px;
+  }
+
+  .lb-row {
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+
+  .lb-name-line {
+    font-size: 11.5px;
+  }
+
+  .lb-sub-line {
+    font-size: 10px;
+  }
+
+  /* 4. Fixed Single-Row 6-Action Thumb Bar + 4-Tab Bottom Navigation */
   .action-grid {
     position: fixed;
-    z-index: 40;
-    right: 0;
-    bottom: 0;
+    z-index: 25;
     left: 0;
+    right: 0;
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
     margin: 0;
-    padding: 7px 7px calc(7px + env(safe-area-inset-bottom));
-    border-top: 1px solid rgba(212, 175, 55, 0.45);
-    background: rgba(19, 17, 28, 0.97);
-    box-shadow: 0 -7px 22px rgba(0, 0, 0, 0.62);
-    backdrop-filter: blur(12px);
+    padding: 6px max(6px, env(safe-area-inset-right, 0px)) 6px max(6px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid rgba(212, 175, 55, 0.42);
+    background: rgba(20, 17, 30, 0.97);
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(10px);
+  }
+
+  .action-grid .center-cam-button {
+    display: none !important;
   }
 
   .action-grid .action-button,
@@ -3115,22 +3514,30 @@ input:focus-visible {
   .action-grid .dash-button {
     grid-column: auto;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 2px;
     min-width: 0;
-    min-height: 50px;
-    padding: 6px 3px;
+    min-height: 48px;
+    padding: 4px 2px;
     border-radius: 7px;
-    font-size: 10px;
+    font-size: 10.5px;
     line-height: 1.15;
     text-align: center;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
     touch-action: manipulation;
   }
 
-  .action-grid .power-button,
-  .action-grid .dash-button {
-    background: linear-gradient(180deg, #332a3d 0%, #241e30 100%);
+  .action-grid .action-button small {
+    display: block;
+    font-size: 9px;
+    line-height: 1.1;
+    color: #c2b8d1;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .action-grid .power-button small,
@@ -3147,19 +3554,21 @@ input:focus-visible {
 
   .action-grid .power-button #hero-power-title::before {
     content: "✨ 영능";
-    font-size: 10px;
+    font-size: 10.5px;
+    font-weight: 800;
   }
 
   .action-grid .dash-button #dash-pursuit-title::before {
     content: "⚡ 돌격";
-    font-size: 10px;
+    font-size: 10.5px;
+    font-weight: 800;
   }
 
   .action-grid .power-cd-pill {
     grid-column: auto;
     grid-row: auto;
-    padding: 1px 4px;
-    font-size: 8px;
+    padding: 1px 5px;
+    font-size: 8.5px;
   }
 
   .action-grid .auto-button {
@@ -3167,11 +3576,352 @@ input:focus-visible {
     border-color: #397c5c;
   }
 
-  .audio-actions {
+  /* Strip desktop `[Q]`, `[.]`, `[E]`, `[O]` key hints visually on compact buttons */
+  .action-grid #btn-use-potion > span,
+  .action-grid #btn-rest > span,
+  .action-grid #btn-city-visit > span,
+  .action-grid #btn-auto-explore > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10.5px;
+  }
+
+  /* Bottom 4-Tab App Bar */
+  .mobile-tab-bar {
+    position: fixed;
+    z-index: 26;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px;
+    height: calc(48px + env(safe-area-inset-bottom, 0px));
+    padding: 4px max(5px, env(safe-area-inset-right, 0px)) max(4px, env(safe-area-inset-bottom, 0px)) max(5px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid rgba(212, 175, 55, 0.35);
+    background: #120f1c;
+  }
+
+  .mobile-tab-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 4px 2px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: #b7aec7;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .mobile-tab-btn.active {
+    border-color: rgba(212, 175, 55, 0.55);
+    background: linear-gradient(180deg, #31281d 0%, #211c2e 100%);
+    color: var(--gold-bright);
+  }
+
+  .tab-mini-badge {
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(212, 175, 55, 0.2);
+    color: #fde68a;
+    font-size: 9.5px;
+    font-weight: 800;
+  }
+
+  /* Long-Press Tactical Bottom Sheet (`#clash-tooltip.clash-tooltip-pinned`) */
+  .clash-tooltip.clash-tooltip-pinned {
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: calc(var(--mobile-dock-h) + 6px) !important;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: 54dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    z-index: 32;
+    padding: 12px 13px;
+    border-width: 1.5px;
+    box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.85);
+  }
+
+  /* Toasts sit cleanly above the bottom dock without blocking modals */
+  .toast-container {
+    top: auto;
+    bottom: calc(var(--mobile-dock-h) + 8px);
+    left: 50%;
+    width: min(92vw, 420px);
+    gap: 0;
+  }
+
+  .retro-toast {
+    max-width: 100%;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: rgba(24, 20, 35, 0.94);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+    font-size: 11.5px;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  /* 5. Bottom-Sheet Modals & Chronicle Drawer on Mobile */
+  .modal-backdrop {
+    align-items: flex-end;
+    justify-content: stretch;
+    padding: 0;
+  }
+
+  .modal-card,
+  .hero-select-card,
+  .ending-card {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    max-height: 92svh;
+    max-height: 92dvh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0 14px;
+    border-radius: 14px 14px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+  }
+
+  .victory-warning-backdrop {
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .victory-warning-card {
+    width: min(420px, 100%);
+    border-radius: 12px;
+    border: 2px solid #ef4444;
+    padding: 26px 20px 20px;
+  }
+
+  .modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    margin: 0 -14px 12px;
+    padding: 12px 14px 10px;
+    background: rgba(31, 26, 45, 0.98);
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-header h1,
+  .modal-header h2 {
+    font-size: 17px;
+  }
+
+  .modal-body {
+    padding-bottom: 12px;
+  }
+
+  .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    margin: 8px -14px 0;
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(212, 175, 55, 0.25);
+    background: rgba(23, 20, 33, 0.98);
+    backdrop-filter: blur(8px);
+  }
+
+  .modal-actions .primary-button,
+  .modal-actions .secondary-button {
+    flex: 1;
+    min-height: 46px;
+    font-size: 13.5px;
+  }
+
+  /* Prevent iOS Safari auto-zoom on input focus (`font-size >= 16px`) */
+  .seed-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .seed-row input {
+    flex: 1;
+    min-width: 130px;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .seed-row .text-button {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 12.5px;
+  }
+
+  .hero-select-grid,
+  .city-actions-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .hero-pick-card {
+    padding: 10px 11px;
+  }
+
+  .hpc-portrait {
+    width: 48px;
+    height: 48px;
+  }
+
+  .hpc-quote {
     display: none;
   }
 
+  /* Compact Side-by-Side VS Encounter Stage on Phones */
+  .enc-vs-stage {
+    grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .enc-fighter-card {
+    padding: 8px 6px;
+  }
+
+  .enc-portrait {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  .enc-f-name {
+    font-size: 12px;
+  }
+
+  .enc-f-meta,
+  .enc-f-loot {
+    font-size: 10px;
+  }
+
+  .enc-f-stats {
+    padding: 3px 5px;
+    font-size: 10.5px;
+  }
+
+  .enc-vs-badge {
+    width: 30px;
+    height: 30px;
+    font-size: 10.5px;
+  }
+
+  .enc-choice-btn {
+    min-height: 52px;
+    padding: 9px 11px;
+  }
+
+  .city-plunder-box,
+  .city-quest-card,
+  .chronicle-winner-spotlight,
+  .epitaph-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .city-actions-grid .retro-btn,
+  .city-quest-card .retro-btn,
+  .city-plunder-box .btn-crimson {
+    min-height: 48px;
+  }
+
+  /* Responsive Stacked Fates Table in Ending Modal */
+  .fates-table,
+  .fates-table tbody,
+  .fates-table tr,
+  .fates-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .fates-table thead {
+    display: none;
+  }
+
+  .fates-table tbody tr {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    border: 1px solid #4d4238;
+    border-radius: 7px;
+    background: rgba(18, 15, 24, 0.72);
+  }
+
+  .fates-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.07);
+    text-align: right;
+  }
+
+  .fates-table tbody td:last-child {
+    border-bottom: 0;
+  }
+
+  .fates-table tbody td::before {
+    content: attr(data-label);
+    color: #cbbba4;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-align: left;
+    flex: none;
+  }
+
+  .fate-hero-cell {
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  /* Chronicle Drawer Bottom/Full Sheet above Mobile Tab Bar */
+  .chronicle-drawer {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    width: 100%;
+    height: calc(100dvh - 48px - env(safe-area-inset-bottom, 0px));
+    max-height: 82dvh;
+    padding: 14px;
+    border-left: 0;
+    border-top: 1.5px solid #756135;
+    border-radius: 14px 14px 0 0;
+    transform: translateY(105%);
+  }
+
+  .chronicle-drawer:not(.hidden),
+  .chronicle-drawer.is-open,
+  .chronicle-drawer.open {
+    transform: translateY(0);
+  }
+
   body:has(.modal-backdrop:not(.hidden)) .action-grid,
+  body:has(.modal-backdrop:not(.hidden)) .mobile-tab-bar,
   body:has(.chronicle-drawer:not(.hidden)) .action-grid {
     display: none;
   }

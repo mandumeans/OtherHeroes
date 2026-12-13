@@ -13,10 +13,10 @@ description: "Other Heroes(그 외의 영웅들) 5대 적대적 MQS 감사(tests
 
 | 기준 | 자동 검증 항목 | 위반 시 판정 |
 | :--- | :--- | :--- |
-| **MQS-1 Zero-CORS** | `index.html`에 `<script type="module">` 0건, 참조 JS/CSS 파일 100% 실존, 모든 `src/*.js` 파일 `node --check` 문법 통과 | `REJECT` (`@ui-ux-dev`) |
-| **MQS-2 AI PNG 에셋** | `assets/tileset_clean.png` & `assets/spritesheet_clean.png` 실존 + PNG 매직 헤더(`89 50 4E 47`) 검증 + `spritesheet_clean.png` 투명 픽셀 존재 확인 + `src/assets-bundle.js` 일치 + `src/scene.js` 내 `fillRect` 캐릭터/타일 하드코딩 부재 | `REJECT` (`@pixel-artist` 또는 `@ui-ux-dev`) |
-| **MQS-3 6대 메카닉** | `game-spec.json`, `src/types.js`, `src/engine.js`, `src/ui.js`에 ① 절차적 대륙+자동탐험, ② 자율 AI 7~9명, ③ 1:1 `ATK/HP`+영능(패싸움 없음), ④ 도시국가 종주국/약탈, ⑤ 세계 방송+흔적+조우 모달, ⑥ 영구 탈락+사후 연대기 실제 구현 확인 | `REJECT` (`@game-engine-dev` 또는 `@ui-ux-dev`) |
-| **MQS-4 16-bit 오디오** | `src/audio.js` 내 12종 이상 SFX 메서드 존재, 외부 mp3/wav 로드 부재, 음소거 토글 확인 | `REJECT` (`@ui-ux-dev`) |
+| **MQS-1 Zero-CORS** | `index.html`에 `<script type="module">` 0건, 참조 JS/CSS 파일 100% 실존, 모든 `src/*.js` 파일 `node --check` 문법 통과 | `REJECT` (`@builder`) |
+| **MQS-2 AI PNG 에셋** | `assets/tileset_clean.png` & `assets/spritesheet_clean.png` 실존 + PNG 매직 헤더(`89 50 4E 47`) 검증 + `spritesheet_clean.png` 투명 픽셀 존재 확인 + `src/assets-bundle.js` 일치 + `src/scene.js` 내 `fillRect` 캐릭터/타일 하드코딩 부재 | `REJECT` (`@builder`) |
+| **MQS-3 6대 메카닉** | `game-spec.json`, `src/types.js`, `src/engine.js`, `src/ui.js`에 ① 절차적 대륙+자동탐험, ② 자율 AI 7~9명, ③ 1:1 `ATK/HP`+영능(패싸움 없음), ④ 도시국가 종주국/약탈, ⑤ 세계 방송+흔적+조우 모달, ⑥ 영구 탈락+사후 연대기 실제 구현 확인 | `REJECT` (`@builder` 또는 `@coordinator`) |
+| **MQS-4 16-bit 오디오** | `src/audio.js` 내 12종 이상 SFX 메서드 존재, 외부 mp3/wav 로드 부재, 음소거 토글 확인 | `REJECT` (`@builder`) |
 | **MQS-5 실측 테스트** | `node src/test-engine.js` 및 `node tests/qa-simulation.js` 모두 exit code 0 통과 | `REJECT` (해당 담당자) |
 
 ---

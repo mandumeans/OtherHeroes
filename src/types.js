@@ -915,8 +915,8 @@
       id: VICTORY_TYPES.DIPLOMATIC,
       name: '외교 승리',
       requiredSuzerainCities: 3,
-      coronationTurnsRequired: 6,
-      description: '5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 6턴 대관식 수성 완료'
+      coronationTurnsRequired: 8,
+      description: '5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 8턴 대관식 수성 완료'
     }),
     SCORE: Object.freeze({
       id: VICTORY_TYPES.SCORE,
@@ -1454,10 +1454,25 @@
     for (var hIdx = 0; hIdx < aliveHeroes.length; hIdx++) {
       var h = aliveHeroes[hIdx];
       var suzCount = 0;
+      var suzCities = [];
+      var nearSuzCity = null;
+      var suzThreshold = CITY_STATE_CONFIG.suzerainThreshold || 40;
       if (Array.isArray(state.cityStates)) {
         for (var c = 0; c < state.cityStates.length; c++) {
-          if (state.cityStates[c] && !state.cityStates[c].isRuined && state.cityStates[c].suzerainId === h.id) {
+          var cs = state.cityStates[c];
+          if (!cs || cs.isRuined) continue;
+          if (cs.suzerainId === h.id) {
             suzCount++;
+            suzCities.push(cs);
+          } else if (cs.favorByHero) {
+            var hFav = safeInt(cs.favorByHero[h.id], 0);
+            var curSuzFav = cs.suzerainId ? safeInt(cs.favorByHero[cs.suzerainId], 0) : 0;
+            var needFav = Math.max(suzThreshold, curSuzFav + 1) - hFav;
+            if (hFav >= 24 && needFav > 0 && needFav <= 20) {
+              if (!nearSuzCity || needFav < nearSuzCity.needFav) {
+                nearSuzCity = { city: cs, fav: hFav, needFav: needFav };
+              }
+            }
           }
         }
       }
@@ -1493,28 +1508,41 @@
 
       var reqCities = VICTORY_CONFIG.DIPLOMATIC.requiredSuzerainCities || 3;
       var corTurns = safeInt(h.coronationTurns, 0);
-      var corReq = VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 6;
+      var corReq = VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 8;
+      var suzShortNames = suzCities.map(function (ct) { return (ct.name || '').split(' ').pop(); });
+      var primaryCity = suzCities.length > 0 ? suzCities[0] : null;
       if (suzCount >= reqCities) {
+        var remCor = Math.max(0, corReq - corTurns);
         alerts.push({
           severity: 'CRITICAL',
           type: 'DIPLO_COUNTDOWN',
           heroId: h.id,
           heroName: h.fullName || h.name,
           isPlayer: Boolean(h.isPlayer),
-          x: h.x,
-          y: h.y,
-          text: '🚨 [외교 승리 카운트다운] ' + h.name + ' 종주국 ' + suzCount + '곳 장악! 대관식 (' + corTurns + '/' + corReq + '턴) — 도시 약탈/우호도 역전 필요!'
+          x: primaryCity ? primaryCity.x : h.x,
+          y: primaryCity ? primaryCity.y : h.y,
+          heroX: h.x,
+          heroY: h.y,
+          cityNames: suzShortNames,
+          text: '🚨 [외교 승리 ' + remCor + '턴 전] ' + h.name + ' 종주 ' + suzCount + '곳(' + suzShortNames.join('·') + ') 대관식 (' + corTurns + '/' + corReq + '턴) — 도시 약탈·우호도 역전 시 즉시 저지!'
         });
       } else if (suzCount === reqCities - 1) {
+        var thirdHint = nearSuzCity
+          ? (' + ' + ((nearSuzCity.city.name || '').split(' ').pop()) + ' 우호 ' + nearSuzCity.fav + '(+' + nearSuzCity.needFav + ' 시 개시!)')
+          : ' — 도시 1곳만 더 먹으면 대관식이 시작됩니다!';
         alerts.push({
-          severity: 'WARNING',
+          severity: nearSuzCity ? 'CRITICAL' : 'WARNING',
           type: 'DIPLO_IMMINENT',
           heroId: h.id,
           heroName: h.fullName || h.name,
           isPlayer: Boolean(h.isPlayer),
-          x: h.x,
-          y: h.y,
-          text: '⚠️ [외교 승리 임박] ' + h.name + ' 종주국 ' + suzCount + '곳 보유 — 도시 1곳만 더 먹으면 외교 승리가 시작됩니다!'
+          x: nearSuzCity ? nearSuzCity.city.x : (primaryCity ? primaryCity.x : h.x),
+          y: nearSuzCity ? nearSuzCity.city.y : (primaryCity ? primaryCity.y : h.y),
+          heroX: h.x,
+          heroY: h.y,
+          cityNames: suzShortNames,
+          nearCityName: nearSuzCity ? nearSuzCity.city.name : null,
+          text: (nearSuzCity ? '🚨 [외교 대관식 초읽기] ' : '⚠️ [외교 승리 임박] ') + h.name + ' 종주 ' + suzCount + '곳(' + suzShortNames.join('·') + ')' + thirdHint
         });
       }
     }

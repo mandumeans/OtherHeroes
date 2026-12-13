@@ -1,40 +1,28 @@
 ---
 name: other-heroes-team
-description: "Other Heroes(그 외의 영웅들) 멀티에이전트 팀의 5단계 Contract-First 개발 파이프라인, 역할 경계, 핸드오프 프로토콜 및 모델 티어링 규약."
+description: "Other Heroes(그 외의 영웅들) Gemini Pro 쿼터 절약형 정예 3인 팀(@coordinator, @builder, @qa-adversary)의 Fast-Track 분기, 3단계 파이프라인, 모델 티어링 및 UMD 로드 규약."
 ---
 
-# Other Heroes Team Orchestration Skill
+# Other Heroes Lean 3-Agent Team Skill
 
-## 1. 팀 구성 및 모델 티어링 (안 A: 균형 실속형)
+## 1. 정예 3인 구성 & Gemini Pro 쿼터 절약 모델 티어링
 
-| 역할 | 에이전트 | 모델 ID | 주 산출물 |
+| 역할 | 에이전트 | 모델 ID (`agy models` 검증) | 주 산출물 |
 | :--- | :--- | :--- | :--- |
-| 총괄 PM | `@coordinator` | `gemini-4-carbon-high` | 파이프라인 지휘, 최종 승인/반려 |
-| 수석 기획·설계 | `@game-designer` | `gemini-4-carbon-high` | `game-spec.json`, `src/types.js` |
-| 레트로 도트 아티스트 | `@pixel-artist` | `gemini-4-hydrogen-medium` | `assets/tileset_clean.png`, `assets/spritesheet_clean.png`, `src/assets-bundle.js` |
-| 코어 엔진 개발 | `@game-engine-dev` | `gemini-4-hydrogen-low` | `src/engine.js`, `src/test-engine.js` |
-| Phaser 3 / UI / 오디오 | `@ui-ux-dev` | `gemini-4-hydrogen-high` | `src/audio.js`, `src/scene.js`, `src/ui.js`, `style.css`, `index.html` |
-| 적대적 QA 감사 | `@qa-adversary` | `gemini-4-carbon-high` | `tests/qa-simulation.js`, `tests/mqs-audit.js` |
+| 총괄 PM · 수석 기획 | `@coordinator` | `gemini-4-carbon-low` | `game-spec.json`, `src/types.js`, 소규모 Fast-Track 직접 수정, 최종 승인 |
+| 풀스택 게임 빌더 | `@builder` | `gemini-4-hydrogen-medium` | `src/engine.js`, `src/test-engine.js`, `src/audio.js`, `src/scene.js`, `src/ui.js`, `style.css`, `index.html`, *(온디맨드)* `src/assets-bundle.js` |
+| 적대적 QA 감사 | `@qa-adversary` | `gemini-4-hydrogen-low` | `tests/qa-simulation.js`, `tests/mqs-audit.js` |
 
 ---
 
-## 2. 5단계 Contract-First 파이프라인
+## 2. 작업 규모별 라우팅 (토큰 절약 우선)
 
-1. **Phase 1 — 스펙 & 타입 계약 확정 (`@game-designer`)**
-   * `game-spec.json`과 `src/types.js`를 완성하고 `@coordinator`가 6대 코어 메카닉 누락 여부를 검토합니다.
-   * **게이트**: Phase 1 승인 전에는 엔진/UI 구현 금지.
-2. **Phase 2 — 16-bit AI PNG 타일셋 & 스프라이트 번들링 (`@pixel-artist`)**
-   * `image-generator`로 4×4 타일셋(`tileset_raw.png`)과 4×4 스프라이트 시트(`spritesheet_raw.png`)를 생성하고 정제·투명화하여 `src/assets-bundle.js`로 패킹합니다.
-   * **게이트**: PNG 매직 헤더(`89 50 4E 47`)와 투명 알파 채널 확인.
-3. **Phase 3 — 엔진 & 씬/UI/사운드 병렬 구현 (`@game-engine-dev` + `@ui-ux-dev`)**
-   * `@game-engine-dev`는 DOM 없는 순수 리듀서 `src/engine.js`와 결정론적 단위 테스트 `src/test-engine.js`를 완성합니다.
-   * `@ui-ux-dev`는 `src/assets-bundle.js`와 `src/types.js` 계약에 맞춰 Phaser 3 씬, HUD, 세계 방송 티커, 조우 모달, 사후 연대기 화면, Web Audio 신스를 구현합니다.
-   * `HERDR_ENV=1` 환경에서는 `.agents/skills/herdr-orchestration/SKILL.md`를 사용해 두 에이전트를 병렬 패널로 실행할 수 있습니다.
-4. **Phase 4 — 적대적 MQS & 1,000회 대륙 시뮬레이션 (`@qa-adversary`)**
-   * `node src/test-engine.js`, `node tests/qa-simulation.js`, `node tests/mqs-audit.js`를 순차 실측 실행합니다.
-   * 결함 발견 시 원인 파일과 담당 에이전트를 정확히 지목해 `REJECT`를 발행합니다.
-5. **Phase 5 — 수정 루프 & 최종 승인 (`@coordinator`)**
-   * 모든 `REJECT` 항목이 해소되고 전 검증 스크립트가 exit code 0으로 통과하면 최종 납품을 선언합니다.
+* **Fast-Track (소규모 버그 픽스 · 밸런스 수치/텍스트/CSS 조정 · 1~2파일 패치)**:
+  * 워커를 스폰하지 않고 **`@coordinator`가 직접 수정** 후 `node src/test-engine.js && node tests/mqs-audit.js`로 즉시 검증합니다.
+* **Standard 3-Step Pipeline (신규 시스템 추가 · 대규모 연출/로직 개편 · 신규 도트 생성)**:
+  1. **Step 1 (`@coordinator`)**: 필요한 경우 `game-spec.json`과 `src/types.js` 계약을 최소 범위로 갱신합니다.
+  2. **Step 2 (`@builder`)**: 순수 엔진과 Phaser 3 씬·UI·오디오를 단일 컨텍스트에서 일괄 구현합니다. *(기존 `assets/tileset_clean.png`, `assets/spritesheet_clean.png`가 정상이면 그래픽 변경 요청 없이는 절대 재생성하지 않습니다.)*
+  3. **Step 3 (`@qa-adversary`)**: `node src/test-engine.js && node tests/mqs-audit.js && node tests/qa-simulation.js`를 실측 실행합니다. 결함 발견 시 원인 파일과 구체적 실패 항목만 `@builder`에 반환합니다.
 
 ---
 

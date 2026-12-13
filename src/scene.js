@@ -28,6 +28,7 @@
     onCityClick: null,
     onTargetPowerClick: null,
     onTileHover: null,
+    onTileLongPress: null,
     onTileOut: null
   };
 
@@ -250,7 +251,7 @@
       };
     }
 
-    if (city && fog !== T.FOG_STATES.UNEXPLORED) {
+    if (city && (fog !== T.FOG_STATES.UNEXPLORED || city.suzerainId)) {
       var suzHero = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
       var myFavor = player && city.favorByHero ? T.safeInt(city.favorByHero[player.id], 0) : 0;
       result.cityInfo = {
@@ -485,7 +486,9 @@
         this.activeTerminalSequence = null;
         this.targetingHeroPower = false;
         this.hoveredTile = { x: -1, y: -1 };
-        this.dragState = { down: false, moved: false, startX: 0, startY: 0, camX: 0, camY: 0 };
+        this.dragState = { down: false, moved: false, startX: 0, startY: 0, camX: 0, camY: 0, longPressFired: false };
+        this.pinchState = { active: false, startDist: 0, startZoom: 1 };
+        this.longPressTimer = null;
         this.pulsePhase = 0;
         this.initialCameraCentered = false;
       }
@@ -494,10 +497,15 @@
         activeWorldScene = this;
         var worldPxW = this.mapWidth * TILE_SIZE;
         var worldPxH = this.mapHeight * TILE_SIZE;
+        var vpW = typeof document !== 'undefined' && document.documentElement && document.documentElement.clientWidth
+          ? document.documentElement.clientWidth
+          : (typeof window !== 'undefined' ? window.innerWidth : 1280);
+        var isCompactScreen = vpW <= 640;
 
+        this.input.addPointer(2);
         this.cameras.main.setBackgroundColor('#0c0a14');
         this.cameras.main.setBounds(-TILE_SIZE * 2, -TILE_SIZE * 2, worldPxW + TILE_SIZE * 4, worldPxH + TILE_SIZE * 4);
-        this.cameras.main.setZoom(0.95);
+        this.cameras.main.setZoom(isCompactScreen ? 0.78 : 0.95);
         this.cameras.main.roundPixels = true;
 
         this.buildTerrainGrid();
@@ -577,31 +585,130 @@
         }
       }
 
+      clearLongPressTimer() {
+        if (this.longPressTimer) {
+          clearTimeout(this.longPressTimer);
+          this.longPressTimer = null;
+        }
+      }
+
+      adjustZoom(delta) {
+        var cam = this.cameras.main;
+        if (!cam) return 1;
+        var nextZoom = Math.max(0.48, Math.min(1.85, cam.zoom + delta));
+        cam.setZoom(nextZoom);
+        return nextZoom;
+      }
+
       bindPointerControls() {
         var self = this;
         var cam = this.cameras.main;
 
         this.input.on('pointerdown', function (pointer) {
+          var p1 = self.input.pointer1;
+          var p2 = self.input.pointer2;
+
+          if (p1 && p2 && p1.isDown && p2.isDown) {
+            self.clearLongPressTimer();
+            self.pinchState.active = true;
+            self.pinchState.startDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            self.pinchState.startZoom = cam.zoom;
+            self.dragState.moved = true;
+            return;
+          }
+
+          self.pinchState.active = false;
           self.dragState.down = true;
           self.dragState.moved = false;
+          self.dragState.longPressFired = false;
           self.dragState.startX = pointer.x;
           self.dragState.startY = pointer.y;
           self.dragState.camX = cam.scrollX;
           self.dragState.camY = cam.scrollY;
+
+          self.clearLongPressTimer();
+          var isTouchLike = Boolean(
+            pointer.wasTouch ||
+            (pointer.event && pointer.event.pointerType === 'touch') ||
+            (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+          );
+          if (isTouchLike) {
+            self.longPressTimer = setTimeout(function () {
+              self.longPressTimer = null;
+              if (!self.dragState.down || self.dragState.moved || self.pinchState.active) return;
+              var wp = cam.getWorldPoint(pointer.x, pointer.y);
+              var lgx = Math.floor(wp.x / TILE_SIZE);
+              var lgy = Math.floor(wp.y / TILE_SIZE);
+              if (lgx < 0 || lgx >= self.mapWidth || lgy < 0 || lgy >= self.mapHeight) return;
+              self.dragState.longPressFired = true;
+              self.hoverCursor.setPosition(lgx * TILE_SIZE + TILE_SIZE * 0.5, lgy * TILE_SIZE + TILE_SIZE * 0.5);
+              self.hoverCursor.setVisible(true);
+              if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                try { navigator.vibrate(14); } catch (e) { /* ignore */ }
+              }
+              if (self.currentState && typeof sceneCallbacks.onTileLongPress === 'function') {
+                var tipData = buildClashTooltipData(self.currentState, lgx, lgy);
+                var domEvt = pointer.event || {};
+                var clientX = typeof domEvt.clientX === 'number' ? domEvt.clientX : pointer.x;
+                var clientY = typeof domEvt.clientY === 'number' ? domEvt.clientY : pointer.y;
+                sceneCallbacks.onTileLongPress(tipData, clientX, clientY);
+              }
+            }, 340);
+          }
         });
 
         this.input.on('pointermove', function (pointer) {
+          var p1 = self.input.pointer1;
+          var p2 = self.input.pointer2;
+
+          if (p1 && p2 && p1.isDown && p2.isDown) {
+            self.clearLongPressTimer();
+            var curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            if (!self.pinchState.active || self.pinchState.startDist < 12) {
+              self.pinchState.active = true;
+              self.pinchState.startDist = Math.max(12, curDist);
+              self.pinchState.startZoom = cam.zoom;
+            } else {
+              var midX = (p1.x + p2.x) * 0.5;
+              var midY = (p1.y + p2.y) * 0.5;
+              var beforeWorld = cam.getWorldPoint(midX, midY);
+              var ratio = curDist / self.pinchState.startDist;
+              var targetZoom = Math.max(0.48, Math.min(1.85, self.pinchState.startZoom * ratio));
+              cam.setZoom(targetZoom);
+              var afterWorld = cam.getWorldPoint(midX, midY);
+              cam.scrollX += beforeWorld.x - afterWorld.x;
+              cam.scrollY += beforeWorld.y - afterWorld.y;
+            }
+            self.dragState.moved = true;
+            return;
+          }
+
+          if (self.pinchState.active) {
+            return;
+          }
+
+          var isTouchPointer = Boolean(
+            pointer.wasTouch ||
+            (pointer.event && pointer.event.pointerType === 'touch')
+          );
+
           if (self.dragState.down && pointer.isDown) {
             var dx = pointer.x - self.dragState.startX;
             var dy = pointer.y - self.dragState.startY;
-            if (Math.abs(dx) > 7 || Math.abs(dy) > 7) {
+            var dragThreshold = isTouchPointer ? 11 : 7;
+            if (Math.abs(dx) > dragThreshold || Math.abs(dy) > dragThreshold) {
               self.dragState.moved = true;
+              self.clearLongPressTimer();
             }
             if (self.dragState.moved) {
               cam.scrollX = self.dragState.camX - dx / cam.zoom;
               cam.scrollY = self.dragState.camY - dy / cam.zoom;
               return;
             }
+          }
+
+          if (isTouchPointer) {
+            return;
           }
 
           var worldPt = cam.getWorldPoint(pointer.x, pointer.y);
@@ -630,10 +737,25 @@
         });
 
         this.input.on('pointerup', function (pointer) {
+          self.clearLongPressTimer();
+          var p1 = self.input.pointer1;
+          var p2 = self.input.pointer2;
+
+          if (self.pinchState.active) {
+            if ((!p1 || !p1.isDown) && (!p2 || !p2.isDown)) {
+              self.pinchState.active = false;
+              self.dragState.down = false;
+              self.dragState.moved = false;
+            }
+            return;
+          }
+
           var wasDragged = self.dragState.moved;
+          var wasLongPress = self.dragState.longPressFired;
           self.dragState.down = false;
           self.dragState.moved = false;
-          if (wasDragged) return;
+          self.dragState.longPressFired = false;
+          if (wasDragged || wasLongPress) return;
           if (pointer.button && pointer.button !== 0) return;
 
           var worldPt = cam.getWorldPoint(pointer.x, pointer.y);
@@ -653,13 +775,22 @@
           }
         });
 
+        this.input.on('pointerupoutside', function () {
+          self.clearLongPressTimer();
+          self.pinchState.active = false;
+          self.dragState.down = false;
+          self.dragState.moved = false;
+          self.dragState.longPressFired = false;
+        });
+
         this.input.on('wheel', function (pointer, gameObjects, deltaX, deltaY) {
           var nextZoom = cam.zoom - deltaY * 0.0009;
-          nextZoom = Math.max(0.52, Math.min(1.75, nextZoom));
+          nextZoom = Math.max(0.48, Math.min(1.85, nextZoom));
           cam.setZoom(nextZoom);
         });
 
         this.input.on('gameout', function () {
+          self.clearLongPressTimer();
           self.hoverCursor.setVisible(false);
           if (typeof sceneCallbacks.onTileOut === 'function') {
             sceneCallbacks.onTileOut();
@@ -898,6 +1029,13 @@
 
           var cell = getTileCell(state, city.x, city.y);
           var fog = getTileFog(state, city.x, city.y, cell);
+          var suzHeroForThreat = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
+          var isDiploThreatCity = Boolean(
+            suzHeroForThreat &&
+            suzHeroForThreat.alive &&
+            !suzHeroForThreat.isPlayer &&
+            (T.safeInt(suzHeroForThreat.suzerainCount, 0) >= 2 || T.safeInt(suzHeroForThreat.coronationTurns, 0) > 0)
+          );
           var entry = this.cityBannerMap[city.id];
 
           if (!entry) {
@@ -922,7 +1060,7 @@
             this.cityBannerMap[city.id] = entry;
           }
 
-          if (fog === T.FOG_STATES.UNEXPLORED) {
+          if (fog === T.FOG_STATES.UNEXPLORED && !isDiploThreatCity) {
             entry.container.setVisible(false);
             continue;
           }
@@ -931,7 +1069,7 @@
           var wy = city.y * TILE_SIZE - 10;
           entry.container.setPosition(wx, wy);
           entry.container.setVisible(true);
-          entry.container.setAlpha(fog === T.FOG_STATES.VISIBLE ? 1 : 0.78);
+          entry.container.setAlpha(fog === T.FOG_STATES.VISIBLE ? 1 : (isDiploThreatCity ? 0.94 : 0.78));
 
           var hexStr = (city.bannerColor || '#d4af37').replace('#', '0x');
           var borderColor = Number(hexStr) || 0xd4af37;
@@ -948,9 +1086,10 @@
             var isMySuz = Boolean(player && city.suzerainId === player.id);
             var myFavor = player && city.favorByHero ? T.safeInt(city.favorByHero[player.id], 0) : 0;
 
-            entry.bg.setStrokeStyle(1.8, isMySuz ? 0x48c78e : borderColor, 0.95);
-            entry.titleTxt.setText('🏰 ' + shortCityName);
-            entry.titleTxt.setColor('#fef08a');
+            var isCoronationActive = Boolean(suzHero && !isMySuz && T.safeInt(suzHero.coronationTurns, 0) > 0);
+            entry.bg.setStrokeStyle(isCoronationActive ? 2.4 : 1.8, isMySuz ? 0x48c78e : (isCoronationActive ? 0xef4444 : borderColor), 0.96);
+            entry.titleTxt.setText((isCoronationActive ? '🚨 ' : '🏰 ') + shortCityName);
+            entry.titleTxt.setColor(isCoronationActive ? '#fecaca' : '#fef08a');
 
             if (suzHero) {
               entry.subTxt.setText('👑 ' + suzHero.name + ' (' + myFavor + ')');
@@ -1042,7 +1181,16 @@
           var h = heroes[i];
           if (!h || !h.alive || h.isPlayer) continue;
           var relicCount = Array.isArray(h.spiritRelics) ? h.spiritRelics.length : 0;
-          var hasAura = Boolean(h.hasRelicAura || relicCount >= T.RELIC_AURA_THRESHOLD);
+          var suzCnt = T.safeInt(h.suzerainCount, 0);
+          var corTurns = T.safeInt(h.coronationTurns, 0);
+          var ascTurns = T.safeInt(h.ascensionTurns, 0);
+          var hasAura = Boolean(
+            h.hasRelicAura ||
+            relicCount >= T.RELIC_AURA_THRESHOLD ||
+            corTurns > 0 ||
+            ascTurns > 0 ||
+            suzCnt >= 2
+          );
           if (!hasAura) continue;
 
           var cell = getTileCell(state, h.x, h.y);
@@ -1084,7 +1232,25 @@
             this.auraBeaconMap[key] = entry;
           }
 
-          entry.lblTxt.setText('🔮공명: ' + h.name + '(영물' + Math.max(2, relicCount) + ')');
+          var corReqB = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.DIPLOMATIC && T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired) || 8;
+          var ascReqB = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.FEAT && T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired) || 6;
+          if (corTurns > 0) {
+            entry.waveRing.setStrokeStyle(2.6, 0xef4444, 0.95);
+            entry.lblTxt.setText('🚨대관식: ' + h.name + '(' + corTurns + '/' + corReqB + ')');
+            entry.lblTxt.setColor('#fecaca');
+          } else if (ascTurns > 0) {
+            entry.waveRing.setStrokeStyle(2.6, 0xef4444, 0.95);
+            entry.lblTxt.setText('🚨대각성: ' + h.name + '(' + ascTurns + '/' + ascReqB + ')');
+            entry.lblTxt.setColor('#fecaca');
+          } else if (suzCnt >= 2 && relicCount < 2) {
+            entry.waveRing.setStrokeStyle(2.5, 0xf59e0b, 0.92);
+            entry.lblTxt.setText('🏛️종주임박: ' + h.name + '(종주' + suzCnt + ')');
+            entry.lblTxt.setColor('#fde68a');
+          } else {
+            entry.waveRing.setStrokeStyle(2.5, 0xd946ef, 0.90);
+            entry.lblTxt.setText('🔮공명: ' + h.name + '(영물' + Math.max(2, relicCount) + ')');
+            entry.lblTxt.setColor('#f5d0fe');
+          }
           entry.lblBg.setSize(Math.max(92, entry.lblTxt.width + 12), 16);
           entry.container.setPosition(h.x * TILE_SIZE + TILE_SIZE * 0.5, h.y * TILE_SIZE + TILE_SIZE * 0.5);
           entry.container.setVisible(true);
@@ -1750,6 +1916,7 @@
       sceneCallbacks.onCityClick = callbacks.onCityClick || null;
       sceneCallbacks.onTargetPowerClick = callbacks.onTargetPowerClick || null;
       sceneCallbacks.onTileHover = callbacks.onTileHover || null;
+      sceneCallbacks.onTileLongPress = callbacks.onTileLongPress || null;
       sceneCallbacks.onTileOut = callbacks.onTileOut || null;
     }
 

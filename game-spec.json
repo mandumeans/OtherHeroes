@@ -1014,8 +1014,8 @@
       "id": "DIPLOMATIC",
       "name": "외교 승리",
       "requiredSuzerainCities": 3,
-      "coronationTurnsRequired": 6,
-      "description": "5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 6턴 대관식 수성 완료"
+      "coronationTurnsRequired": 8,
+      "description": "5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 8턴 대관식 수성 완료"
     },
     "SCORE": {
       "id": "SCORE",
