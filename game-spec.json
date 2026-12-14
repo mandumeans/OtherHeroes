@@ -857,17 +857,31 @@
       }
     ]
   },
-  "cityStates": {
+    "cityStates": {
     "initialFavor": 10,
     "minFavor": 0,
     "maxFavor": 100,
     "suzerainThreshold": 40,
+    "partUnlockFavorThreshold": 50,
     "donateGoldCost": 35,
     "donateFavorGain": 18,
     "buyGearCost": 75,
     "ruinedRecoveryTurns": 25,
     "plunderRewardGold": 150,
     "plunderNotoriety": 180,
+    "pentagonRelic": {
+      "id": "relic_sacred_pentagon",
+      "name": "오성신기 펜타곤",
+      "source": "PENTAGON_FORGE",
+      "descentTurn": 0,
+      "spriteFrame": 12,
+      "atk": 7,
+      "maxArmor": 6,
+      "maxHp": 18,
+      "keywords": ["FIRST_STRIKE", "DIVINE_SHIELD", "LIFESTEAL"],
+      "shieldRefreshTurns": 5,
+      "description": "[5대 도시국가 합체 신화 영물] 공격력 +7, 매턴 방어력 +6, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여."
+    },
     "questTypes": [
       {
         "type": "SLAY_CAMP",
@@ -901,6 +915,15 @@
           "maxArmor": 1,
           "maxHp": 0,
           "description": "공격력 +2, 최대 방어력 +1"
+        },
+        "relicPart": {
+          "id": "part_ironhold",
+          "name": "강철의 파편",
+          "symbol": "🔺",
+          "atk": 1,
+          "maxArmor": 0,
+          "maxHp": 0,
+          "description": "공격력 +1 (아이언홀드 우호 50 달성)"
         }
       },
       {
@@ -916,6 +939,15 @@
           "goldPer10Turns": 30,
           "shopDiscount": 0.25,
           "description": "매 10턴마다 배당금 +30G 및 도시 거래 25% 할인"
+        },
+        "relicPart": {
+          "id": "part_goldharbor",
+          "name": "풍요의 파편",
+          "symbol": "🔸",
+          "atk": 1,
+          "maxArmor": 0,
+          "maxHp": 2,
+          "description": "공격력 +1, 최대체력 +2 (골드하버 우호 50 달성)"
         }
       },
       {
@@ -931,6 +963,15 @@
           "cooldownReduction": 1,
           "visionBonus": 1,
           "description": "공격력 +1, 고유 영능 쿨타임 -1턴(최소 2턴), 시야 +1칸"
+        },
+        "relicPart": {
+          "id": "part_astral_spire",
+          "name": "비전의 파편",
+          "symbol": "🔹",
+          "atk": 1,
+          "maxArmor": 1,
+          "maxHp": 0,
+          "description": "공격력 +1, 방어력 +1 (아스트랄 우호 50 달성)"
         }
       },
       {
@@ -946,6 +987,15 @@
           "shieldEveryNTurns": 6,
           "hpRegenPerTurn": 2,
           "description": "최대 방어력 +1, 매 턴 체력 +2 재생, 6턴마다 보호막 자동 축복"
+        },
+        "relicPart": {
+          "id": "part_solaris_sanctum",
+          "name": "태양의 파편",
+          "symbol": "☀️",
+          "atk": 0,
+          "maxArmor": 0,
+          "maxHp": 4,
+          "description": "최대체력 +4 (솔라리스 우호 50 달성)"
         }
       },
       {
@@ -959,6 +1009,15 @@
           "maxArmor": 2,
           "maxHp": 6,
           "description": "최대 방어력 +2, 최대 체력 +6"
+        },
+        "relicPart": {
+          "id": "part_vulcan_forge",
+          "name": "불꽃의 파편",
+          "symbol": "🛡️",
+          "atk": 0,
+          "maxArmor": 1,
+          "maxHp": 2,
+          "description": "방어력 +1, 최대체력 +2 (불칸 우호 50 달성)"
         }
       }
     ]
@@ -994,6 +1053,48 @@
       }
     ]
   },
+  "coalition": {
+    "pactDurationTurns": 25,
+    "assistRangeTiles": 3,
+    "assistAtkRatio": 0.75,
+    "counterReductionRatio": 0.3,
+    "messageCooldownTurns": 25,
+    "globalOfferCooldownTurns": 18,
+    "threatPowerRatio": 1.35,
+    "requireLineOfSight": true,
+    "raidNearRadiusTiles": 5
+  },
+  "centralRaid": {
+    "warningTurn": 125,
+    "spawnTurn": 140,
+    "centerX": 17,
+    "centerY": 17,
+    "footprintWidth": 2,
+    "footprintHeight": 2,
+    "anchoredAtCenter": true,
+    "arenaRadius": 3,
+    "bossId": "raid_bahamut",
+    "bossName": "심연의 재앙룡 바하무트",
+    "atk": 16,
+    "maxArmor": 6,
+    "maxHp": 160,
+    "keywords": ["PIERCE"],
+    "breathLength": 10,
+    "breathHalfWidth": 1,
+    "breathDamage": 18,
+    "chargeLength": 6,
+    "chargeDamage": 20,
+    "chargeKnockbackTiles": 2,
+    "dragonSoulBuff": {
+      "durationTurns": 15,
+      "bonusAtk": 12,
+      "bonusMaxArmor": 10,
+      "bonusMaxHp": 10,
+      "freeMovesPerTurn": 1,
+      "keywords": ["PIERCE", "FIRST_STRIKE", "DIVINE_SHIELD"],
+      "description": "15턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +10, 매턴 보호막, 관통·선제타격 부여."
+    }
+  },
   "victories": {
     "DOMINATION": {
       "id": "DOMINATION",
@@ -1008,14 +1109,15 @@
       "altMinBossKills": 3,
       "altMinSpiritRelics": 5,
       "ascensionTurnsRequired": 6,
-      "description": "고대 적룡 3마리 전부+영물 5개 확보 후 6턴 영물 대각성 수성 완료"
+      "description": "고대 적룡 3마리 전부+영물 5개 확보 후 6턴 영물 대각성 수성 완료 (오성신기 펜타곤 포함)"
     },
     "DIPLOMATIC": {
       "id": "DIPLOMATIC",
-      "name": "외교 승리",
-      "requiredSuzerainCities": 3,
-      "coronationTurnsRequired": 8,
-      "description": "5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 8턴 대관식 수성 완료"
+      "name": "외교 승리 (폐지 → 펜타곤 성물 파츠)",
+      "deprecated": true,
+      "requiredSuzerainCities": 99,
+      "coronationTurnsRequired": 999,
+      "description": "폐지됨: 5대 도시국가 우호도 50 달성으로 성물 파츠 5종을 모아 오성신기 펜타곤으로 합체하세요."
     },
     "SCORE": {
       "id": "SCORE",

@@ -384,6 +384,36 @@
     playTone({ type: 'sawtooth', freq: 150, freqEnd: 110, duration: 0.09, gain: 0.13, filterFreq: 800 });
   }
 
+  /** 19. Central Raid Dragon Breath fire roar */
+  function playDragonBreath() {
+    playNoise({ duration: 0.42, gain: 0.24, filterFreq: 1600, filterType: 'bandpass' });
+    playTone({ type: 'sawtooth', freq: 130, freqEnd: 68, duration: 0.45, gain: 0.22, filterFreq: 900 });
+    playTone({ type: 'square', freq: 220, freqEnd: 110, duration: 0.35, delay: 0.06, gain: 0.12, filterFreq: 1400 });
+  }
+
+  /** 20. Central Raid Dragon Charge & Knockback impact */
+  function playDragonCharge() {
+    playTone({ type: 'sawtooth', freq: 95, freqEnd: 42, duration: 0.30, gain: 0.28, filterFreq: 750 });
+    playNoise({ duration: 0.22, delay: 0.04, gain: 0.22, filterFreq: 650, filterType: 'lowpass' });
+    playTone({ type: 'square', freq: 185, freqEnd: 82, duration: 0.18, delay: 0.08, gain: 0.15, filterFreq: 1100 });
+  }
+
+  /** 21. Coalition Diplomatic Offer horn */
+  function playCoalitionHorn() {
+    playTone({ type: 'triangle', freq: 392.00, duration: 0.13, delay: 0, gain: 0.17 });
+    playTone({ type: 'square', freq: 523.25, duration: 0.15, delay: 0.11, gain: 0.13, filterFreq: 2100 });
+    playTone({ type: 'triangle', freq: 659.25, duration: 0.24, delay: 0.22, gain: 0.16 });
+  }
+
+  /** 22. Pentagon Forge / Dragon Soul awakening shimmer */
+  function playPentagonForge() {
+    var notes = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+    for (var i = 0; i < notes.length; i++) {
+      playTone({ type: 'square', freq: notes[i], duration: 0.22, delay: i * 0.055, gain: 0.13, filterFreq: 3400 });
+      playTone({ type: 'triangle', freq: notes[i] * 0.5, duration: 0.26, delay: i * 0.055, gain: 0.12 });
+    }
+  }
+
   // ============================================================================
   // 16-BIT CONTINENT ADVENTURE LOOP BGM
   // ============================================================================
@@ -488,6 +518,10 @@
     playVictoryFanfare: playVictoryFanfare,
     playUiClick: playUiClick,
     playError: playError,
+    playDragonBreath: playDragonBreath,
+    playDragonCharge: playDragonCharge,
+    playCoalitionHorn: playCoalitionHorn,
+    playPentagonForge: playPentagonForge,
     startBgm: startBgm,
     stopBgm: stopBgm,
     toggleBgm: toggleBgm,

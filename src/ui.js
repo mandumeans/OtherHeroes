@@ -33,8 +33,12 @@
   var BROADCAST_CATEGORY_META = {
     SPIRIT_RELIC: { label: '영물 획득', cls: 'cat-gold', icon: '👑' },
     SPIRIT_DESCENT: { label: '영물 강림', cls: 'cat-gold', icon: '✨' },
+    PENTAGON_FORGE: { label: '펜타곤 각성', cls: 'cat-gold', icon: '🌟' },
     DIPLOMACY: { label: '외교·종주', cls: 'cat-emerald', icon: '🏰' },
-    CORONATION_WARNING: { label: '대관식 경보', cls: 'cat-crimson', icon: '🚨' },
+    COALITION: { label: '연합 협공', cls: 'cat-blue', icon: '🕊️' },
+    CORONATION_WARNING: { label: '대권 경보', cls: 'cat-crimson', icon: '🚨' },
+    CENTRAL_RAID: { label: '중앙 레이드', cls: 'cat-crimson', icon: '🌋' },
+    DRAGON_SOUL: { label: '용신 각성', cls: 'cat-gold', icon: '🔥' },
     PLUNDER: { label: '도시 약탈', cls: 'cat-crimson', icon: '🔥' },
     ALLIANCE: { label: '임시 동맹', cls: 'cat-blue', icon: '🤝' },
     BETRAYAL: { label: '동맹 배신', cls: 'cat-crimson', icon: '🗡️' },
@@ -1179,7 +1183,17 @@
         return false;
       }
 
-      var dist = T.manhattanDist(player.x, player.y, target.x, target.y);
+      var targetTileX = target.x;
+      var targetTileY = target.y;
+      if (!order.isHero && typeof T.manhattanDistToEntity === 'function') {
+        var fwT = Math.max(1, T.safeInt(target.footprintWidth, target.category === 'CENTRAL_RAID' ? 2 : 1));
+        var fhT = Math.max(1, T.safeInt(target.footprintHeight, target.category === 'CENTRAL_RAID' ? 2 : 1));
+        targetTileX = T.clamp(player.x, target.x, target.x + fwT - 1);
+        targetTileY = T.clamp(player.y, target.y, target.y + fhT - 1);
+      }
+      var dist = (!order.isHero && typeof T.manhattanDistToEntity === 'function')
+        ? T.manhattanDistToEntity(player.x, player.y, target)
+        : T.manhattanDist(player.x, player.y, targetTileX, targetTileY);
       var clashCheck = T.previewClash(player, target);
 
       // Safety brake on automated follow-up clashes (prevents accidental permadeath during continuous lock-on!)
@@ -1224,10 +1238,10 @@
         var prevTurnE = s.turn;
         var nextE = dispatchAction({
           type: T.ACTIONS.MOVE_OR_BUMP,
-          dx: target.x - player.x,
-          dy: target.y - player.y,
-          targetX: target.x,
-          targetY: target.y
+          dx: targetTileX - player.x,
+          dy: targetTileY - player.y,
+          targetX: targetTileX,
+          targetY: targetTileY
         });
         if (!nextE || nextE.activeEncounter || nextE.status !== 'PLAYING' || nextE.turn === prevTurnE) {
           stopAutoTargetOrder();
@@ -1242,7 +1256,7 @@
         return true;
       }
 
-      var eStep = sceneApi ? sceneApi.findNextStepBfs(s, player.x, player.y, target.x, target.y) : null;
+      var eStep = sceneApi ? sceneApi.findNextStepBfs(s, player.x, player.y, targetTileX, targetTileY) : null;
       if (!eStep) {
         stopAutoTargetOrder('⛰️ 표적에게 접근할 경로가 막혔습니다.', 'tone-crimson');
         return false;
@@ -1614,6 +1628,13 @@
       closeEncounterModal();
     }
 
+    // Auto-popup Coalition Offer Modal when `state.activeCoalitionOffer` is present
+    if (s.activeCoalitionOffer && s.status === 'PLAYING' && !s.activeEncounter) {
+      openCoalitionModal(s);
+    } else {
+      closeCoalitionModal();
+    }
+
     // Auto-popup Victory or Sepia Post-Mortem Chronicle Ending Overlay
     var player = getPlayerHero(s);
     if (!uiState.terminalCinematicActive && (s.status === 'VICTORY' || s.status === 'PLAYER_DEAD' || s.status === 'POST_MORTEM_COMPLETE' || (player && !player.alive))) {
@@ -1749,18 +1770,23 @@
         if (rankedScores[rk].id === player.id) { myRank = rk + 1; break; }
       }
     }
-    var mySuz = player ? countHeroSuzerainties(state, player.id) : 0;
+    var myParts = player && Array.isArray(player.relicParts) ? player.relicParts.length : 0;
+    var myPentagon = Boolean(player && (player.pentagonForged || T.heroHasPentagonRelic(player)));
     var myBoss = player ? T.safeInt(player.bossKills, 0) : 0;
     var myRelics = player && Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0;
-    var corReq = T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 6;
     var ascReq = T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6;
+    var raidSt = state.centralRaid ? state.centralRaid.status : 'DORMANT';
+    var raidLabel = raidSt === 'ACTIVE'
+      ? '🔥 바하무트 출현 중!'
+      : (raidSt === 'WARNING' ? ('🌋 T' + T.CENTRAL_RAID_CONFIG.spawnTurn + ' 강림 임박') : (raidSt === 'SLAIN' ? '🐉 용신 토벌됨' : ('🌋 T' + T.CENTRAL_RAID_CONFIG.spawnTurn + ' 중앙 레이드')));
 
     barEl.innerHTML =
       '<div class="vt-calm-grid">' +
         '<span class="vt-goal-pill" title="경쟁 영웅 전원 처치 시 즉시 승리">⚔️ 패권승리: <strong>생존 ' + aliveCnt + '/8명</strong></span>' +
-        '<span class="vt-goal-pill" title="도시국가 3곳 이상 종주국 ' + corReq + '턴 유지 시 승리">🏛️ 외교승리: <strong>내 종주 ' + mySuz + '/3곳</strong> (' + corReq + '턴 수성)</span>' +
-        '<span class="vt-goal-pill" title="적룡 3마리 전부+영물 5개 달성 후 ' + ascReq + '턴 각성 수성 시 승리">👑 영물승리: <strong>적룡 ' + myBoss + '/3 · 영물 ' + myRelics + '/5</strong> (' + ascReq + '턴 각성)</span>' +
-        '<span class="vt-goal-pill" title="' + T.safeInt(state.maxTurns, 360) + '턴 종료 시 최고 위업 점수 영웅 승리">⏱️ ' + T.safeInt(state.maxTurns, 360) + '턴 점수: <strong>현재 #' + myRank + '위</strong></span>' +
+        '<span class="vt-goal-pill" title="5대 도시국가 우호 50 달성 시 오성신기 펜타곤 합체">🌟 펜타곤: <strong>' + (myPentagon ? '각성 완료!' : ('파츠 ' + myParts + '/5')) + '</strong></span>' +
+        '<span class="vt-goal-pill" title="적룡 3마리 전부+영물 5개 달성 후 ' + ascReq + '턴 각성 수성 시 승리">👑 영물승리: <strong>적룡 ' + myBoss + '/3 · 영물 ' + myRelics + '/5</strong></span>' +
+        '<span class="vt-goal-pill" title="맵 중앙(18,18) 재앙룡 바하무트 레이드 상태">' + raidLabel + '</span>' +
+        '<span class="vt-goal-pill" title="' + T.safeInt(state.maxTurns, 360) + '턴 종료 시 최고 위업 점수 영웅 승리">⏱️ ' + T.safeInt(state.maxTurns, 360) + '턴 점수: <strong>#' + myRank + '위</strong></span>' +
       '</div>';
   }
 
@@ -1771,7 +1797,7 @@
     for (var i = 0; i < alerts.length; i++) {
       var alert = alerts[i];
       if (!alert || alert.isPlayer) continue;
-      if (alert.type !== 'DIPLO_COUNTDOWN' && alert.type !== 'FEAT_COUNTDOWN' && !(alert.type === 'DIPLO_IMMINENT' && alert.severity === 'CRITICAL')) {
+      if (alert.type !== 'FEAT_COUNTDOWN' && alert.type !== 'PENTAGON_IMMINENT') {
         continue;
       }
 
@@ -1787,22 +1813,15 @@
       var targetX = typeof alert.x === 'number' ? alert.x : rival.x;
       var targetY = typeof alert.y === 'number' ? alert.y : rival.y;
 
-      if (alert.type === 'DIPLO_IMMINENT' && alert.severity === 'CRITICAL') {
-        milestone = 'PRE_START';
-        popupTitle = '⚠️ 외교 승리 대관식 초읽기 경보';
-        popupMsg = rival.fullName + '이(가) 이미 도시국가 2곳(' + ((alert.cityNames || []).join('·')) + ')을 장악했고, ' +
-          (alert.nearCityName || '3번째 도시') + ' 종주권까지 목전에 두었습니다! 지금 견제하지 않으면 대관식 카운트다운이 시작됩니다.';
+      if (alert.type === 'PENTAGON_IMMINENT') {
+        milestone = 'PENTAGON_4_5';
+        popupTitle = '🌟 오성신기 펜타곤 합체 임박!';
+        popupMsg = rival.fullName + '이(가) 도시국가 성물 파츠 4/5를 모았습니다! 마지막 1곳에서 우호 50을 달성하면 최강 신화 영물이 완성됩니다.';
       } else {
-        var isDiplo = alert.type === 'DIPLO_COUNTDOWN';
-        var required = isDiplo
-          ? (T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 8)
-          : (T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6);
-        var progress = isDiplo
-          ? T.safeInt(rival.coronationTurns, 0)
-          : T.safeInt(rival.ascensionTurns, 0);
+        var required = (T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6);
+        var progress = T.safeInt(rival.ascensionTurns, 0);
         var turnsLeft = Math.max(0, required - progress);
 
-        // Alert IMMEDIATELY when countdown starts (progress === 0 or 1 -> 7~8 turns left!) AND again at final 3 turns left!
         if (progress <= 1) {
           milestone = 'START';
         } else if (turnsLeft === 3) {
@@ -1811,24 +1830,10 @@
           continue;
         }
 
-        if (isDiplo) {
-          var citiesLabel = Array.isArray(alert.cityNames) && alert.cityNames.length > 0
-            ? alert.cityNames.join(', ')
-            : '과반 도시국가';
-          popupTitle = milestone === 'START'
-            ? ('🚨 ' + rival.name + ' 외교 대관식 개시! (' + turnsLeft + '턴 남음)')
-            : ('🚨 외교 승리 최종 경보 (' + turnsLeft + '턴 남음!)');
-          popupMsg = rival.fullName + '이(가) [' + citiesLabel + '] 종주권을 장악해 외교 대관식을 진행 중입니다 (' +
-            progress + '/' + required + '턴). 남은 ' + turnsLeft + '턴 안에 해당 도시 중 1곳의 우호도를 역전하거나 약탈·영웅 처치로 저지하세요!';
-        } else {
-          popupTitle = milestone === 'START'
-            ? ('🚨 ' + rival.name + ' 영물 대각성 개시! (' + turnsLeft + '턴 남음)')
-            : ('🚨 영물 승리 최종 경보 (' + turnsLeft + '턴 남음!)');
-          popupMsg = rival.fullName + '이(가) 적룡 3마리와 영물 5개를 모아 영물 대각성을 시작했습니다 (' +
-            progress + '/' + required + '턴). 남은 ' + turnsLeft + '턴 안에 추격하여 처치하세요!';
-          targetX = rival.x;
-          targetY = rival.y;
-        }
+        popupTitle = milestone === 'START'
+          ? ('🚨 ' + rival.name + ' 영물 대각성 개시! (' + turnsLeft + '턴 남음)')
+          : ('🚨 영물 승리 최종 경보 (' + turnsLeft + '턴 남음!)');
+        popupMsg = rival.fullName + '이(가) 적룡 3마리와 영물 5개를 달성해 대각성을 시작했습니다! 지금 저지해야 합니다.';
       }
 
       var milestoneKey = alert.type + ':' + rival.id + ':' + milestone;
@@ -1840,7 +1845,6 @@
       var locate = byId('btn-victory-warning-locate');
       if (!popup || !title || !message || !locate) return;
 
-      // Freeze automated turns early so the player actually has 7~8 turns to travel and stop the rival!
       stopAutoExplore();
       stopAutoTargetOrder();
       uiState.shownVictoryMilestones[milestoneKey] = state.turn;
@@ -1849,7 +1853,7 @@
 
       title.textContent = popupTitle;
       message.textContent = popupMsg;
-      locate.textContent = alert.type.indexOf('DIPLO') === 0 ? '🏰 종주 도시 위치 확인' : '🎯 적 영웅 위치 확인';
+      locate.textContent = '🎯 적 영웅 위치 확인';
       locate.setAttribute('data-warning-x', String(targetX));
       locate.setAttribute('data-warning-y', String(targetY));
       popup.classList.remove('hidden');
@@ -1914,9 +1918,7 @@
     }
     var suzEl = byId('stat-suzerain');
     if (suzEl) {
-      var corReqTurns = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.DIPLOMATIC && T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired) || 6;
-      var corTxt = T.safeInt(player.coronationTurns, 0) > 0 ? ' (대관식 ' + player.coronationTurns + '/' + corReqTurns + ')' : '';
-      suzEl.textContent = '👑 종주 ' + suzCount + '/5' + corTxt;
+      suzEl.textContent = '👑 종주 ' + suzCount + '/5';
     }
 
     // Hearthstone 3-Stat Big Badges
@@ -1967,6 +1969,31 @@
     if (mhhArmor) mhhArmor.textContent = String(T.safeInt(player.armor, 0));
 
     // Active Keywords & Temp Buffs
+    var pentBar = byId('pentagon-parts-bar');
+    if (pentBar) {
+      var pForged = Boolean(player.pentagonForged || T.heroHasPentagonRelic(player));
+      pentBar.classList.toggle('pentagon-forged', pForged);
+      if (pForged) {
+        pentBar.innerHTML = '<span>🌟 <strong>오성신기 펜타곤 각성!</strong> (+7⚔️ +6🛡️ +18❤️ · 선제/보호막/흡혈)</span>';
+      } else {
+        var ownedMap = {};
+        var pParts = Array.isArray(player.relicParts) ? player.relicParts : [];
+        for (var pi = 0; pi < pParts.length; pi++) {
+          var pid = typeof pParts[pi] === 'string' ? pParts[pi] : (pParts[pi] && pParts[pi].id);
+          if (pid) ownedMap[pid] = true;
+        }
+        var slotsHtml = '';
+        for (var ci = 0; ci < T.CITY_STATES.length; ci++) {
+          var cs = T.CITY_STATES[ci];
+          var rp = cs.relicPart;
+          if (!rp) continue;
+          var hasRp = Boolean(ownedMap[rp.id]);
+          slotsHtml += '<span class="pentagon-slot ' + (hasRp ? 'unlocked' : '') + '" title="' + escapeHtml(cs.name + ' 우호 50: ' + rp.name + ' (' + rp.description + ')') + '">' + rp.symbol + '</span>';
+        }
+        pentBar.innerHTML = '<span>펜타곤 파츠 ' + pParts.length + '/5</span> ' + slotsHtml;
+      }
+    }
+
     var kwRow = byId('player-keywords-row');
     if (kwRow) {
       var kws = Array.isArray(player.keywords) ? player.keywords.slice() : [];
@@ -1986,6 +2013,12 @@
       }
       if (player.tempBuff && T.safeInt(player.tempBuff.turnsLeft, 0) > 0) {
         chipsHtml += '<span class="kw-chip kw-buff">🔥 영능 태세 (' + T.safeInt(player.tempBuff.turnsLeft, 1) + '턴)</span>';
+      }
+      if (T.safeInt(player.dragonSoulTurns, 0) > 0) {
+        chipsHtml += '<span class="kw-chip kw-dragon-soul">🔥 용신 ' + player.dragonSoulTurns + 'T' + (!player.freeMoveUsedThisTurn ? ' · 신속이동 가능' : '') + '</span>';
+      }
+      if (player.coalitionPact && T.safeInt(player.coalitionPact.turnsLeft, 0) > 0) {
+        chipsHtml += '<span class="kw-chip kw-coalition">🕊️ 연합: ' + escapeHtml(player.coalitionPact.partnerName || '') + ' (' + player.coalitionPact.turnsLeft + 'T)</span>';
       }
       if (!chipsHtml) {
         chipsHtml = '<span class="kw-empty">활성 키워드 없음 (영물·영능으로 부여)</span>';
@@ -2305,13 +2338,25 @@
       }
     }
 
-    // Visible Monsters / World Bosses
+      // Visible Monsters / World Bosses & 2x2 Central Raid Bahamut
     if (Array.isArray(state.monsters)) {
       for (var m = 0; m < state.monsters.length; m++) {
         var mon = state.monsters[m];
         if (!mon || mon.alive === false || mon.hp <= 0 || !T.inBounds(mon.x, mon.y, w, h)) continue;
         var mTile = state.grid[mon.y][mon.x];
-        if (mTile && mTile.fog === T.FOG_STATES.VISIBLE) {
+        if (mon.category === 'CENTRAL_RAID') {
+          var fwMm = Math.max(2, T.safeInt(mon.footprintWidth, 2));
+          var fhMm = Math.max(2, T.safeInt(mon.footprintHeight, 2));
+          for (var my = 0; my < fhMm; my++) {
+            for (var mx = 0; mx < fwMm; mx++) {
+              if (T.inBounds(mon.x + mx, mon.y + my, w, h)) {
+                var rCellDom = uiState.minimapCells[(mon.y + my) * w + (mon.x + mx)];
+                rCellDom.style.backgroundColor = '#dc2626';
+                rCellDom.style.opacity = '1';
+              }
+            }
+          }
+        } else if (mTile && mTile.fog === T.FOG_STATES.VISIBLE) {
           var mDom = uiState.minimapCells[mon.y * w + mon.x];
           mDom.style.backgroundColor = mon.category === 'WORLD_BOSS' ? '#ef4444' : '#fb923c';
           mDom.style.opacity = '1';
@@ -2381,25 +2426,42 @@
       var item = ranked[i];
       var h = item.hero;
       var isMe = Boolean(player && h.id === player.id);
-      var hasAura = Boolean(h.alive && (h.hasRelicAura || item.relicCount >= T.RELIC_AURA_THRESHOLD || T.safeInt(h.ascensionTurns, 0) > 0 || T.safeInt(h.coronationTurns, 0) > 0 || item.suzerains >= 2));
+      var hasAura = Boolean(h.alive && (h.hasRelicAura || item.relicCount >= T.RELIC_AURA_THRESHOLD || T.safeInt(h.ascensionTurns, 0) > 0 || T.safeInt(h.dragonSoulTurns, 0) > 0));
       var hTile = state.grid && state.grid[h.y] ? state.grid[h.y][h.x] : null;
       var canLocate = Boolean(h.alive && (isMe || hasAura || (hTile && hTile.fog === T.FOG_STATES.VISIBLE)));
       var pStyle = getAtlasSpriteStyle('spritesheet_clean', h.spriteFrame, 28);
       var roleText = T.COMBAT_ROLE_LABELS[h.combatRole] || '';
       var truceTurns = !isMe && player && player.truces ? T.safeInt(player.truces[h.id], 0) : 0;
       var ascMax = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.FEAT && T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired) || 6;
-      var corMax = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.DIPLOMATIC && T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired) || 6;
-      var prefShort = h.preferredVictory === 'DIPLOMATIC' ? '🏛️외교' : (h.preferredVictory === 'FEAT' ? '👑영물' : '⚔️패권');
+      var prefShort = h.preferredVictory === 'DIPLOMATIC' ? '🌟펜타곤' : (h.preferredVictory === 'FEAT' ? '👑영물' : '⚔️패권');
       var prefCls = 'vic-focus-' + String(h.preferredVictory || 'DOMINATION').toLowerCase();
+      var partCnt = Array.isArray(h.relicParts) ? h.relicParts.length : 0;
+      var EngForLb = getEngine();
+      var inDirectLoS = Boolean(
+        !isMe && h.alive && player && player.alive &&
+        ((EngForLb && typeof EngForLb.isHeroInDirectPlayerLineOfSight === 'function' && EngForLb.isHeroInDirectPlayerLineOfSight(state, h)) ||
+          (hTile && hTile.fog === T.FOG_STATES.VISIBLE && T.chebyshevDist(player.x, player.y, h.x, h.y) <= 6))
+      );
+      var hasEligibleThreat = Boolean(
+        EngForLb && typeof EngForLb.findCoalitionThreatTarget === 'function' && player && EngForLb.findCoalitionThreatTarget(state, player)
+      );
+      var canSendOffer = Boolean(
+        inDirectLoS && hasEligibleThreat && state.status === 'PLAYING' &&
+        !player.coalitionPact && !h.coalitionPact &&
+        !(player.coalitionCooldowns && T.safeInt(player.coalitionCooldowns[h.id], 0) > 0)
+      );
 
       var statusMeta = '';
       if (!h.alive) {
         statusMeta = '<span class="lb-dead-tag">💀 T' + T.safeInt(h.deathTurn, state.turn) + ' 전사' + (h.killerName ? ' (' + escapeHtml(h.killerName) + ')' : '') + '</span>';
       } else {
         var tags = [];
+        if (T.safeInt(h.dragonSoulTurns, 0) > 0) tags.push('<span class="lb-tag kw-dragon-soul">🔥용신 ' + h.dragonSoulTurns + 'T</span>');
+        if (h.pentagonForged || T.heroHasPentagonRelic(h)) tags.push('<span class="lb-tag lb-relic">🌟펜타곤</span>');
+        else if (partCnt > 0) tags.push('<span class="lb-tag lb-suz">🔺' + partCnt + '/5</span>');
         if (item.relicCount > 0) tags.push('<span class="lb-tag lb-relic">👑' + item.relicCount + (hasAura ? '🔮' : '') + '</span>');
         if (T.safeInt(h.ascensionTurns, 0) > 0) tags.push('<span class="lb-tag lb-ascend">🚨각성 ' + h.ascensionTurns + '/' + ascMax + '</span>');
-        if (item.suzerains > 0) tags.push('<span class="lb-tag lb-suz">🏰' + item.suzerains + (T.safeInt(h.coronationTurns, 0) > 0 ? '(대관 ' + h.coronationTurns + '/' + corMax + ')' : '') + '</span>');
+        if (item.suzerains > 0) tags.push('<span class="lb-tag lb-suz">🏰' + item.suzerains + '</span>');
         if (T.safeInt(h.notoriety, 0) >= 100) tags.push('<span class="lb-tag lb-bounty">💀' + h.notoriety + 'G</span>');
         if (truceTurns > 0) tags.push('<span class="lb-tag lb-truce">🤝' + truceTurns + 'T</span>');
         statusMeta = tags.join(' ');
@@ -2417,6 +2479,7 @@
             '</div>' +
             '<div class="lb-sub-line">' + (statusMeta || '<span class="lb-neutral">대륙 개척 중</span>') + '</div>' +
           '</div>' +
+          (canSendOffer ? '<button type="button" class="lb-coalition-btn" data-coalition-hero="' + escapeHtml(h.id) + '" title="공동 전선 연합 밀서 발송 (턴 무소모)">🕊️밀서</button>' : '') +
           (canLocate && !isMe ? '<button type="button" class="lb-track-btn" data-track-hero="' + escapeHtml(h.id) + '" title="이 영웅 추적">🎯추적</button>' : '') +
           '<span class="lb-score">' + item.score + '점</span>' +
         '</div>';
@@ -2922,7 +2985,7 @@
 
         '<div class="favor-gauge-box">' +
           '<div class="favor-label-row">' +
-            '<span>🤝 우호도: <strong>' + myFavor + ' / 100</strong> (종주 40)</span>' +
+            '<span>🤝 우호도: <strong>' + myFavor + ' / 100</strong> (종주 40 · 파츠 50)</span>' +
             '<span>보유 금화: 💰 <strong>' + T.safeInt(player.gold, 0) + 'G</strong></span>' +
           '</div>' +
           '<div class="favor-bar-track">' +
@@ -2930,6 +2993,16 @@
             '<div class="favor-threshold-mark" style="left:40%;" title="종주국 최소 기준 (40)"></div>' +
           '</div>' +
           '<div class="favor-rivals-line">우호 현황: ' + escapeHtml(favorChips.join(' · ')) + '</div>' +
+          (function () {
+            var rp = city.relicPart;
+            if (!rp) return '';
+            var hasRp = Array.isArray(player.relicParts) && player.relicParts.some(function (p) {
+              return (typeof p === 'string' ? p : (p && p.id)) === rp.id;
+            });
+            return '<div class="city-part-strip">' + rp.symbol + ' <strong>' + escapeHtml(rp.name) + '</strong>: ' +
+              (hasRp ? '✅ 획득 완료! (5종 수집 시 오성신기 펜타곤 각성)' : ('우호 50 달성 시 자동 해금 (' + escapeHtml(rp.description) + ')')) +
+              '</div>';
+          })() +
         '</div>' +
 
         questHtml +
@@ -3123,6 +3196,49 @@
 
   function closeEncounterModal() {
     var modal = byId('encounter-modal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function openCoalitionModal(state) {
+    var T = getTypes();
+    var modal = byId('coalition-modal');
+    var body = byId('coalition-modal-body');
+    var offer = state && state.activeCoalitionOffer;
+    if (!T || !modal || !body || !offer) return;
+
+    hideHoverTooltip();
+    stopAutoExplore();
+    stopAutoTargetOrder();
+
+    var pStyle = getAtlasSpriteStyle('spritesheet_clean', T.safeInt(offer.senderSprite, 0), 46);
+    body.innerHTML =
+      '<div class="coalition-offer-box">' +
+        '<div class="coalition-sender-row">' +
+          '<div class="pixel-sprite" style="' + pStyle + '"></div>' +
+          '<div>' +
+            '<strong>' + escapeHtml(offer.senderName || '라이벌 영웅') + '</strong> <small>(' + escapeHtml(offer.senderClass || '') + ')</small>' +
+            '<div class="cq-desc">' + escapeHtml(offer.reasonText || '') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="city-part-strip">' +
+          '🎯 공동 표적: <strong>' + escapeHtml(offer.targetName || '') + '</strong><br>' +
+          '⚔️ 협공 효과: <strong>' + ((T.COALITION_CONFIG && T.COALITION_CONFIG.pactDurationTurns) || 25) + '턴 유지(불가침)</strong> + 반경 3칸 내 교전 시 <strong>+75% 지원타 & 반격 피해 -30%</strong>' +
+        '</div>' +
+        '<div class="coalition-actions-row">' +
+          '<button type="button" class="retro-btn btn-emerald" data-coalition-accept="true">🤝 연합 수락 (무소모)</button>' +
+          '<button type="button" class="retro-btn btn-crimson" data-coalition-accept="false">거절</button>' +
+        '</div>' +
+      '</div>';
+
+    if (modal.classList.contains('hidden')) {
+      var Audio = getAudio();
+      if (Audio && Audio.playCoalitionHorn) Audio.playCoalitionHorn();
+      modal.classList.remove('hidden');
+    }
+  }
+
+  function closeCoalitionModal() {
+    var modal = byId('coalition-modal');
     if (modal) modal.classList.add('hidden');
   }
 
@@ -3741,6 +3857,41 @@
     var lbEl = byId('rival-leaderboard');
     if (lbEl) {
       lbEl.addEventListener('click', function (e) {
+        var coalBtn = e.target.closest('[data-coalition-hero]');
+        if (coalBtn && uiState.gameState) {
+          var chid = coalBtn.getAttribute('data-coalition-hero');
+          var Tcoal = getTypes();
+          var EngCoal = getEngine();
+          if (Tcoal && EngCoal) {
+            var threatInfo = typeof EngCoal.findCoalitionThreatTarget === 'function'
+              ? EngCoal.findCoalitionThreatTarget(uiState.gameState, getPlayerHero(uiState.gameState))
+              : null;
+            dispatchAction({
+              type: Tcoal.ACTIONS.SEND_COALITION_OFFER,
+              payload: {
+                partnerId: chid,
+                targetType: threatInfo ? threatInfo.targetType : undefined,
+                targetId: threatInfo ? threatInfo.targetId : undefined
+              }
+            });
+            var crRes = uiState.gameState && uiState.gameState.lastCoalitionResult;
+            var AudioC = getAudio();
+            if (crRes) {
+              if (crRes.accepted) {
+                if (AudioC && AudioC.playCoalitionHorn) AudioC.playCoalitionHorn();
+                showToast('🤝 ' + crRes.partnerName + '이(가) 『' + crRes.targetName + '』 공동 전선 제안(25턴 유지)을 수락했습니다!', 'emerald');
+              } else {
+                if (AudioC && AudioC.playError) AudioC.playError();
+                showToast('🕊️ ' + crRes.partnerName + '이(가) 연합 제안을 거절했습니다. (25턴 후 재시도 가능)', 'warn');
+              }
+            } else {
+              var AudioErr = getAudio();
+              if (AudioErr && AudioErr.playError) AudioErr.playError();
+              showToast('⚠️ 내 시야 안에 있는 영웅에게만(강자 또는 바하무트 인접 시) 밀서를 보낼 수 있습니다.', 'warn');
+            }
+          }
+          return;
+        }
         var trackBtn = e.target.closest('[data-track-hero]');
         if (trackBtn && uiState.gameState) {
           var thid = trackBtn.getAttribute('data-track-hero');
@@ -3851,6 +4002,24 @@
           type: T ? T.ACTIONS.RESOLVE_ENCOUNTER : 'RESOLVE_ENCOUNTER',
           choice: choice
         });
+      });
+    }
+
+    var coalBody = byId('coalition-modal-body');
+    if (coalBody) {
+      coalBody.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-coalition-accept]');
+        if (!btn) return;
+        var accept = btn.getAttribute('data-coalition-accept') === 'true';
+        var T = getTypes();
+        closeCoalitionModal();
+        dispatchAction({
+          type: T ? T.ACTIONS.RESPOND_COALITION_OFFER : 'RESPOND_COALITION_OFFER',
+          payload: { accept: accept }
+        });
+        if (accept) {
+          showToast('🤝 공동 전선 연합 협공이 체결되었습니다! (15턴)', 'emerald');
+        }
       });
     }
 

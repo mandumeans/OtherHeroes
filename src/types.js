@@ -620,11 +620,26 @@
     })
   ]);
 
+  var PENTAGON_RELIC = Object.freeze({
+    id: 'relic_sacred_pentagon',
+    name: '오성신기 펜타곤',
+    source: 'PENTAGON_FORGE',
+    descentTurn: 0,
+    spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
+    atk: 7,
+    maxArmor: 6,
+    maxHp: 18,
+    keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD, KEYWORDS.LIFESTEAL]),
+    shieldRefreshTurns: 5,
+    description: '[5대 도시국가 합체 신화 영물] 공격력 +7, 매턴 방어력 +6, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여.'
+  });
+
   var SPIRIT_RELIC_BY_ID = (function () {
     var map = {};
     for (var i = 0; i < SPIRIT_RELICS.length; i++) {
       map[SPIRIT_RELICS[i].id] = SPIRIT_RELICS[i];
     }
+    map[PENTAGON_RELIC.id] = PENTAGON_RELIC;
     return Object.freeze(map);
   })();
 
@@ -718,6 +733,24 @@
       xpReward: 120,
       gearDropChance: 1.0,
       dropsBossSpiritRelic: true
+    }),
+    raid_bahamut: Object.freeze({
+      id: 'raid_bahamut',
+      name: '심연의 재앙룡 바하무트',
+      tier: 5,
+      spriteFrame: SPRITE_FRAMES.MONSTER_DRAGON,
+      category: 'CENTRAL_RAID',
+      footprintWidth: 2,
+      footprintHeight: 2,
+      anchoredAtCenter: true,
+      atk: 16,
+      maxArmor: 6,
+      maxHp: 160,
+      keywords: Object.freeze([KEYWORDS.PIERCE]),
+      goldReward: 300,
+      xpReward: 200,
+      gearDropChance: 1.0,
+      grantsDragonSoul: true
     })
   });
 
@@ -726,6 +759,7 @@
     minFavor: 0,
     maxFavor: 100,
     suzerainThreshold: 40,
+    partUnlockFavorThreshold: 50,
     donateGoldCost: 35,
     donateFavorGain: 18,
     donateXpGain: 10,
@@ -761,6 +795,16 @@
         maxArmor: 1,
         maxHp: 0,
         description: '공격력 +2, 최대 방어력 +1'
+      }),
+      relicPart: Object.freeze({
+        id: 'part_ironhold',
+        cityId: 'ironhold',
+        name: '강철의 파편',
+        symbol: '🔺',
+        atk: 1,
+        maxArmor: 0,
+        maxHp: 0,
+        description: '공격력 +1 (아이언홀드 우호 50 달성)'
       })
     }),
     Object.freeze({
@@ -776,6 +820,16 @@
         goldPer10Turns: 30,
         shopDiscount: 0.25,
         description: '매 10턴마다 배당금 +30G 및 도시 거래 25% 할인'
+      }),
+      relicPart: Object.freeze({
+        id: 'part_goldharbor',
+        cityId: 'goldharbor',
+        name: '풍요의 파편',
+        symbol: '🔸',
+        atk: 1,
+        maxArmor: 0,
+        maxHp: 2,
+        description: '공격력 +1, 최대체력 +2 (골드하버 우호 50 달성)'
       })
     }),
     Object.freeze({
@@ -791,6 +845,16 @@
         cooldownReduction: 1,
         visionBonus: 1,
         description: '공격력 +1, 고유 영능 쿨타임 -1턴(최소 2턴), 시야 +1칸'
+      }),
+      relicPart: Object.freeze({
+        id: 'part_astral_spire',
+        cityId: 'astral_spire',
+        name: '비전의 파편',
+        symbol: '🔹',
+        atk: 1,
+        maxArmor: 1,
+        maxHp: 0,
+        description: '공격력 +1, 방어력 +1 (아스트랄 우호 50 달성)'
       })
     }),
     Object.freeze({
@@ -806,6 +870,16 @@
         shieldEveryNTurns: 6,
         hpRegenPerTurn: 2,
         description: '최대 방어력 +1, 매 턴 체력 +2 재생, 6턴마다 보호막 자동 축복'
+      }),
+      relicPart: Object.freeze({
+        id: 'part_solaris_sanctum',
+        cityId: 'solaris_sanctum',
+        name: '태양의 파편',
+        symbol: '☀️',
+        atk: 0,
+        maxArmor: 0,
+        maxHp: 4,
+        description: '최대체력 +4 (솔라리스 우호 50 달성)'
       })
     }),
     Object.freeze({
@@ -819,9 +893,75 @@
         maxArmor: 2,
         maxHp: 6,
         description: '최대 방어력 +2, 최대 체력 +6'
+      }),
+      relicPart: Object.freeze({
+        id: 'part_vulcan_forge',
+        cityId: 'vulcan_forge',
+        name: '불꽃의 파편',
+        symbol: '🛡️',
+        atk: 0,
+        maxArmor: 1,
+        maxHp: 2,
+        description: '방어력 +1, 최대체력 +2 (불칸 우호 50 달성)'
       })
     })
   ]);
+
+  var RELIC_PART_BY_ID = (function () {
+    var map = {};
+    for (var i = 0; i < CITY_STATES.length; i++) {
+      var rp = CITY_STATES[i].relicPart;
+      if (rp) map[rp.id] = rp;
+    }
+    return Object.freeze(map);
+  })();
+
+  var COALITION_CONFIG = Object.freeze({
+    pactDurationTurns: 25,
+    assistRangeTiles: 3,
+    assistAtkRatio: 0.75,
+    counterReductionRatio: 0.3,
+    messageCooldownTurns: 25,
+    globalOfferCooldownTurns: 18,
+    threatPowerRatio: 1.35,
+    proposeRadiusTiles: 5,
+    raidNearRadiusTiles: 5,
+    requireLineOfSight: true
+  });
+
+  var CENTRAL_RAID_CONFIG = Object.freeze({
+    warningTurn: 125,
+    spawnTurn: 140,
+    centerX: 17,
+    centerY: 17,
+    footprintWidth: 2,
+    footprintHeight: 2,
+    anchoredAtCenter: true,
+    arenaRadius: 3,
+    bossId: 'raid_bahamut',
+    bossName: '심연의 재앙룡 바하무트',
+    atk: 16,
+    maxArmor: 6,
+    maxHp: 160,
+    keywords: Object.freeze([KEYWORDS.PIERCE]),
+    breathLength: 10,
+    breathHalfWidth: 1,
+    breathDamage: 18,
+    chargeLength: 6,
+    chargeDamage: 20,
+    chargeKnockbackTiles: 2,
+    dragonSoulBuff: Object.freeze({
+      id: 'dragon_soul_awakening',
+      name: '용신의 화신',
+      durationTurns: 15,
+      bonusAtk: 12,
+      bonusMaxArmor: 10,
+      bonusMaxHp: 10,
+      freeMovesPerTurn: 1,
+      keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD]),
+      description: '15턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +10, 최대체력 +10, 매턴 보호막, 관통·선제타격 부여.'
+    })
+  });
 
   // ============================================================================
   // 7. ACTIONS, ENCOUNTERS, BROADCASTS & VICTORY CONDITIONS
@@ -837,6 +977,8 @@
     REST: 'REST',
     INTERACT_CITY: 'INTERACT_CITY',
     RESOLVE_ENCOUNTER: 'RESOLVE_ENCOUNTER',
+    SEND_COALITION_OFFER: 'SEND_COALITION_OFFER',
+    RESPOND_COALITION_OFFER: 'RESPOND_COALITION_OFFER',
     SIMULATE_POST_MORTEM: 'SIMULATE_POST_MORTEM'
   });
 
@@ -869,8 +1011,12 @@
   var BROADCAST_CATEGORIES = Object.freeze({
     SPIRIT_RELIC: 'SPIRIT_RELIC',
     SPIRIT_DESCENT: 'SPIRIT_DESCENT',
+    PENTAGON_FORGE: 'PENTAGON_FORGE',
     DIPLOMACY: 'DIPLOMACY',
+    COALITION: 'COALITION',
     CORONATION_WARNING: 'CORONATION_WARNING',
+    CENTRAL_RAID: 'CENTRAL_RAID',
+    DRAGON_SOUL: 'DRAGON_SOUL',
     PLUNDER: 'PLUNDER',
     ALLIANCE: 'ALLIANCE',
     BETRAYAL: 'BETRAYAL',
@@ -890,7 +1036,7 @@
 
   var PREFERRED_VICTORY_LABELS = Object.freeze({
     DOMINATION: '⚔️ 전투·패권 특화',
-    DIPLOMATIC: '🏛️ 외교·종주 특화',
+    DIPLOMATIC: '🌟 오성 펜타곤·외교 특화',
     FEAT: '👑 영물·보스 특화',
     SCORE: '⏱️ 연대기 특화'
   });
@@ -909,14 +1055,15 @@
       altMinBossKills: 3,
       altMinSpiritRelics: 5,
       ascensionTurnsRequired: 6,
-      description: '고대 적룡 보스 3마리 전부+영물 5개 확보 후 6턴 영물 대각성 수성 완료'
+      description: '고대 적룡 보스 3마리 전부+영물 5개 확보 후 6턴 영물 대각성 수성 완료 (오성신기 펜타곤 포함)'
     }),
     DIPLOMATIC: Object.freeze({
       id: VICTORY_TYPES.DIPLOMATIC,
-      name: '외교 승리',
-      requiredSuzerainCities: 3,
-      coronationTurnsRequired: 8,
-      description: '5대 도시국가 중 과반수(3곳 이상) 동시 종주국 달성 후 8턴 대관식 수성 완료'
+      name: '외교 승리 (폐지 → 오성 펜타곤)',
+      deprecated: true,
+      requiredSuzerainCities: 99,
+      coronationTurnsRequired: 999,
+      description: '폐지됨: 5대 도시국가 우호도 50 달성으로 성물 파츠 5종을 모아 오성신기 펜타곤으로 합체하세요.'
     }),
     SCORE: Object.freeze({
       id: VICTORY_TYPES.SCORE,
@@ -1139,6 +1286,72 @@
     };
   }
 
+  function monsterOccupiesTile(monster, x, y) {
+    if (!monster) return false;
+    var fw = Math.max(1, safeInt(monster.footprintWidth, monster.category === 'CENTRAL_RAID' ? CENTRAL_RAID_CONFIG.footprintWidth : 1));
+    var fh = Math.max(1, safeInt(monster.footprintHeight, monster.category === 'CENTRAL_RAID' ? CENTRAL_RAID_CONFIG.footprintHeight : 1));
+    return x >= monster.x && x < monster.x + fw && y >= monster.y && y < monster.y + fh;
+  }
+
+  function chebyshevDistToEntity(px, py, entity) {
+    if (!entity) return 9999;
+    var fw = entity.isMonster ? Math.max(1, safeInt(entity.footprintWidth, entity.category === 'CENTRAL_RAID' ? CENTRAL_RAID_CONFIG.footprintWidth : 1)) : 1;
+    var fh = entity.isMonster ? Math.max(1, safeInt(entity.footprintHeight, entity.category === 'CENTRAL_RAID' ? CENTRAL_RAID_CONFIG.footprintHeight : 1)) : 1;
+    var cx = clamp(px, entity.x, entity.x + fw - 1);
+    var cy = clamp(py, entity.y, entity.y + fh - 1);
+    return Math.max(Math.abs(px - cx), Math.abs(py - cy));
+  }
+
+  function manhattanDistToEntity(px, py, entity) {
+    if (!entity) return 9999;
+    var fw = entity.isMonster ? Math.max(1, safeInt(entity.footprintWidth, entity.category === 'CENTRAL_RAID' ? CENTRAL_RAID_CONFIG.footprintWidth : 1)) : 1;
+    var fh = entity.isMonster ? Math.max(1, safeInt(entity.footprintHeight, entity.category === 'CENTRAL_RAID' ? CENTRAL_RAID_CONFIG.footprintHeight : 1)) : 1;
+    var cx = clamp(px, entity.x, entity.x + fw - 1);
+    var cy = clamp(py, entity.y, entity.y + fh - 1);
+    return Math.abs(px - cx) + Math.abs(py - cy);
+  }
+  function heroHasPentagonRelic(hero) {
+    if (!hero || !Array.isArray(hero.spiritRelics)) return false;
+    for (var i = 0; i < hero.spiritRelics.length; i++) {
+      var r = hero.spiritRelics[i];
+      var rid = typeof r === 'string' ? r : (r && r.id);
+      if (rid === PENTAGON_RELIC.id) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Computes stat bonuses from unmerged City-State `relicParts` (ignored once Pentagon is forged).
+   * @param {Array<Object|string>} relicParts
+   * @param {boolean} [pentagonForged=false]
+   * @returns {{ atkBonus: number, maxArmorBonus: number, maxHpBonus: number, partCount: number }}
+   */
+  function computeRelicPartBonuses(relicParts, pentagonForged) {
+    if (pentagonForged || !Array.isArray(relicParts) || relicParts.length === 0) {
+      return { atkBonus: 0, maxArmorBonus: 0, maxHpBonus: 0, partCount: Array.isArray(relicParts) ? relicParts.length : 0 };
+    }
+    var atk = 0;
+    var armor = 0;
+    var hp = 0;
+    var seen = {};
+    var count = 0;
+    for (var i = 0; i < relicParts.length; i++) {
+      var part = typeof relicParts[i] === 'string' ? RELIC_PART_BY_ID[relicParts[i]] : relicParts[i];
+      if (!part || !part.id || seen[part.id]) continue;
+      seen[part.id] = true;
+      count++;
+      atk += safeInt(part.atk, 0);
+      armor += safeInt(part.maxArmor, 0);
+      hp += safeInt(part.maxHp, 0);
+    }
+    return {
+      atkBonus: Math.max(0, atk),
+      maxArmorBonus: Math.max(0, armor),
+      maxHpBonus: Math.max(0, hp),
+      partCount: count
+    };
+  }
+
   /**
    * Computes effective `atk`, `maxArmor`, `maxHp`, and active `keywords` for a hero.
    * @param {Object} hero
@@ -1149,6 +1362,14 @@
     var suz = suzerainBonusSummary || {};
     var gear = computeEquipmentBonuses(hero && hero.equipments);
     var relics = computeSpiritRelicBonuses(hero && hero.spiritRelics);
+    var hasPentagon = Boolean((hero && hero.pentagonForged) || heroHasPentagonRelic(hero));
+    var parts = computeRelicPartBonuses(hero && hero.relicParts, hasPentagon);
+
+    var dragonTurns = safeInt(hero && hero.dragonSoulTurns, 0);
+    var dsCfg = CENTRAL_RAID_CONFIG.dragonSoulBuff;
+    var dragonAtk = dragonTurns > 0 ? dsCfg.bonusAtk : 0;
+    var dragonArmor = dragonTurns > 0 ? dsCfg.bonusMaxArmor : 0;
+    var dragonHp = dragonTurns > 0 ? dsCfg.bonusMaxHp : 0;
 
     var level = clamp(hero && hero.level, PROGRESSION.minLevel, PROGRESSION.maxLevel);
     var levelDiff = level - 1;
@@ -1177,23 +1398,27 @@
     var permHp = safeInt(hero && hero.permHpBonus, 0);
     var tempAtk = safeInt(hero && hero.tempBuff && hero.tempBuff.atk, 0);
 
-    var totalAtk = Math.max(1, leveledAtk + gear.atkBonus + relics.atkBonus + safeInt(suz.atk, 0) + permAtk + tempAtk);
+    var totalAtk = Math.max(1, leveledAtk + gear.atkBonus + relics.atkBonus + parts.atkBonus + dragonAtk + safeInt(suz.atk, 0) + permAtk + tempAtk);
+    var armorCap = dragonTurns > 0 ? COMBAT_RULES.maxArmorCap + dsCfg.bonusMaxArmor : COMBAT_RULES.maxArmorCap;
     var totalMaxArmor = clamp(
-      leveledArmor + gear.maxArmorBonus + relics.maxArmorBonus + safeInt(suz.maxArmor, 0),
+      leveledArmor + gear.maxArmorBonus + relics.maxArmorBonus + parts.maxArmorBonus + dragonArmor + safeInt(suz.maxArmor, 0),
       0,
-      COMBAT_RULES.maxArmorCap
+      armorCap
     );
-    var totalMaxHp = Math.max(1, leveledHp + gear.maxHpBonus + relics.maxHpBonus + safeInt(suz.maxHp, 0) + permHp);
+    var totalMaxHp = Math.max(1, leveledHp + gear.maxHpBonus + relics.maxHpBonus + parts.maxHpBonus + dragonHp + safeInt(suz.maxHp, 0) + permHp);
 
     var kwMap = {};
     for (var r = 0; r < relics.keywords.length; r++) kwMap[relics.keywords[r]] = true;
+    if (dragonTurns > 0) {
+      for (var dk = 0; dk < dsCfg.keywords.length; dk++) kwMap[dsCfg.keywords[dk]] = true;
+    }
     if (hero && Array.isArray(hero.keywords)) {
       for (var hk = 0; hk < hero.keywords.length; hk++) kwMap[hero.keywords[hk]] = true;
     }
     if (hero && hero.tempBuff && Array.isArray(hero.tempBuff.keywords)) {
       for (var tk = 0; tk < hero.tempBuff.keywords.length; tk++) kwMap[hero.tempBuff.keywords[tk]] = true;
     }
-    if (hero && hero.shield) {
+    if ((hero && hero.shield) || dragonTurns > 0) {
       kwMap[KEYWORDS.DIVINE_SHIELD] = true;
     }
 
@@ -1203,7 +1428,7 @@
       maxHp: totalMaxHp,
       keywords: Object.keys(kwMap),
       equippedGear: gear.equippedGear,
-      hasRelicAura: relics.hasRelicAura
+      hasRelicAura: Boolean(relics.hasRelicAura || hasPentagon || dragonTurns > 0)
     };
   }
 
@@ -1275,14 +1500,40 @@
   }
 
   /**
-   * Pure 1-round 1v1 Clash Preview (`1 Turn = 1 Clash`).
-   * Handles FIRST_STRIKE (no counter-attack if defender dies on first strike) and simultaneous clashes.
+   * Computes a hero's combat threat power rating for Coalition Pact targeting.
+   * @param {Object} hero
+   * @returns {number}
+   */
+  function computeHeroCombatPower(hero) {
+    if (!hero) return 0;
+    var relicCount = Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0;
+    var hasPent = heroHasPentagonRelic(hero);
+    var dragonBonus = safeInt(hero.dragonSoulTurns, 0) > 0 ? 28 : 0;
+    return (
+      Math.max(1, safeInt(hero.atk, 4)) * 2.1 +
+      Math.max(0, safeInt(hero.maxArmor, 1)) * 1.6 +
+      Math.max(1, safeInt(hero.hp, 15)) * 0.45 +
+      relicCount * 4 +
+      (hasPent ? 8 : 0) +
+      dragonBonus
+    );
+  }
+
+  /**
+   * Pure 1-round 1v1 Clash Preview (`1 Turn = 1 Clash`), with optional Joint Pincer Assist (`options.assistHero`).
+   * Handles FIRST_STRIKE (no counter-attack if defender dies on first strike), simultaneous clashes,
+   * and Coalition Partner Assist (+75% partner ATK ignoring half armor, -30% counter-attack damage).
    *
    * @param {Object} attacker - { atk, armor, hp, maxHp, shield, keywords, combatRole, isHero }
    * @param {Object} defender - { atk, armor, hp, maxHp, shield, keywords, combatRole, isHero }
-   * @returns {Object} Full preview of resulting HP, Armor, Shield, and lethality for both sides.
+   * @param {Object} [options] - { assistHero?: Object|null }
+   * @returns {Object} Full preview of resulting HP, Armor, Shield, assistStrike, and lethality for both sides.
    */
-  function previewClash(attacker, defender) {
+  function previewClash(attacker, defender, options) {
+    var opts = options || {};
+    var assistHero = (opts.assistHero && opts.assistHero.alive !== false && safeInt(opts.assistHero.hp, 1) > 0)
+      ? opts.assistHero
+      : null;
     var isHeroVsHero = Boolean(attacker && defender && attacker.combatRole && defender.combatRole);
     var atkKw = Array.isArray(attacker && attacker.keywords) ? attacker.keywords : [];
     var defKw = Array.isArray(defender && defender.keywords) ? defender.keywords : [];
@@ -1298,8 +1549,44 @@
     var aShield = Boolean(attacker && attacker.shield);
     var dShield = Boolean(defender && defender.shield);
 
+    var counterDefender = defender;
+    if (assistHero && defender) {
+      var reducedAtk = Math.max(1, Math.round(safeInt(defender.atk, 1) * (1 - COALITION_CONFIG.counterReductionRatio)));
+      counterDefender = Object.assign({}, defender, { atk: reducedAtk });
+    }
+
+    function applyAssistFollowUp() {
+      if (!assistHero || dHp <= 0) return null;
+      var assistAtk = Math.max(1, Math.round(safeInt(assistHero.atk, 4) * COALITION_CONFIG.assistAtkRatio));
+      var ignoreHalf = Math.floor(dArmor * 0.5);
+      var assistVirtual = {
+        atk: assistAtk,
+        hp: safeInt(assistHero.hp, 20),
+        maxHp: safeInt(assistHero.maxHp, 20),
+        keywords: [],
+        combatRole: assistHero.combatRole
+      };
+      var hit = previewSingleHit(
+        assistVirtual,
+        { armor: dArmor, hp: dHp, shield: dShield, combatRole: defender && defender.combatRole },
+        { isHeroVsHero: false, extraIgnoreArmor: ignoreHalf }
+      );
+      dHp = hit.nextDefenderHp;
+      dArmor = hit.nextDefenderArmor;
+      dShield = hit.nextDefenderShield;
+      return {
+        partnerId: assistHero.id,
+        partnerName: assistHero.name || assistHero.fullName,
+        assistAtk: assistAtk,
+        blockedByShield: hit.blockedByShield,
+        armorDamage: hit.armorDamage,
+        hpDamage: hit.hpDamage
+      };
+    }
+
     var strikeA = null;
     var strikeB = null;
+    var assistStrike = null;
 
     if (atkFirst && !defFirst) {
       strikeA = previewSingleHit(attacker, defender, { isHeroVsHero: isHeroVsHero });
@@ -1307,16 +1594,17 @@
       dArmor = strikeA.nextDefenderArmor;
       dShield = strikeA.nextDefenderShield;
       aHp = clamp(aHp + strikeA.lifestealHeal, 0, aMaxHp);
+      assistStrike = applyAssistFollowUp();
 
       if (dHp > 0) {
-        strikeB = previewSingleHit(defender, { armor: aArmor, hp: aHp, shield: aShield, combatRole: attacker.combatRole }, { isHeroVsHero: isHeroVsHero });
+        strikeB = previewSingleHit(counterDefender, { armor: aArmor, hp: aHp, shield: aShield, combatRole: attacker.combatRole }, { isHeroVsHero: isHeroVsHero });
         aHp = clamp(strikeB.nextDefenderHp, 0, aMaxHp);
         aArmor = strikeB.nextDefenderArmor;
         aShield = strikeB.nextDefenderShield;
         dHp = clamp(dHp + strikeB.lifestealHeal, 0, dMaxHp);
       }
     } else if (defFirst && !atkFirst) {
-      strikeB = previewSingleHit(defender, attacker, { isHeroVsHero: isHeroVsHero });
+      strikeB = previewSingleHit(counterDefender, attacker, { isHeroVsHero: isHeroVsHero });
       aHp = strikeB.nextDefenderHp;
       aArmor = strikeB.nextDefenderArmor;
       aShield = strikeB.nextDefenderShield;
@@ -1328,11 +1616,12 @@
         dArmor = strikeA.nextDefenderArmor;
         dShield = strikeA.nextDefenderShield;
         aHp = clamp(aHp + strikeA.lifestealHeal, 0, aMaxHp);
+        assistStrike = applyAssistFollowUp();
       }
     } else {
       // Simultaneous exchange
       strikeA = previewSingleHit(attacker, defender, { isHeroVsHero: isHeroVsHero });
-      strikeB = previewSingleHit(defender, attacker, { isHeroVsHero: isHeroVsHero });
+      strikeB = previewSingleHit(counterDefender, attacker, { isHeroVsHero: isHeroVsHero });
 
       dHp = strikeA.nextDefenderHp;
       dArmor = strikeA.nextDefenderArmor;
@@ -1341,6 +1630,10 @@
       aHp = strikeB.nextDefenderHp;
       aArmor = strikeB.nextDefenderArmor;
       aShield = strikeB.nextDefenderShield;
+
+      if (aHp > 0) {
+        assistStrike = applyAssistFollowUp();
+      }
 
       if (aHp > 0 && strikeA.lifestealHeal > 0) {
         aHp = clamp(aHp + strikeA.lifestealHeal, 0, aMaxHp);
@@ -1354,6 +1647,7 @@
       isHeroVsHero: isHeroVsHero,
       attackerStrike: strikeA,
       defenderStrike: strikeB,
+      assistStrike: assistStrike,
       attackerAfter: {
         hp: aHp,
         armor: aArmor,
@@ -1393,6 +1687,9 @@
       ? Math.max(0, Math.min(1, hero.exploredRatio))
       : 0;
 
+    var partBonusScore = Array.isArray(hero.relicParts) ? hero.relicParts.length * 35 : 0;
+    var raidKillBonus = safeInt(hero.raidSlayerCount, 0) * 260;
+
     var score =
       clamp(hero.level, 1, 10) * w.perLevel +
       Math.max(0, safeInt(hero.heroKills, 0)) * w.perHeroKill +
@@ -1404,7 +1701,9 @@
       Math.max(0, safeInt(hero.shrinesLooted, 0)) * w.perShrine +
       Math.max(0, safeInt(hero.questsCompleted, 0)) * w.perQuest +
       Math.floor(Math.max(0, safeInt(hero.gold, 0)) * w.goldFactor) +
-      Math.round(exploredRatio * w.explorePercentFactor);
+      Math.round(exploredRatio * w.explorePercentFactor) +
+      partBonusScore +
+      raidKillBonus;
 
     return Math.max(0, safeInt(score, 0));
   }
@@ -1506,43 +1805,69 @@
         }
       }
 
-      var reqCities = VICTORY_CONFIG.DIPLOMATIC.requiredSuzerainCities || 3;
-      var corTurns = safeInt(h.coronationTurns, 0);
-      var corReq = VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired || 8;
-      var suzShortNames = suzCities.map(function (ct) { return (ct.name || '').split(' ').pop(); });
-      var primaryCity = suzCities.length > 0 ? suzCities[0] : null;
-      if (suzCount >= reqCities) {
-        var remCor = Math.max(0, corReq - corTurns);
+      var dsTurns = safeInt(h.dragonSoulTurns, 0);
+      if (dsTurns > 0) {
         alerts.push({
           severity: 'CRITICAL',
-          type: 'DIPLO_COUNTDOWN',
+          type: 'DRAGON_SOUL_ACTIVE',
           heroId: h.id,
           heroName: h.fullName || h.name,
           isPlayer: Boolean(h.isPlayer),
-          x: primaryCity ? primaryCity.x : h.x,
-          y: primaryCity ? primaryCity.y : h.y,
-          heroX: h.x,
-          heroY: h.y,
-          cityNames: suzShortNames,
-          text: '🚨 [외교 승리 ' + remCor + '턴 전] ' + h.name + ' 종주 ' + suzCount + '곳(' + suzShortNames.join('·') + ') 대관식 (' + corTurns + '/' + corReq + '턴) — 도시 약탈·우호도 역전 시 즉시 저지!'
+          x: h.x,
+          y: h.y,
+          text: h.isPlayer
+            ? '🔥 [용신의 화신 각성 중] 남은 ' + dsTurns + '턴 동안 매턴 첫 1칸 무료 이동(이속 2배) + 압도적 무력으로 라이벌을 제압하십시오!'
+            : '🚨 [재앙 경보: 용신의 화신] ' + h.name + '이(가) 용의 힘을 흡수했습니다! (' + dsTurns + '턴 남음 · 이속 2배) — 소멸까지 도망치십시오!'
         });
-      } else if (suzCount === reqCities - 1) {
-        var thirdHint = nearSuzCity
-          ? (' + ' + ((nearSuzCity.city.name || '').split(' ').pop()) + ' 우호 ' + nearSuzCity.fav + '(+' + nearSuzCity.needFav + ' 시 개시!)')
-          : ' — 도시 1곳만 더 먹으면 대관식이 시작됩니다!';
+      }
+
+      var partCount = Array.isArray(h.relicParts) ? h.relicParts.length : 0;
+      if (!h.pentagonForged && !heroHasPentagonRelic(h) && partCount === 4) {
         alerts.push({
-          severity: nearSuzCity ? 'CRITICAL' : 'WARNING',
-          type: 'DIPLO_IMMINENT',
+          severity: 'WARNING',
+          type: 'PENTAGON_IMMINENT',
           heroId: h.id,
           heroName: h.fullName || h.name,
           isPlayer: Boolean(h.isPlayer),
-          x: nearSuzCity ? nearSuzCity.city.x : (primaryCity ? primaryCity.x : h.x),
-          y: nearSuzCity ? nearSuzCity.city.y : (primaryCity ? primaryCity.y : h.y),
-          heroX: h.x,
-          heroY: h.y,
-          cityNames: suzShortNames,
-          nearCityName: nearSuzCity ? nearSuzCity.city.name : null,
-          text: (nearSuzCity ? '🚨 [외교 대관식 초읽기] ' : '⚠️ [외교 승리 임박] ') + h.name + ' 종주 ' + suzCount + '곳(' + suzShortNames.join('·') + ')' + thirdHint
+          x: h.x,
+          y: h.y,
+          text: '🌟 [오성 펜타곤 임박] ' + h.name + ' 성물 파츠 4/5 확보! 도시 1곳만 더 우호 50 달성 시 신화 영물 『오성신기 펜타곤』이 합체됩니다!'
+        });
+      }
+    }
+
+    if (state.centralRaid) {
+      var cr = state.centralRaid;
+      if (cr.status === 'ACTIVE') {
+        var raidBoss = null;
+        if (Array.isArray(state.monsters)) {
+          for (var m = 0; m < state.monsters.length; m++) {
+            if (state.monsters[m] && state.monsters[m].category === 'CENTRAL_RAID' && state.monsters[m].hp > 0) {
+              raidBoss = state.monsters[m];
+              break;
+            }
+          }
+        }
+        if (raidBoss) {
+          var patText = cr.telegraph
+            ? (cr.telegraph.type === 'BREATH' ? '🔥 정면 화염 브레스 예고!' : '💥 직선 폭주 돌진·넉백 예고!')
+            : '막타 처치 시 용신의 화신 각성!';
+          alerts.push({
+            severity: cr.telegraph ? 'CRITICAL' : 'WARNING',
+            type: 'CENTRAL_RAID_ACTIVE',
+            x: raidBoss.x,
+            y: raidBoss.y,
+            text: '🐲 [중앙 레이드] ' + raidBoss.name + ' (HP ' + raidBoss.hp + '/' + raidBoss.maxHp + ') — ' + patText
+          });
+        }
+      } else if (cr.status === 'WARNING') {
+        var leftRaid = Math.max(0, CENTRAL_RAID_CONFIG.spawnTurn - safeInt(state.turn, 1));
+        alerts.push({
+          severity: leftRaid <= 3 ? 'CRITICAL' : 'WARNING',
+          type: 'CENTRAL_RAID_WARNING',
+          x: CENTRAL_RAID_CONFIG.centerX,
+          y: CENTRAL_RAID_CONFIG.centerY,
+          text: '🌋 [중앙 레이드 전조] ' + leftRaid + '턴 뒤 맵 중앙(' + CENTRAL_RAID_CONFIG.centerX + ',' + CENTRAL_RAID_CONFIG.centerY + ')에 심연의 재앙룡 바하무트가 강림합니다!'
         });
       }
     }
@@ -1624,22 +1949,7 @@
       return VICTORY_TYPES.FEAT;
     }
 
-    // 3. DIPLOMATIC: 3+ suzerain cities held for 5 coronation turns
-    var suzCount = 0;
-    if (Array.isArray(state.cityStates)) {
-      for (var c = 0; c < state.cityStates.length; c++) {
-        if (state.cityStates[c] && !state.cityStates[c].isRuined && state.cityStates[c].suzerainId === hero.id) {
-          suzCount++;
-        }
-      }
-    }
-    if (
-      suzCount >= VICTORY_CONFIG.DIPLOMATIC.requiredSuzerainCities &&
-      safeInt(hero.coronationTurns, 0) >= VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired
-    ) {
-      return VICTORY_TYPES.DIPLOMATIC;
-    }
-
+    // 3. DIPLOMATIC victory is abolished (replaced by Pentagon Relic Forge!)
     return null;
   }
 
@@ -1766,12 +2076,16 @@
     SPIRIT_DESCENT_TURNS: SPIRIT_DESCENT_TURNS,
     RELIC_AURA_THRESHOLD: RELIC_AURA_THRESHOLD,
     SPIRIT_RELICS: SPIRIT_RELICS,
+    PENTAGON_RELIC: PENTAGON_RELIC,
     SPIRIT_RELIC_BY_ID: SPIRIT_RELIC_BY_ID,
     MONSTER_TEMPLATES: MONSTER_TEMPLATES,
     CITY_STATE_CONFIG: CITY_STATE_CONFIG,
     CITY_QUEST_TYPES: CITY_QUEST_TYPES,
     CITY_SUB_ACTIONS: CITY_SUB_ACTIONS,
     CITY_STATES: CITY_STATES,
+    RELIC_PART_BY_ID: RELIC_PART_BY_ID,
+    COALITION_CONFIG: COALITION_CONFIG,
+    CENTRAL_RAID_CONFIG: CENTRAL_RAID_CONFIG,
     ACTIONS: ACTIONS,
     AUTO_EXPLORE_STOP_REASONS: AUTO_EXPLORE_STOP_REASONS,
     ENCOUNTER_CHOICES: ENCOUNTER_CHOICES,
@@ -1787,6 +2101,9 @@
     inBounds: inBounds,
     manhattanDist: manhattanDist,
     chebyshevDist: chebyshevDist,
+    monsterOccupiesTile: monsterOccupiesTile,
+    chebyshevDistToEntity: chebyshevDistToEntity,
+    manhattanDistToEntity: manhattanDistToEntity,
     isTilePassable: isTilePassable,
     createSeededRng: createSeededRng,
     getLevelForXp: getLevelForXp,
@@ -1794,7 +2111,10 @@
     getAffinityAdvantage: getAffinityAdvantage,
     computeEquipmentBonuses: computeEquipmentBonuses,
     computeSpiritRelicBonuses: computeSpiritRelicBonuses,
+    heroHasPentagonRelic: heroHasPentagonRelic,
+    computeRelicPartBonuses: computeRelicPartBonuses,
     computeHeroEffectiveStats: computeHeroEffectiveStats,
+    computeHeroCombatPower: computeHeroCombatPower,
     previewSingleHit: previewSingleHit,
     previewClash: previewClash,
     computeHeroScore: computeHeroScore,

@@ -976,7 +976,7 @@ runSuite('5 City-States: Favor, Quests & Suzerain Passives vs Plunder, 25-Turn R
   const pSuz = Engine.getPlayer(st);
   assert.equal(ironAfter.suzerainId, 'paladin', 'Paladin crowned Suzerain of Ironhold');
   assert.equal(pSuz.level, 2, '10 XP (donate) + 25 XP (quest) = 35 XP -> Lv.2 (+1 ATK)');
-  assert.equal(pSuz.atk, atkBeforeSuz + 1 + 2, 'Lv.2 (+1) + Ironhold Suzerain (+2) = +3 ATK');
+  assert.equal(pSuz.atk, atkBeforeSuz + 1 + 2 + 1, 'Lv.2 (+1) + Ironhold Suzerain (+2) + Ironhold Relic Part (+1 at favor 53) = +4 ATK');
   assert.equal(pSuz.maxArmor, armorBeforeSuz + 1, 'Ironhold Suzerain grants +1 MaxArmor');
   assert.ok(
     st.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.DIPLOMACY && b.actorId === 'paladin'),
@@ -1494,6 +1494,18 @@ runSuite('Direct AI Rival Encounter (`RESOLVE_ENCOUNTER`) All 5 Choices & Truce 
   });
   assert.equal(cPass.activeEncounter, null);
   assert.equal(Engine.getPlayer(cPass).hp, Engine.getPlayer(encountered).hp, 'PASS_BY against Explorer rival avoids combat');
+
+  // Stepping adjacent to a Truce Ally or Coalition Partner must NEVER pop up activeEncounter!
+  let alliedWalk = Engine.createInitialState({ seed: 802, playerClassId: 'paladin' });
+  clearAreaAround(alliedWalk, 15, 15, 4);
+  const pAl = Engine.getPlayer(alliedWalk);
+  const rvAl = Engine.getHeroById(alliedWalk, 'ranger');
+  pAl.x = 15; pAl.y = 15;
+  rvAl.x = 17; rvAl.y = 15;
+  pAl.truces.ranger = 20;
+  rvAl.truces.paladin = 20;
+  alliedWalk = Engine.dispatch(alliedWalk, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { direction: 'RIGHT' } });
+  assert.equal(alliedWalk.activeEncounter, null, 'Allied/truced hero adjacent never triggers activeEncounter popup');
 });
 
 // ============================================================================
@@ -1598,23 +1610,28 @@ runSuite('Early Growth Spacing, FEAT 6-Turn Spirit Ascension & DASH_PURSUIT Purs
   assert.equal(asc.status, 'VICTORY', 'wins FEAT upon completing Ascension 6/6');
   assert.equal(asc.winner.victoryType, Types.VICTORY_TYPES.FEAT);
 
-  // Diplomatic 1-away & pre-coronation early warning check (2 suzerain cities + near 3rd city -> CRITICAL DIPLO_IMMINENT & 8-turn coronation!)
-  assert.equal(Types.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired, 8, 'Diplomatic coronation requires 8 turns for fair reaction window');
-  let dipWarn = Engine.createInitialState({ seed: 953, playerClassId: 'paladin' });
-  dipWarn.cityStates[0].favorByHero.diplomat = 60;
-  dipWarn.cityStates[1].favorByHero.diplomat = 60;
-  dipWarn = Engine.dispatch(dipWarn, { type: Types.ACTIONS.REST });
+  // Pentagon Relic Part Unlock (Favor >= 50) & 5-Part Pentagon Forge + PENTAGON_IMMINENT Alert!
+  let pent = Engine.createInitialState({ seed: 953, playerClassId: 'paladin' });
+  for (let ci = 0; ci < 4; ci++) {
+    pent.cityStates[ci].favorByHero.diplomat = 50;
+  }
+  pent = Engine.dispatch(pent, { type: Types.ACTIONS.REST });
+  const dipHero4 = Engine.getHeroById(pent, 'diplomat');
+  assert.equal(dipHero4.relicParts.length, 4, 'diplomat collects 4 city relic parts at favor >= 50');
+  assert.equal(dipHero4.pentagonForged, false, 'pentagon not forged with only 4 parts');
   assert.ok(
-    dipWarn.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.CORONATION_WARNING && b.text.includes('1곳만 더')),
-    '2 suzerain cities emits 1-away Diplomatic Victory early warning broadcast'
+    Types.getVictoryImminenceAlerts(pent).some(a => a.type === 'PENTAGON_IMMINENT' && a.heroId === 'diplomat'),
+    'getVictoryImminenceAlerts emits PENTAGON_IMMINENT when rival holds 4/5 parts'
   );
-  // Now rival builds high favor (within 20 of threshold) in a 3rd city -> escalates to CRITICAL pre-coronation alert!
-  const unownedCity = dipWarn.cityStates.find(c => c.suzerainId !== 'diplomat');
-  unownedCity.favorByHero.diplomat = 28;
-  const dipAlert = Types.getVictoryImminenceAlerts(dipWarn).find(a => a.type === 'DIPLO_IMMINENT' && a.heroId === 'diplomat');
+  pent.cityStates[4].favorByHero.diplomat = 50;
+  pent = Engine.dispatch(pent, { type: Types.ACTIONS.REST });
+  const dipHero5 = Engine.getHeroById(pent, 'diplomat');
+  assert.equal(dipHero5.relicParts.length, 5, 'diplomat collects 5th city relic part');
+  assert.equal(dipHero5.pentagonForged, true, 'pentagon forged automatically upon collecting 5/5 parts');
+  assert.ok(Types.heroHasPentagonRelic(dipHero5), 'heroHasPentagonRelic returns true after forge');
   assert.ok(
-    dipAlert && dipAlert.severity === 'CRITICAL' && dipAlert.nearCityName,
-    'getVictoryImminenceAlerts escalates 2-city + high-favor 3rd city rival to CRITICAL DIPLO_IMMINENT'
+    pent.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.PENTAGON_FORGE),
+    'PENTAGON_FORGE broadcast emitted upon 5-part merge'
   );
 
   // 11C. DASH_PURSUIT: 3-Tile Extended Pursuit Strike vs Wounded Rival + Ruins Cooldown Bonus!
@@ -1642,6 +1659,190 @@ runSuite('Early Growth Spacing, FEAT 6-Turn Spirit Ascension & DASH_PURSUIT Purs
   assert.ok(dash.lastCombatResult && dash.lastCombatResult.mode === 'DASH_PURSUIT', 'immediately clashed on pursuit arrival');
   // Standing on RUINS grants -1 extra cooldown tick at end of turn (5 - 2 = 3)!
   assert.equal(pAfterDash.dashCooldown, 3, 'RUINS stone road accelerates dashCooldown recovery (4 -> 3)');
+});
+
+// ============================================================================
+// 12. Coalition Diplomatic Offers, Joint Assist Strike, Central Raid & Dragon Soul
+// ============================================================================
+runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut & Dragon Soul Buff', () => {
+  // 12A. Line-of-Sight Gated Bidirectional Coalition Offer + 25-Turn Pact Maintenance + Cooldown Anti-Spam + Joint Assist Strike!
+  let co = Engine.createInitialState({ seed: 960, playerClassId: 'paladin' });
+  clearAreaAround(co, 15, 15, 4);
+  const pCo = Engine.getPlayer(co);
+  const allyCo = Engine.getHeroById(co, 'ranger');
+  const farHiddenHero = Engine.getHeroById(co, 'rogue');
+  const bossThreat = Engine.getHeroById(co, 'berserker');
+  pCo.x = 15; pCo.y = 15;
+  allyCo.x = 16; allyCo.y = 14;
+  farHiddenHero.x = 32; farHiddenHero.y = 32;
+  co.grid[32] = co.grid[32].slice();
+  co.grid[32][32] = Object.assign({}, co.grid[32][32], { fog: Types.FOG_STATES.UNEXPLORED });
+  bossThreat.x = 16; bossThreat.y = 15;
+  bossThreat.spiritRelics = [Types.SPIRIT_RELIC_BY_ID.relic_ignis_fang, Types.SPIRIT_RELIC_BY_ID.relic_aegis_crown];
+  bossThreat.hasRelicAura = true;
+  bossThreat.hp = 60; bossThreat.maxHp = 60;
+
+  // Out-of-sight rival CANNOT be sent a coalition offer!
+  const rejectedOutOfSight = Engine.dispatch(co, {
+    type: Types.ACTIONS.SEND_COALITION_OFFER,
+    payload: { partnerId: 'rogue', targetType: 'HERO', targetId: 'berserker' }
+  });
+  assert.equal(Engine.getPlayer(rejectedOutOfSight).coalitionPact, null, 'Cannot send coalition offer to hero outside line of sight');
+
+  // Visible rival within line of sight CAN form a 25-turn coalition pact!
+  const turnBeforeSend = co.turn;
+  co = Engine.dispatch(co, {
+    type: Types.ACTIONS.SEND_COALITION_OFFER,
+    payload: { partnerId: 'ranger', targetType: 'HERO', targetId: 'berserker' }
+  });
+  assert.equal(co.turn, turnBeforeSend, 'SEND_COALITION_OFFER does not consume a turn');
+  assert.ok(Engine.getPlayer(co).coalitionPact && Engine.getPlayer(co).coalitionPact.partnerId === 'ranger', 'Coalition pact formed with visible ally');
+  assert.equal(Engine.getPlayer(co).coalitionPact.turnsLeft, 25, 'Coalition pact maintained for 25 turns');
+  assert.ok(co.playerCoalitionOfferCooldown >= 40, 'Global offer anti-spam cooldown applied');
+
+  // Verify Joint Assist Strike triggers when attacking coalition target with partner within 3 tiles!
+  co = Engine.dispatch(co, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: 1, dy: 0 } });
+  assert.ok(co.lastCombatResult && co.lastCombatResult.assistStrike, 'Joint Assist Strike recorded in lastCombatResult');
+  assert.equal(co.lastCombatResult.assistStrike.partnerId, 'ranger', 'Partner ranger delivered assist strike');
+
+  // Verify RESPOND_COALITION_OFFER (AI -> Player)
+  let coOffer = Engine.createInitialState({ seed: 961, playerClassId: 'paladin' });
+  coOffer.activeCoalitionOffer = {
+    senderId: 'archmage',
+    senderName: '별읽는 이졸데',
+    targetType: 'HERO',
+    targetId: 'berserker',
+    targetName: '선혈의 도끼 카르간',
+    reasonText: '테스트 밀서',
+    turn: coOffer.turn
+  };
+  const tBeforeResp = coOffer.turn;
+  coOffer = Engine.dispatch(coOffer, { type: Types.ACTIONS.RESPOND_COALITION_OFFER, payload: { accept: true } });
+  assert.equal(coOffer.turn, tBeforeResp, 'RESPOND_COALITION_OFFER does not consume a turn');
+  assert.equal(coOffer.activeCoalitionOffer, null, 'activeCoalitionOffer cleared after response');
+  assert.ok(Engine.getPlayer(coOffer).coalitionPact && Engine.getPlayer(coOffer).coalitionPact.partnerId === 'archmage');
+
+  // 12B. Late-Game T125 Raid Warning -> T140 2x2 Stationary Bahamut Spawn -> No Raid Spam When Far -> Stationary Breath/Charge!
+  let raid = Engine.createInitialState({ seed: 962, playerClassId: 'paladin' });
+  const pRaid = Engine.getPlayer(raid);
+  clearAreaAround(raid, 2, 2, 2);
+  pRaid.x = 2; pRaid.y = 2; // Far from center (17,17)
+  raid.turn = 124;
+  raid.activeEncounter = null;
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
+  assert.equal(raid.turn, 125);
+  assert.equal(raid.centralRaid.status, 'WARNING', 'T125 triggers Central Raid WARNING (not too early)');
+
+  raid.turn = 139;
+  raid.activeEncounter = null;
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
+  assert.equal(raid.turn, 140);
+  assert.equal(raid.centralRaid.status, 'ACTIVE', 'T140 spawns Central Raid Bahamut (ACTIVE)');
+  assert.equal(raid.activeCoalitionOffer, null, 'Far player at (2,2) receives ZERO Bahamut coalition spam!');
+
+  const bahamut = raid.monsters.find(m => m.category === 'CENTRAL_RAID');
+  assert.ok(bahamut && bahamut.x === 17 && bahamut.y === 17 && bahamut.hp === 160, 'Bahamut spawns at central 2x2 anchor (17,17) with 160 HP');
+  assert.equal(bahamut.footprintWidth, 2, 'Bahamut occupies 2x2 width');
+  assert.equal(bahamut.footprintHeight, 2, 'Bahamut occupies 2x2 height');
+  // All 4 tiles of the 2x2 throne `(17,17), (18,17), (17,18), (18,18)` resolve to Bahamut!
+  for (const [tx, ty] of [[17, 17], [18, 17], [17, 18], [18, 18]]) {
+    const ent = Engine.getEntityAt(raid, tx, ty);
+    assert.ok(ent && ent.id === bahamut.id, `Bahamut occupies 2x2 tile (${tx},${ty})`);
+  }
+  assert.ok(raid.centralRaid.telegraph && raid.centralRaid.telegraph.type === 'BREATH', 'First telegraph is BREATH');
+
+  // Step 1 turn -> BREATH executes and CHARGE telegraph is scheduled!
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
+  assert.ok(raid.centralRaid.lastEvent && raid.centralRaid.lastEvent.type === 'BREATH', 'BREATH executed on next turn');
+  assert.ok(raid.centralRaid.telegraph && raid.centralRaid.telegraph.type === 'CHARGE', 'Second telegraph is CHARGE');
+
+  // Step 1 turn -> CHARGE executes AND Bahamut remains anchored at (17,17) without running away!
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
+  assert.ok(raid.centralRaid.lastEvent && raid.centralRaid.lastEvent.type === 'CHARGE', 'CHARGE executed on next turn');
+  const bAfterCharge = raid.monsters.find(m => m.category === 'CENTRAL_RAID');
+  assert.equal(bAfterCharge.x, 17, 'Bahamut stays anchored at center X=17 even after CHARGE pattern');
+  assert.equal(bAfterCharge.y, 17, 'Bahamut stays anchored at center Y=17 even after CHARGE pattern');
+
+  // 12C. Attacking any edge of the 2x2 Bahamut (e.g. from (19,18) into bottom-right tile (18,18)) triggers Last-Hit Dragon Soul Buff!
+  const bLive = raid.monsters.find(m => m.category === 'CENTRAL_RAID');
+  const pSlay = Engine.getPlayer(raid);
+  clearAreaAround(raid, 18, 18, 3);
+  raid.monsters.push(bLive);
+  pSlay.x = 19;
+  pSlay.y = 18; // Adjacent to bottom-right tile (18,18) of 2x2 Bahamut at (17,17)!
+  pSlay.hp = 18;
+  bLive.hp = 1;
+  bLive.armor = 0;
+  raid.activeEncounter = null;
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -1, dy: 0 } });
+  const pDragon = Engine.getPlayer(raid);
+  assert.equal(raid.centralRaid.status, 'SLAIN', 'Central Raid status becomes SLAIN on Bahamut death via 2x2 tile hit');
+  assert.equal(pDragon.dragonSoulTurns, 15, 'Killer receives 15-turn Dragon Soul buff');
+  assert.equal(pDragon.hp, pDragon.maxHp, 'Dragon Soul awakens with 100% full HP');
+  assert.equal(pDragon.armor, pDragon.maxArmor, 'Dragon Soul awakens with 100% full Armor');
+  assert.equal(pDragon.shield, true, 'Dragon Soul grants Divine Shield');
+  assert.ok(raid.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.DRAGON_SOUL), 'DRAGON_SOUL broadcast emitted');
+
+  // Verify 2x Speed (1st pure move in turn does NOT advance turn; 2nd move advances turn!)
+  const turnBeforeSwift = raid.turn;
+  const adjDir = Types.CARDINAL_DIRS.find(d => {
+    const nx = pDragon.x + d.dx;
+    const ny = pDragon.y + d.dy;
+    return Types.inBounds(nx, ny, raid.width, raid.height) &&
+      Types.isTilePassable(raid.grid[ny][nx].tileId) &&
+      !Engine.getEntityAt(raid, nx, ny);
+  });
+  assert.ok(adjDir, 'Found adjacent empty passable tile for swift move test');
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: adjDir.dx, dy: adjDir.dy } });
+  assert.equal(raid.turn, turnBeforeSwift, '1st pure move with Dragon Soul is FREE (does not advance world turn)');
+  assert.equal(Engine.getPlayer(raid).freeMoveUsedThisTurn, true, 'freeMoveUsedThisTurn marked true');
+
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -adjDir.dx, dy: -adjDir.dy } });
+  assert.equal(raid.turn, turnBeforeSwift + 1, '2nd move advances world turn normally');
+  assert.equal(Engine.getPlayer(raid).freeMoveUsedThisTurn, false, 'freeMoveUsedThisTurn reset at end of turn');
+
+  // 12D. AI Dragonlord Apex Hunt Mode: AI with `dragonSoulTurns > 0` ignores nearby wild monsters & zero-pause hunts the nearest hero 2 tiles/turn!
+  let aiHunt = Engine.createInitialState({ seed: 963, playerClassId: 'paladin' });
+  for (const h of aiHunt.heroes) {
+    if (!h.isPlayer) { h.x = 2; h.y = 2; }
+  }
+  clearAreaAround(aiHunt, 18, 18, 10);
+  const pPrey = Engine.getPlayer(aiHunt);
+  const aiLord = Engine.getHeroById(aiHunt, 'berserker');
+  pPrey.x = 24; pPrey.y = 18; // 8 tiles right of AI Dragonlord at (16, 18)
+  aiLord.x = 16; aiLord.y = 18;
+  aiLord.dragonSoulTurns = 12;
+  aiLord.dashCooldown = 3; // Force pure 2-tile foot pursuit check
+  // Place a tempting wild goblin 1 tile left of AI Dragonlord at (15, 18) — AI Dragonlord must NOT farm it!
+  const temptGob = Types.MONSTER_TEMPLATES.goblin_scout;
+  aiHunt.monsters = [{
+    id: 'tempt_goblin',
+    entityType: 'MONSTER',
+    type: 'MONSTER',
+    isMonster: true,
+    templateId: temptGob.id,
+    name: temptGob.name,
+    tier: 1,
+    spriteFrame: temptGob.spriteFrame,
+    category: 'WILD',
+    footprintWidth: 1,
+    footprintHeight: 1,
+    x: 15,
+    y: 18,
+    atk: 3,
+    armor: 0,
+    maxArmor: 0,
+    hp: 7,
+    maxHp: 7,
+    shield: false,
+    keywords: [],
+    goldReward: 18,
+    xpReward: 18
+  }];
+  aiHunt = Engine.dispatch(aiHunt, { type: Types.ACTIONS.REST });
+  const lordAfter = Engine.getHeroById(aiHunt, 'berserker');
+  assert.equal(lordAfter.x, 18, 'AI Dragonlord moved 2 full tiles directly toward nearest hero without pausing or farming goblin');
+  assert.equal(aiHunt.monsters.some(m => m.id === 'tempt_goblin' && m.hp > 0), true, 'AI Dragonlord ignored adjacent farming goblin');
 });
 
 console.log(`\nALL ${passedSuites} CORE ENGINE TEST SUITES PASSED (100% Deterministic Contract Verified)!`);
