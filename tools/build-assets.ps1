@@ -14,8 +14,10 @@ $srcDir = Join-Path $rootDir "src"
 
 $tilesetRawPath = Join-Path $assetsDir "tileset_raw.png"
 $spritesheetRawPath = Join-Path $assetsDir "spritesheet_raw.png"
+$spritesheetExtRawPath = Join-Path $assetsDir "spritesheet_ext_raw.png"
 $tilesetCleanPath = Join-Path $assetsDir "tileset_clean.png"
 $spritesheetCleanPath = Join-Path $assetsDir "spritesheet_clean.png"
+$spritesheetExtCleanPath = Join-Path $assetsDir "spritesheet_ext_clean.png"
 $bundleOutPath = Join-Path $srcDir "assets-bundle.js"
 
 $csharp = @"
@@ -346,9 +348,28 @@ for ($i = 0; $i -lt 16; $i++) {
     }
 }
 
+Write-Host "[2b/4] Cleaning spritesheet_ext_clean.png (384x384, 96x96 x 16)..."
+$extB64 = ""
+if (Test-Path $spritesheetExtRawPath) {
+    $extDensities = [PixelPipeline]::BuildSpritesheetClean($spritesheetExtRawPath, $spritesheetExtCleanPath)
+    [PixelPipeline]::VerifyPngHeaderAndIhdr($spritesheetExtCleanPath, 384, 384)
+    for ($i = 0; $i -lt 16; $i++) {
+        $ed = [Math]::Round($extDensities[$i], 2)
+        Write-Host ("  Ext Sprite Frame [{0,2}] Opaque Density: {1,5:F2}%" -f $i, $ed)
+        if ($ed -lt 5.0 -or $ed -gt 90.0) {
+            throw "Ext sprite frame $i density $ed% out of required [5%, 90%] range!"
+        }
+    }
+    $extB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($spritesheetExtCleanPath))
+}
+
 Write-Host "[3/3] Packing Zero-CORS UMD bundle src/assets-bundle.js..."
 $tileB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($tilesetCleanPath))
 $spriteB64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($spritesheetCleanPath))
+$extEntryJs = ""
+if ($extB64 -ne "") {
+    $extEntryJs = ",`n      spritesheet_ext_clean: { width: 384, height: 384, dataUri: `"data:image/png;base64,$extB64`" }"
+}
 
 $bundleJs = @"
 /**
@@ -372,9 +393,10 @@ $bundleJs = @"
   return {
     TILESET_CONFIG: { frameWidth: 64, frameHeight: 64, columns: 4, rows: 4 },
     SPRITE_CONFIG: { frameWidth: 96, frameHeight: 96, columns: 4, rows: 4 },
+    SPRITE_EXT_CONFIG: { frameWidth: 96, frameHeight: 96, columns: 4, rows: 4 },
     PNG_TEXTURES: {
       tileset_clean: { width: 256, height: 256, dataUri: "data:image/png;base64,$tileB64" },
-      spritesheet_clean: { width: 384, height: 384, dataUri: "data:image/png;base64,$spriteB64" }
+      spritesheet_clean: { width: 384, height: 384, dataUri: "data:image/png;base64,$spriteB64" }$extEntryJs
     }
   };
 });

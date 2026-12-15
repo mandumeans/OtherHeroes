@@ -271,8 +271,9 @@
       };
     }
 
-    // 1-Second Combat Preview for visible AI Rival or Monster/Dragon
-    if (player && player.alive && fog === T.FOG_STATES.VISIBLE && (rival || monster)) {
+    // 1-Second Combat Preview for visible AI Rival or Monster/Dragon (Hidden Boss always previewable!)
+    var canPreviewHiddenBoss = Boolean(!rival && monster && monster.category === 'HIDDEN_BOSS');
+    if (player && player.alive && (fog === T.FOG_STATES.VISIBLE || canPreviewHiddenBoss) && (rival || monster)) {
       var pCombatant = normalizeHeroCombatant(player, T);
       var targetCombatant = rival ? normalizeHeroCombatant(rival, T) : normalizeMonsterCombatant(monster, T);
       var assistHero = null;
@@ -305,9 +306,12 @@
         lootHint = '장비 ' + gCount + '종 100% 흡수 · 영물 ' + rCount + '개(50% 강탈/50% 증발) · +' + stealGold + 'G' + (bounty > 0 ? ' + 현상금 ' + bounty + 'G' : '');
       } else if (monster) {
         var isRaid = monster.category === 'CENTRAL_RAID';
+        var isHiddenVamp = monster.category === 'HIDDEN_BOSS';
         var isBoss = monster.category === 'WORLD_BOSS' || monster.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
         lootHint = '+' + T.safeInt(monster.goldReward, 20) + 'G · +' + T.safeInt(monster.xpReward, 20) + 'XP' +
-          (isRaid ? ' · 🔥 막타 시 15턴 용신의 화신 각성!' : (isBoss ? ' · 고급장비 확정 + 👑 보스 수호 영물 획득!' : ' · 장비 드랍 ' + Math.round((monster.gearDropChance || 0) * 100) + '%'));
+          (isHiddenVamp
+            ? ' · 🩸 영구 ⚔️+10 ❤️+25 · +1,000점! ⚠️ 초고난도 히든 챌린지: 펜타곤·다수 영물·용신 버프 없이는 즉사 위험!'
+            : (isRaid ? ' · 🔥 막타 시 22턴 용신의 화신 각성!' : (isBoss ? ' · 고급장비 확정 + 👑 보스 수호 영물 획득!' : ' · 장비 드랍 ' + Math.round((monster.gearDropChance || 0) * 100) + '%')));
       }
       if (clash.assistStrike) {
         lootHint = '🤝 연합 협공(+지원타 ' + (clash.assistStrike.hpDamage + clash.assistStrike.armorDamage) + ') · ' + lootHint;
@@ -317,7 +321,7 @@
         isRival: Boolean(rival),
         targetId: rival ? rival.id : monster.id,
         targetName: rival ? (rival.fullName || rival.name) : monster.name,
-        targetClass: rival ? rival.className : (monster.category === 'CENTRAL_RAID' ? '중앙 재앙 레이드' : (monster.category === 'WORLD_BOSS' ? '고대 월드보스' : '야생 몬스터')),
+        targetClass: rival ? rival.className : (monster.category === 'HIDDEN_BOSS' ? '혈월의 진조 (히든 보스)' : (monster.category === 'CENTRAL_RAID' ? '중앙 재앙 레이드' : (monster.category === 'WORLD_BOSS' ? '고대 월드보스' : '야생 몬스터'))),
         targetLevel: rival ? T.safeInt(rival.level, 1) : T.safeInt(monster.tier, 1),
         spriteFrame: T.safeInt(rival ? rival.spriteFrame : monster.spriteFrame, 8),
         playerRoleLabel: T.COMBAT_ROLE_LABELS[player.combatRole] || '',
@@ -502,10 +506,15 @@
         this.unitViewMap = {};
         this.relicBeaconMap = {};
         this.auraBeaconMap = {};
+        this.dragonSoulFxMap = {};
+        this.hiddenBossFx = null;
         this.powerRangeMarkers = [];
         this.currentState = null;
         this.prevEntityPositions = {};
         this.lastAnimatedCombatKey = null;
+        this.lastAnimatedBahamutSlainTurn = -1;
+        this.lastAnimatedHiddenBossSpawnTurn = -1;
+        this.lastAnimatedHiddenBossSlainTurn = -1;
         this.activeTerminalSequence = null;
         this.targetingHeroPower = false;
         this.hoveredTile = { x: -1, y: -1 };
@@ -567,6 +576,11 @@
 
         this.raidTelegraphPool = [];
         this.lastAnimatedRaidEventTurn = -1;
+        this.lastAnimatedBahamutSlainTurn = -1;
+        this.lastAnimatedHiddenBossSpawnTurn = -1;
+        this.lastAnimatedHiddenBossSlainTurn = -1;
+        this.dragonSoulFxMap = {};
+        this.hiddenBossFx = null;
         // Centered on the 2x2 Central Raid Throne `(17..18, 17..18)` -> pixel `(18 * TILE_SIZE, 18 * TILE_SIZE)`
         this.raidWarningRing = this.add.circle(18 * TILE_SIZE, 18 * TILE_SIZE, 112);
         this.raidWarningRing.setStrokeStyle(3.6, 0xef4444, 0.8);
@@ -1002,6 +1016,12 @@
         // 5. Units (Player, Visible AI Rivals, Visible Monsters & Dragons) + Hearthstone Badges
         this.syncUnits(state, player, T);
 
+        // 5b. Continuous Dragon Soul Avatar Aura FX for visible heroes / player
+        this.syncDragonSoulAuras(state, player, T);
+
+        // 5c. Hidden Boss Blood-Moon Aura & Slain Sequence
+        this.syncHiddenBossVisuals(state, T);
+
         // 6. Camera follow & Combat Bump Choreography
         if (player) {
           if (!this.initialCameraCentered || opts.forceCenter) {
@@ -1127,29 +1147,34 @@
             entry.bg.setStrokeStyle(1.5, 0xe05252, 0.95);
             entry.titleTxt.setText('🔥 ' + shortCityName + ' [폐허]');
             entry.titleTxt.setColor('#fca5a5');
-            entry.subTxt.setText('재건 ' + T.safeInt(city.ruinedTurnsLeft, 0) + '턴 남음');
+            entry.subTxt.setVisible(true);
+            entry.subTxt.setText('재건 ' + T.safeInt(city.ruinedTurnsLeft, 0) + 'T');
             entry.subTxt.setColor('#f87171');
+            entry.titleTxt.setPosition(0, -5);
+            entry.subTxt.setPosition(0, 5);
           } else {
             var suzHero = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
             var isMySuz = Boolean(player && city.suzerainId === player.id);
-            var myFavor = player && city.favorByHero ? T.safeInt(city.favorByHero[player.id], 0) : 0;
 
             var isCoronationActive = Boolean(suzHero && !isMySuz && T.safeInt(suzHero.coronationTurns, 0) > 0);
-            entry.bg.setStrokeStyle(isCoronationActive ? 2.4 : 1.8, isMySuz ? 0x48c78e : (isCoronationActive ? 0xef4444 : borderColor), 0.96);
-            entry.titleTxt.setText((isCoronationActive ? '🚨 ' : '🏰 ') + shortCityName);
+            entry.bg.setStrokeStyle(isCoronationActive ? 2.2 : 1.6, isMySuz ? 0x48c78e : (isCoronationActive ? 0xef4444 : borderColor), 0.94);
+            entry.titleTxt.setText((isCoronationActive ? '🚨 ' : '') + shortCityName);
             entry.titleTxt.setColor(isCoronationActive ? '#fecaca' : '#fef08a');
 
             if (suzHero) {
-              entry.subTxt.setText('👑 ' + suzHero.name + ' (' + myFavor + ')');
+              entry.subTxt.setVisible(true);
+              entry.subTxt.setText('👑 ' + suzHero.name);
               entry.subTxt.setColor(isMySuz ? '#6ee7b7' : '#fcd34d');
+              entry.titleTxt.setPosition(0, -5);
+              entry.subTxt.setPosition(0, 5);
             } else {
-              entry.subTxt.setText('중립 · 우호 ' + myFavor + '/40');
-              entry.subTxt.setColor('#cbd5e1');
+              entry.subTxt.setVisible(false);
+              entry.titleTxt.setPosition(0, 0);
             }
           }
 
-          var reqWidth = Math.max(92, Math.max(entry.titleTxt.width, entry.subTxt.width) + 14);
-          entry.bg.setSize(reqWidth, 27);
+          var reqWidth = Math.max(70, Math.max(entry.titleTxt.width, entry.subTxt.visible ? entry.subTxt.width : 0) + 14);
+          entry.bg.setSize(reqWidth, (city.isRuined || suzHero) ? 24 : 18);
         }
 
         var keys = Object.keys(this.cityBannerMap);
@@ -1232,11 +1257,13 @@
           var suzCnt = T.safeInt(h.suzerainCount, 0);
           var corTurns = T.safeInt(h.coronationTurns, 0);
           var ascTurns = T.safeInt(h.ascensionTurns, 0);
+          var dsTurns = T.safeInt(h.dragonSoulTurns, 0);
           var hasAura = Boolean(
             h.hasRelicAura ||
             relicCount >= T.RELIC_AURA_THRESHOLD ||
             corTurns > 0 ||
             ascTurns > 0 ||
+            dsTurns > 0 ||
             suzCnt >= 2
           );
           if (!hasAura) continue;
@@ -1282,7 +1309,11 @@
 
           var corReqB = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.DIPLOMATIC && T.VICTORY_CONFIG.DIPLOMATIC.coronationTurnsRequired) || 8;
           var ascReqB = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.FEAT && T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired) || 6;
-          if (corTurns > 0) {
+          if (dsTurns > 0) {
+            entry.waveRing.setStrokeStyle(2.8, 0xf97316, 0.95);
+            entry.lblTxt.setText('🐉용신각성: ' + h.name + '(' + dsTurns + 'T)');
+            entry.lblTxt.setColor('#fde68a');
+          } else if (corTurns > 0) {
             entry.waveRing.setStrokeStyle(2.6, 0xef4444, 0.95);
             entry.lblTxt.setText('🚨대관식: ' + h.name + '(' + corTurns + '/' + corReqB + ')');
             entry.lblTxt.setColor('#fecaca');
@@ -1437,14 +1468,15 @@
           if (!mon || mon.alive === false || (typeof mon.hp === 'number' && mon.hp <= 0)) continue;
 
           var isRaidBoss = mon.category === 'CENTRAL_RAID';
+          var isHiddenBoss = mon.category === 'HIDDEN_BOSS';
           var mCell = getTileCell(state, mon.x, mon.y);
           var mFog = getTileFog(state, mon.x, mon.y, mCell);
-          if (!isRaidBoss && mFog !== T.FOG_STATES.VISIBLE) continue;
+          if (!isRaidBoss && !isHiddenBoss && mFog !== T.FOG_STATES.VISIBLE) continue;
 
           var mKey = 'mon_' + (mon.id || (mon.x + '_' + mon.y));
           activeKeys[mKey] = true;
           var mView = this.getOrCreateUnitView(mKey);
-          var isBoss = isRaidBoss || mon.category === 'WORLD_BOSS' || mon.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
+          var isBoss = isRaidBoss || isHiddenBoss || mon.category === 'WORLD_BOSS' || mon.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
           var isVault = mon.category === 'VAULT_GUARD';
 
           var fwM = isRaidBoss ? Math.max(2, T.safeInt(mon.footprintWidth, 2)) : 1;
@@ -1453,35 +1485,54 @@
           var unitWorldY = (mon.y + fhM * 0.5) * TILE_SIZE;
 
           mView.container.setPosition(unitWorldX, unitWorldY);
-          mView.container.setDepth(isRaidBoss ? 24 : (isBoss || isVault ? 23 : 20));
+          mView.container.setDepth(isRaidBoss ? 24 : (isHiddenBoss ? 25 : (isBoss || isVault ? 23 : 20)));
           mView.container.setVisible(true);
 
-          mView.tokenFrame.setRadius(isRaidBoss ? 58 : (isBoss ? 26 : (isVault ? 24 : 22)));
-          mView.tokenFrame.setStrokeStyle(isRaidBoss ? 4.2 : (isBoss ? 2.8 : (isVault ? 2.4 : 1.8)), isRaidBoss ? 0xdc2626 : (isBoss ? 0xef4444 : (isVault ? 0xfbbf24 : 0x64748b)), 0.96);
+          mView.tokenFrame.setRadius(isRaidBoss ? 58 : (isHiddenBoss ? 32 : (isBoss ? 26 : (isVault ? 24 : 22))));
+          mView.tokenFrame.setStrokeStyle(
+            isRaidBoss ? 4.2 : (isHiddenBoss ? 3.5 : (isBoss ? 2.8 : (isVault ? 2.4 : 1.8))),
+            isHiddenBoss ? 0xe11d48 : (isRaidBoss ? 0xdc2626 : (isBoss ? 0xef4444 : (isVault ? 0xfbbf24 : 0x64748b))),
+            0.96
+          );
 
           mView.sprite.setFrame(T.clamp(mon.spriteFrame, 0, 15));
-          mView.sprite.setDisplaySize(isRaidBoss ? 124 : (isBoss ? 60 : (isVault ? 54 : 50)), isRaidBoss ? 124 : (isBoss ? 60 : (isVault ? 54 : 50)));
-          mView.sprite.clearTint();
-
-          var mCombat = normalizeMonsterCombatant(mon, T);
-          mView.shieldRing.setRadius(isRaidBoss ? 60 : 26);
-          mView.shieldRing.setVisible(mCombat.shield);
-          mView.auraRing.setRadius(isRaidBoss ? 66 : 29);
-          mView.auraRing.setVisible(isBoss || isVault);
-          if (isBoss || isVault) {
-            mView.auraRing.setStrokeStyle(isRaidBoss ? 3.8 : 2.4, isRaidBoss ? 0xef4444 : (isBoss ? 0xfbbf24 : 0xe879f9), 0.92);
+          mView.sprite.setDisplaySize(
+            isRaidBoss ? 124 : (isHiddenBoss ? 72 : (isBoss ? 60 : (isVault ? 54 : 50))),
+            isRaidBoss ? 124 : (isHiddenBoss ? 72 : (isBoss ? 60 : (isVault ? 54 : 50)))
+          );
+          if (isHiddenBoss) {
+            mView.sprite.setTint(0xfda4af);
+          } else {
+            mView.sprite.clearTint();
           }
 
-          var nameOffsetY = isRaidBoss ? -64 : -32;
+          var mCombat = normalizeMonsterCombatant(mon, T);
+          mView.shieldRing.setRadius(isRaidBoss ? 60 : (isHiddenBoss ? 34 : 26));
+          mView.shieldRing.setVisible(mCombat.shield);
+          mView.auraRing.setRadius(isRaidBoss ? 66 : (isHiddenBoss ? 38 : 29));
+          mView.auraRing.setVisible(isBoss || isVault);
+          if (isBoss || isVault) {
+            mView.auraRing.setStrokeStyle(
+              isRaidBoss ? 3.8 : (isHiddenBoss ? 3.2 : 2.4),
+              isHiddenBoss ? 0xbe123c : (isRaidBoss ? 0xef4444 : (isBoss ? 0xfbbf24 : 0xe879f9)),
+              0.92
+            );
+          }
+
+          var nameOffsetY = isRaidBoss ? -64 : (isHiddenBoss ? -40 : -32);
           mView.nameBg.setPosition(0, nameOffsetY);
           mView.nameTxt.setPosition(0, nameOffsetY);
-          if (isBoss || isVault || mon.category === 'CAMP') {
+          if (isBoss || isVault) {
             mView.nameBg.setVisible(true);
             mView.nameTxt.setVisible(true);
-            mView.nameTxt.setText(isRaidBoss ? '🔥 심연의 재앙룡 바하무트 (2×2)' : (isBoss ? '🐉 적룡 보스' : (isVault ? '👑 비고 수호자' : '⛺ ' + (mon.name || '우두머리').slice(0, 6))));
-            mView.nameTxt.setColor(isBoss ? '#fca5a5' : (isVault ? '#fde68a' : '#fdba74'));
-            mView.nameBg.setStrokeStyle(1.4, isBoss ? 0xef4444 : (isVault ? 0xd4af37 : 0xf97316), 0.94);
-            mView.nameBg.setSize(Math.max(isRaidBoss ? 118 : 56, mView.nameTxt.width + 12), isRaidBoss ? 16 : 13);
+            mView.nameTxt.setText(
+              isHiddenBoss ? '🦇 진조 노스페라투 [히든]' :
+              (isRaidBoss ? '🔥 심연의 재앙룡 바하무트 (2×2)' :
+              (isBoss ? '🐉 적룡 보스' : '👑 비고 수호자'))
+            );
+            mView.nameTxt.setColor(isHiddenBoss ? '#fda4af' : (isBoss ? '#fca5a5' : '#fde68a'));
+            mView.nameBg.setStrokeStyle(1.4, isHiddenBoss ? 0xe11d48 : (isBoss ? 0xef4444 : 0xd4af37), 0.94);
+            mView.nameBg.setSize(Math.max(isRaidBoss ? 118 : (isHiddenBoss ? 124 : 56), mView.nameTxt.width + 12), isRaidBoss ? 16 : 13);
           } else {
             mView.nameBg.setVisible(false);
             mView.nameTxt.setVisible(false);
@@ -1565,10 +1616,7 @@
             hView.auraRing.setStrokeStyle(hasDragonSoul ? 3.2 : 2.5, hasDragonSoul ? 0xf97316 : (T.safeInt(hero.ascensionTurns, 0) > 0 ? 0xef4444 : 0xd946ef), 0.95);
           }
 
-          var prefix = isMe ? '⭐' : (truceLeft > 0 ? '🤝' : (bounty >= 100 ? '💀' : ''));
-          var winTag = hasDragonSoul
-            ? ' 🔥용신'
-            : (T.safeInt(hero.ascensionTurns, 0) > 0 ? ' 🚨각성' : '');
+          var prefix = hasDragonSoul ? '🔥 ' : (truceLeft > 0 ? '🤝 ' : (bounty >= 100 ? '💀 ' : ''));
           hView.nameBg.setPosition(0, -32);
           hView.nameTxt.setPosition(0, -32);
           hView.lvlOrb.setPosition(-20, -18);
@@ -1578,7 +1626,7 @@
           hView.armorTxt.setPosition(21, -18);
           hView.nameBg.setVisible(true);
           hView.nameTxt.setVisible(true);
-          hView.nameTxt.setText(prefix + hero.name + (relicCnt > 0 ? ' 👑' + relicCnt : '') + winTag);
+          hView.nameTxt.setText(prefix + hero.name);
           hView.nameTxt.setColor(isMe ? '#6ee7b7' : (truceLeft > 0 ? '#93c5fd' : (bounty >= 100 ? '#fca5a5' : '#fde68a')));
           hView.nameBg.setStrokeStyle(1.2, isMe ? 0x48c78e : (truceLeft > 0 ? 0x5aa9e6 : 0xd4af37), 0.95);
           hView.nameBg.setSize(Math.max(54, hView.nameTxt.width + 10), 13);
@@ -1797,7 +1845,11 @@
           this.raidTelegraphPool[j].setVisible(false);
         }
 
-        if (raid.lastEvent && raid.lastEvent.turn && raid.lastEvent.turn !== this.lastAnimatedRaidEventTurn) {
+        if (raid.lastEvent && raid.lastEvent.type === 'SLAIN' && raid.lastEvent.turn && raid.lastEvent.turn !== this.lastAnimatedBahamutSlainTurn) {
+          this.lastAnimatedBahamutSlainTurn = raid.lastEvent.turn;
+          this.lastAnimatedRaidEventTurn = raid.lastEvent.turn;
+          this.playBahamutDeathSequence(raid.lastEvent, state, T);
+        } else if (raid.lastEvent && raid.lastEvent.turn && raid.lastEvent.turn !== this.lastAnimatedRaidEventTurn) {
           this.lastAnimatedRaidEventTurn = raid.lastEvent.turn;
           var audio = getAudio();
           if (raid.lastEvent.type === 'BREATH') {
@@ -1857,6 +1909,337 @@
               this.spawnFloatingText(kx, ky - 16, '💥 돌진 넉백!', '#f472b6', 0);
             }
           }
+        }
+      }
+
+      playBahamutDeathSequence(ev, state, T) {
+        var self = this;
+        var audio = getAudio();
+        if (audio && audio.playBahamutCollapse) audio.playBahamutCollapse();
+        this.cameras.main.shake(520, 0.009);
+
+        var fw = Math.max(1, T.safeInt(ev.footprintWidth, 2));
+        var fh = Math.max(1, T.safeInt(ev.footprintHeight, 2));
+        var wx = (ev.x + fw * 0.5) * TILE_SIZE;
+        var wy = (ev.y + fh * 0.5) * TILE_SIZE;
+
+        var deathShadow = this.add.ellipse(wx, wy + 26, 108, 36, 0x000000, 0.58);
+        deathShadow.setDepth(32);
+
+        var bossFrame = ev.spriteFrame !== undefined ? ev.spriteFrame : T.SPRITE_FRAMES.MONSTER_DRAGON;
+        var deathSprite = this.add.sprite(wx, wy, 'spritesheet_clean', bossFrame);
+        deathSprite.setDisplaySize(124, 124);
+        deathSprite.setDepth(33);
+
+        this.spawnFloatingText(wx, wy - 44, '💥 크아아아악!!', '#fca5a5', 0);
+
+        // Phase 1 (0~700ms): Crimson/white hit flashes + lateral shudder + 4 shockwave rings
+        for (var fl = 0; fl < 6; fl++) {
+          (function (idx) {
+            self.time.delayedCall(idx * 110, function () {
+              if (!deathSprite || !deathSprite.scene) return;
+              deathSprite.setTint(idx % 2 === 0 ? 0xffffff : 0xef4444);
+            });
+          })(fl);
+        }
+
+        this.tweens.add({
+          targets: deathSprite,
+          x: wx + 7,
+          duration: 75,
+          yoyo: true,
+          repeat: 4,
+          onComplete: function () {
+            if (deathSprite && deathSprite.scene) deathSprite.x = wx;
+          }
+        });
+
+        var waveDelays = [0, 240, 480, 720];
+        for (var w = 0; w < waveDelays.length; w++) {
+          (function (delayMs) {
+            self.time.delayedCall(delayMs, function () {
+              var ring = self.add.circle(wx, wy, 24);
+              ring.setStrokeStyle(3.5, delayMs % 480 === 0 ? 0xef4444 : 0xfbbf24, 0.92);
+              ring.isFilled = false;
+              ring.setDepth(34);
+              self.tweens.add({
+                targets: ring,
+                scale: 3.4,
+                alpha: 0,
+                duration: 520,
+                ease: 'Cubic.easeOut',
+                onComplete: function () { ring.destroy(); }
+              });
+            });
+          })(waveDelays[w]);
+        }
+
+        // Phase 2 (700~2200ms): Slow 1.5s collapse & fade into the earth
+        this.time.delayedCall(700, function () {
+          if (!deathSprite || !deathSprite.scene) return;
+          deathSprite.setTint(0x7f1d1d);
+          self.tweens.add({
+            targets: deathSprite,
+            angle: 78,
+            y: wy + 22,
+            scaleX: 0.92,
+            scaleY: 0.72,
+            alpha: 0,
+            duration: 1500,
+            ease: 'Cubic.easeIn',
+            onComplete: function () {
+              if (deathSprite) deathSprite.destroy();
+            }
+          });
+          self.tweens.add({
+            targets: deathShadow,
+            alpha: 0,
+            scaleX: 1.25,
+            duration: 1400,
+            onComplete: function () {
+              if (deathShadow) deathShadow.destroy();
+            }
+          });
+        });
+
+        // Phase 3: Slayer Dragon Soul orb absorption + dual golden shockwaves + banner
+        var slayer = null;
+        if (state && Array.isArray(state.heroes) && ev.slayerId) {
+          for (var si = 0; si < state.heroes.length; si++) {
+            if (state.heroes[si].id === ev.slayerId) {
+              slayer = state.heroes[si];
+              break;
+            }
+          }
+        }
+        var sx = (slayer ? slayer.x : T.safeInt(ev.slayerX, ev.x)) * TILE_SIZE + TILE_SIZE * 0.5;
+        var sy = (slayer ? slayer.y : T.safeInt(ev.slayerY, ev.y)) * TILE_SIZE + TILE_SIZE * 0.5;
+
+        for (var orbIdx = 0; orbIdx < 3; orbIdx++) {
+          (function (idx) {
+            self.time.delayedCall(320 + idx * 140, function () {
+              var orb = self.add.circle(wx, wy, 10 - idx * 1.5, idx % 2 === 0 ? 0xfbbf24 : 0xf97316, 0.95);
+              orb.setStrokeStyle(2, 0xffffff, 0.9);
+              orb.setDepth(38);
+              self.tweens.add({
+                targets: orb,
+                x: sx,
+                y: sy,
+                scale: 1.35,
+                duration: 560 + idx * 110,
+                ease: 'Cubic.easeInOut',
+                onComplete: function () {
+                  orb.destroy();
+                  if (idx === 0 || idx === 2) {
+                    var hitRing = self.add.circle(sx, sy, 18);
+                    hitRing.setStrokeStyle(3.2, 0xfbbf24, 0.95);
+                    hitRing.isFilled = false;
+                    hitRing.setDepth(37);
+                    self.tweens.add({
+                      targets: hitRing,
+                      scale: 2.8,
+                      alpha: 0,
+                      duration: 540,
+                      ease: 'Cubic.easeOut',
+                      onComplete: function () { hitRing.destroy(); }
+                    });
+                  }
+                }
+              });
+            });
+          })(orbIdx);
+        }
+
+        var bannerMsg = '🐉🔥 ' + (ev.slayerName || '영웅') + ' — 바하무트 토벌 & 용신 각성!';
+        var bannerPositions = [{ x: wx, y: wy - 52 }];
+        if (Math.abs(sx - wx) > TILE_SIZE || Math.abs(sy - wy) > TILE_SIZE) {
+          bannerPositions.push({ x: sx, y: sy - 46 });
+        }
+        for (var bp = 0; bp < bannerPositions.length; bp++) {
+          var bTxt = this.add.text(bannerPositions[bp].x, bannerPositions[bp].y, bannerMsg, {
+            fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: '#fef08a',
+            stroke: '#7f1d1d',
+            strokeThickness: 4,
+            backgroundColor: '#1a0b0e'
+          }).setOrigin(0.5, 0.5).setPadding(8, 4, 8, 4);
+          bTxt.setDepth(42);
+          this.tweens.add({
+            targets: bTxt,
+            y: bannerPositions[bp].y - 36,
+            alpha: 0,
+            duration: 2400,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { bTxt.destroy(); }
+          });
+        }
+      }
+
+      syncDragonSoulAuras(state, player, T) {
+        var seen = {};
+        var heroes = (state && Array.isArray(state.heroes)) ? state.heroes : [];
+        for (var i = 0; i < heroes.length; i++) {
+          var h = heroes[i];
+          if (!h || !h.alive || T.safeInt(h.dragonSoulTurns, 0) <= 0) continue;
+          var isMe = Boolean(player && h.id === player.id);
+          var cell = getTileCell(state, h.x, h.y);
+          var fog = getTileFog(state, h.x, h.y, cell);
+          if (!isMe && fog !== T.FOG_STATES.VISIBLE) continue;
+
+          seen[h.id] = true;
+          var fx = this.dragonSoulFxMap[h.id];
+          if (!fx) {
+            var container = this.add.container(0, 0);
+            container.setDepth(24);
+
+            var outerRing = this.add.circle(0, 0, 34);
+            outerRing.setStrokeStyle(2.8, 0xfbbf24, 0.92);
+            outerRing.isFilled = false;
+
+            var innerRing = this.add.circle(0, 0, 29);
+            innerRing.setStrokeStyle(2.2, 0xef4444, 0.86);
+            innerRing.isFilled = false;
+
+            var orbs = [];
+            var orbColors = [0xfbbf24, 0xf97316, 0xfef08a, 0xef4444];
+            for (var o = 0; o < 4; o++) {
+              var orb = this.add.circle(0, 0, 4.2, orbColors[o], 0.95);
+              orb.setStrokeStyle(1.2, 0xffffff, 0.85);
+              orbs.push(orb);
+            }
+
+            var crownBg = this.add.rectangle(0, -46, 118, 16, 0x2a0f0a, 0.92);
+            crownBg.setStrokeStyle(1.4, 0xfbbf24, 0.95);
+
+            var crownTxt = this.add.text(0, -46, '', {
+              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+              fontSize: '9px',
+              fontStyle: 'bold',
+              color: '#fef08a'
+            }).setOrigin(0.5, 0.5);
+
+            container.add([outerRing, innerRing, orbs[0], orbs[1], orbs[2], orbs[3], crownBg, crownTxt]);
+            fx = {
+              container: container,
+              outerRing: outerRing,
+              innerRing: innerRing,
+              orbs: orbs,
+              crownBg: crownBg,
+              crownTxt: crownTxt
+            };
+            this.dragonSoulFxMap[h.id] = fx;
+          }
+
+          fx.crownTxt.setText('🐉 용신의 화신 (' + h.dragonSoulTurns + 'T)');
+          fx.crownBg.setSize(Math.max(106, fx.crownTxt.width + 12), 16);
+          fx.container.setPosition(h.x * TILE_SIZE + TILE_SIZE * 0.5, h.y * TILE_SIZE + TILE_SIZE * 0.5);
+          fx.container.setVisible(true);
+        }
+
+        var keys = Object.keys(this.dragonSoulFxMap);
+        for (var k = 0; k < keys.length; k++) {
+          if (!seen[keys[k]]) {
+            this.dragonSoulFxMap[keys[k]].container.setVisible(false);
+          }
+        }
+      }
+
+      syncHiddenBossVisuals(state, T) {
+        var hc = state && state.hiddenChallenge;
+        var vamp = null;
+        if (state && Array.isArray(state.monsters)) {
+          for (var i = 0; i < state.monsters.length; i++) {
+            if (state.monsters[i].category === 'HIDDEN_BOSS' && state.monsters[i].hp > 0) {
+              vamp = state.monsters[i];
+              break;
+            }
+          }
+        }
+
+        if (hc && hc.status === 'ACTIVE' && vamp) {
+          if (!this.hiddenBossFx) {
+            var container = this.add.container(0, 0);
+            container.setDepth(22);
+
+            var moonRing = this.add.circle(0, 0, 48);
+            moonRing.setStrokeStyle(3.2, 0xe11d48, 0.92);
+            moonRing.isFilled = false;
+
+            var innerGlow = this.add.circle(0, 0, 40, 0x881337, 0.25);
+            innerGlow.setStrokeStyle(1.8, 0xf43f5e, 0.78);
+
+            var bloodOrbs = [];
+            var orbCols = [0xbe123c, 0xf43f5e, 0xfda4af];
+            for (var o = 0; o < 3; o++) {
+              var bOrb = this.add.circle(0, 0, 5, orbCols[o], 0.95);
+              bOrb.setStrokeStyle(1.2, 0xffffff, 0.75);
+              bloodOrbs.push(bOrb);
+            }
+
+            container.add([innerGlow, moonRing, bloodOrbs[0], bloodOrbs[1], bloodOrbs[2]]);
+            this.hiddenBossFx = { container: container, moonRing: moonRing, innerGlow: innerGlow, orbs: bloodOrbs };
+          }
+          this.hiddenBossFx.container.setPosition(vamp.x * TILE_SIZE + TILE_SIZE * 0.5, vamp.y * TILE_SIZE + TILE_SIZE * 0.5);
+          this.hiddenBossFx.container.setVisible(true);
+
+          if (hc.turnSpawned && hc.turnSpawned !== this.lastAnimatedHiddenBossSpawnTurn) {
+            this.lastAnimatedHiddenBossSpawnTurn = hc.turnSpawned;
+            var audioS = getAudio();
+            if (audioS && audioS.playVampireAwaken) audioS.playVampireAwaken();
+            this.cameras.main.shake(260, 0.006);
+          }
+        } else if (this.hiddenBossFx) {
+          this.hiddenBossFx.container.setVisible(false);
+        }
+
+        if (hc && hc.lastEvent && hc.lastEvent.type === 'SLAIN' && hc.lastEvent.turn !== this.lastAnimatedHiddenBossSlainTurn) {
+          this.lastAnimatedHiddenBossSlainTurn = hc.lastEvent.turn;
+          var audioD = getAudio();
+          if (audioD && audioD.playVampireAwaken) audioD.playVampireAwaken();
+          this.cameras.main.shake(460, 0.0085);
+
+          var vx = hc.lastEvent.x * TILE_SIZE + TILE_SIZE * 0.5;
+          var vy = hc.lastEvent.y * TILE_SIZE + TILE_SIZE * 0.5;
+          var self = this;
+          for (var w = 0; w < 3; w++) {
+            (function (delayMs) {
+              self.time.delayedCall(delayMs, function () {
+                var ring = self.add.circle(vx, vy, 22);
+                ring.setStrokeStyle(3.5, delayMs === 0 ? 0xe11d48 : 0xfbbf24, 0.94);
+                ring.isFilled = false;
+                ring.setDepth(36);
+                self.tweens.add({
+                  targets: ring,
+                  scale: 3.2,
+                  alpha: 0,
+                  duration: 540,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { ring.destroy(); }
+                });
+              });
+            })(w * 200);
+          }
+
+          var slayTxt = this.add.text(vx, vy - 44, '🩸👑 진조 노스페라투 토벌!', {
+            fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+            fontSize: '14px',
+            fontStyle: 'bold',
+            color: '#fef08a',
+            stroke: '#881337',
+            strokeThickness: 4,
+            backgroundColor: '#1f0710'
+          }).setOrigin(0.5, 0.5).setPadding(8, 4, 8, 4);
+          slayTxt.setDepth(42);
+          this.tweens.add({
+            targets: slayTxt,
+            y: vy - 82,
+            alpha: 0,
+            duration: 2400,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { slayTxt.destroy(); }
+          });
         }
       }
 
@@ -2090,6 +2473,27 @@
 
         if (this.autoTargetMarker && this.autoTargetMarker.visible && this.autoTargetRing) {
           this.autoTargetRing.setScale(1 + Math.sin(this.pulsePhase * 1.5) * 0.14);
+        }
+
+        var dsKeys = Object.keys(this.dragonSoulFxMap);
+        for (var d = 0; d < dsKeys.length; d++) {
+          var ds = this.dragonSoulFxMap[dsKeys[d]];
+          if (!ds || !ds.container.visible) continue;
+          ds.outerRing.setScale(1 + Math.sin(this.pulsePhase * 1.1) * 0.08);
+          ds.innerRing.setScale(1 + Math.cos(this.pulsePhase * 1.3) * 0.07);
+          for (var o = 0; o < ds.orbs.length; o++) {
+            var angle = this.pulsePhase * 0.9 + o * (Math.PI * 0.5);
+            ds.orbs[o].setPosition(Math.cos(angle) * 31, Math.sin(angle) * 31);
+          }
+          ds.crownBg.setScale(1 + Math.sin(this.pulsePhase * 0.85) * 0.04);
+        }
+
+        if (this.hiddenBossFx && this.hiddenBossFx.container.visible) {
+          this.hiddenBossFx.moonRing.setScale(1 + Math.sin(this.pulsePhase * 0.9) * 0.10);
+          for (var ho = 0; ho < this.hiddenBossFx.orbs.length; ho++) {
+            var hAngle = -this.pulsePhase * 1.1 + ho * ((Math.PI * 2) / 3);
+            this.hiddenBossFx.orbs[ho].setPosition(Math.cos(hAngle) * 44, Math.sin(hAngle) * 44);
+          }
         }
       }
     };

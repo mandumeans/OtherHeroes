@@ -192,6 +192,7 @@
       dragonSoulTurns: Types.safeInt(h.dragonSoulTurns, 0),
       freeMoveUsedThisTurn: Boolean(h.freeMoveUsedThisTurn),
       raidSlayerCount: Types.safeInt(h.raidSlayerCount, 0),
+      hiddenBossKills: Types.safeInt(h.hiddenBossKills, 0),
       coronationTurns: h.coronationTurns,
       ascensionTurns: Types.safeInt(h.ascensionTurns, 0),
       suzerainCount: Types.safeInt(h.suzerainCount, 0),
@@ -289,6 +290,7 @@
       turn: state.turn,
       maxTurns: state.maxTurns,
       status: state.status,
+      continuedAfterVictory: Boolean(state.continuedAfterVictory),
       width: state.width,
       height: state.height,
       passableTileCount: Types.safeInt(state.passableTileCount, 900),
@@ -330,9 +332,27 @@
               : null,
             lastEvent: state.centralRaid.lastEvent ? cloneMapObject(state.centralRaid.lastEvent) : null,
             cycleStep: Types.safeInt(state.centralRaid.cycleStep, 0),
-            slayerId: state.centralRaid.slayerId || null
+            restingTurn: state.centralRaid.restingTurn || null,
+            slayerId: state.centralRaid.slayerId || null,
+            slayerName: state.centralRaid.slayerName || null,
+            slainTurn: state.centralRaid.slainTurn || null,
+            deathX: state.centralRaid.deathX !== undefined ? state.centralRaid.deathX : 17,
+            deathY: state.centralRaid.deathY !== undefined ? state.centralRaid.deathY : 17
           }
-        : { status: 'DORMANT', telegraph: null, lastEvent: null, cycleStep: 0, slayerId: null },
+        : { status: 'DORMANT', telegraph: null, lastEvent: null, cycleStep: 0, slayerId: null, slayerName: null, slainTurn: null, deathX: 17, deathY: 17 },
+      hiddenChallenge: state.hiddenChallenge
+        ? {
+            status: state.hiddenChallenge.status || 'DORMANT',
+            bossId: state.hiddenChallenge.bossId || null,
+            x: state.hiddenChallenge.x !== undefined ? state.hiddenChallenge.x : null,
+            y: state.hiddenChallenge.y !== undefined ? state.hiddenChallenge.y : null,
+            turnSpawned: state.hiddenChallenge.turnSpawned || null,
+            slainTurn: state.hiddenChallenge.slainTurn || null,
+            slayerId: state.hiddenChallenge.slayerId || null,
+            slayerName: state.hiddenChallenge.slayerName || null,
+            lastEvent: state.hiddenChallenge.lastEvent ? cloneMapObject(state.hiddenChallenge.lastEvent) : null
+          }
+        : { status: 'DORMANT', bossId: null, x: null, y: null, turnSpawned: null, slainTurn: null, slayerId: null, slayerName: null, lastEvent: null },
       autoExploreStopReason: state.autoExploreStopReason || null,
       lastCombatResult: state.lastCombatResult || null,
       winner: state.winner || null,
@@ -1575,6 +1595,7 @@
         dragonSoulTurns: 0,
         freeMoveUsedThisTurn: false,
         raidSlayerCount: 0,
+        hiddenBossKills: 0,
         coronationTurns: 0,
         ascensionTurns: 0,
         suzerainCount: 0,
@@ -1892,6 +1913,7 @@
       turn: 1,
       maxTurns: Types.WORLD_CONFIG.maxTurns,
       status: 'PLAYING',
+      continuedAfterVictory: false,
       width: W,
       height: H,
       passableTileCount: passableCount,
@@ -1914,7 +1936,22 @@
         telegraph: null,
         lastEvent: null,
         cycleStep: 0,
-        slayerId: null
+        slayerId: null,
+        slayerName: null,
+        slainTurn: null,
+        deathX: 17,
+        deathY: 17
+      },
+      hiddenChallenge: {
+        status: 'DORMANT',
+        bossId: null,
+        x: null,
+        y: null,
+        turnSpawned: null,
+        slainTurn: null,
+        slayerId: null,
+        slayerName: null,
+        lastEvent: null
       },
       autoExploreStopReason: null,
       lastCombatResult: null,
@@ -1965,26 +2002,6 @@
       '✨ ' + hero.fullName + '이(가) ' + sourceLabel + ' 영물 『' + relic.name + '』을(를) 획득했습니다!' + auraNote,
       { actorId: hero.id, x: hero.x, y: hero.y }
     );
-
-    if (Types.hasFeatQualification(hero)) {
-      var ascReqN = Types.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6;
-      pushBroadcast(
-        state,
-        Types.BROADCAST_CATEGORIES.CORONATION_WARNING,
-        '🚨 [영물 승리 개시] ' + hero.fullName + '이(가) 영물 대각성 조건을 모두 채웠습니다! ' + ascReqN + '턴 후 영물 승리가 확정됩니다!',
-        { actorId: hero.id, x: hero.x, y: hero.y }
-      );
-    } else if (typeof Types.isNearFeatQualification === 'function') {
-      var nearReason = Types.isNearFeatQualification(hero);
-      if (nearReason) {
-        pushBroadcast(
-          state,
-          Types.BROADCAST_CATEGORIES.CORONATION_WARNING,
-          '⚠️ [영물 승리 임박] ' + hero.fullName + '이(가) ' + nearReason + ' 영물 승리 대각성이 시작됩니다!',
-          { actorId: hero.id, x: hero.x, y: hero.y }
-        );
-      }
-    }
   }
 
   function applyTileEntryEffects(state, hero, rng) {
@@ -2313,16 +2330,44 @@
       var raidCell = mutateTile(state, monster.x, monster.y);
       raidCell.trace = 'T' + state.turn + ' - ' + killerHero.fullName + '이(가) 심연의 재앙룡 바하무트의 막타를 꽂음!';
       if (!state.centralRaid) {
-        state.centralRaid = { status: 'SLAIN', telegraph: null, lastEvent: null, cycleStep: 0, slayerId: killerHero.id };
+        state.centralRaid = {
+          status: 'SLAIN',
+          telegraph: null,
+          lastEvent: null,
+          cycleStep: 0,
+          slayerId: killerHero.id,
+          slayerName: killerHero.fullName,
+          slainTurn: state.turn,
+          deathX: monster.x,
+          deathY: monster.y
+        };
       } else {
         state.centralRaid.status = 'SLAIN';
         state.centralRaid.telegraph = null;
         state.centralRaid.slayerId = killerHero.id;
+        state.centralRaid.slayerName = killerHero.fullName;
+        state.centralRaid.slainTurn = state.turn;
+        state.centralRaid.deathX = monster.x;
+        state.centralRaid.deathY = monster.y;
       }
+      state.centralRaid.lastEvent = {
+        turn: state.turn,
+        type: 'SLAIN',
+        x: monster.x,
+        y: monster.y,
+        footprintWidth: monster.footprintWidth || 2,
+        footprintHeight: monster.footprintHeight || 2,
+        slayerId: killerHero.id,
+        slayerName: killerHero.fullName,
+        slayerShortName: killerHero.name,
+        slayerX: killerHero.x,
+        slayerY: killerHero.y,
+        spriteFrame: monster.spriteFrame
+      };
       killerHero.bossKills += 1;
       killerHero.raidSlayerCount = Types.safeInt(killerHero.raidSlayerCount, 0) + 1;
       var dsCfg = Types.CENTRAL_RAID_CONFIG.dragonSoulBuff;
-      var dsDuration = dsCfg.durationTurns || 15;
+      var dsDuration = dsCfg.durationTurns || 22;
       killerHero.dragonSoulTurns = dsDuration + 1; // +1 because tickEndOfWorldTurnSystems ticks down at end of turn
       killerHero.shield = true;
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
@@ -2343,6 +2388,49 @@
           dsDuration + '턴간 『용신의 화신』으로 각성했습니다! (HP/방어 100% 회복·이속 2배)',
         { actorId: killerHero.id, x: monster.x, y: monster.y }
       );
+      maybeSpawnHiddenVampireBoss(state, rng);
+    } else if (monster.category === 'HIDDEN_BOSS') {
+      var hbCell = mutateTile(state, monster.x, monster.y);
+      hbCell.trace = 'T' + state.turn + ' - ' + killerHero.fullName + '이(가) 진조 흡혈마제 노스페라투를 토벌함!';
+      killerHero.bossKills += 1;
+      killerHero.hiddenBossKills = Types.safeInt(killerHero.hiddenBossKills, 0) + 1;
+      var hbReward = (Types.HIDDEN_BOSS_CONFIG && Types.HIDDEN_BOSS_CONFIG.crimsonSovereignReward) || {};
+      killerHero.permAtkBonus = Types.safeInt(killerHero.permAtkBonus, 0) + (hbReward.permAtkBonus || 10);
+      killerHero.permHpBonus = Types.safeInt(killerHero.permHpBonus, 0) + (hbReward.permMaxHpBonus || 25);
+      syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
+      killerHero.hp = killerHero.maxHp;
+      killerHero.armor = killerHero.maxArmor;
+      killerHero.shield = true;
+
+      if (!state.hiddenChallenge) {
+        state.hiddenChallenge = {};
+      }
+      state.hiddenChallenge.status = 'SLAIN';
+      state.hiddenChallenge.slayerId = killerHero.id;
+      state.hiddenChallenge.slayerName = killerHero.fullName;
+      state.hiddenChallenge.slainTurn = state.turn;
+      state.hiddenChallenge.lastEvent = {
+        turn: state.turn,
+        type: 'SLAIN',
+        x: monster.x,
+        y: monster.y,
+        slayerId: killerHero.id,
+        slayerName: killerHero.fullName,
+        spriteFrame: monster.spriteFrame
+      };
+
+      pushBroadcast(
+        state,
+        Types.BROADCAST_CATEGORIES.HIDDEN_BOSS,
+        '🩸👑 [신화 달성: 혈월의 정복자!] ' + killerHero.fullName + '이(가) 불가능이라 불리던 히든 보스 『진조 흡혈마제 노스페라투』를 1:1 혈투 끝에 토벌하고 진정한 대륙의 신화가 되었습니다! (+1,000점)',
+        { actorId: killerHero.id, x: monster.x, y: monster.y }
+      );
+
+      if (state.continuedAfterVictory && killerHero.isPlayer) {
+        state.winner = buildWinnerSummary(killerHero, Types.VICTORY_TYPES.DOMINATION, state);
+        state.postMortemChronicle = buildChronicleObject(state, state.winner, 0);
+        state.status = 'VICTORY';
+      }
     }
 
     gainXp(state, killerHero, monster.xpReward);
@@ -2431,6 +2519,8 @@
           applyTileEntryEffects(state, attacker, rng);
         }
       }
+    } else if (!defender.isHero && defender.hp > 0) {
+      defender.lastAttackedTurn = state.turn;
     }
 
     if (clash.attackerAfter.died && attacker.isHero) {
@@ -2580,6 +2670,8 @@
         }
       } else if (chosen.isHero) {
         syncHeroStats(chosen, state);
+      } else if (chosen.hp > 0) {
+        chosen.lastAttackedTurn = state.turn;
       }
 
       var boltPlayerInvolved = Boolean(hero.isPlayer || chosen.isPlayer);
@@ -4297,15 +4389,51 @@
   }
 
   function executeDragonlordHuntAiTurn(state, ai, rng) {
-    // 1. Emergency Potion only if critically wounded (<= 30% HP)
-    if (ai.hp <= Math.floor(ai.maxHp * 0.3) && ai.potions > 0) {
+    // 1. Emergency Potion if wounded (<= 40% HP)
+    if (ai.hp <= Math.floor(ai.maxHp * 0.4) && ai.potions > 0) {
       ai.potions -= 1;
       ai.hp = Types.clamp(ai.hp + Types.PROGRESSION.potions.healAmount, 1, ai.maxHp);
       return;
     }
 
-    // 2. If adjacent to ANY living hero (ignoring truces when lethal/favorable!), strike immediately!
+    // 2. Active Dragonlord Hero Power Usage (Ranged snipe, shield/heal, or combat buffs)
+    if (canUseHeroPower(state, ai.id)) {
+      var dlPowerType = ai.heroPower.effectType;
+      if (dlPowerType === 'RANGED_ARCANE_STRIKE') {
+        var boltTargets = findArcaneBoltTargets(state, ai);
+        for (var bt = 0; bt < boltTargets.length; bt++) {
+          if (boltTargets[bt].isHero && boltTargets[bt].alive) {
+            if (executeHeroPower(state, ai, { targetId: boltTargets[bt].id, targetX: boltTargets[bt].x, targetY: boltTargets[bt].y }, rng)) {
+              return;
+            }
+          }
+        }
+      } else if (dlPowerType === 'SHIELD_AND_HEAL' && (!ai.shield || ai.hp <= ai.maxHp - 5)) {
+        if (executeHeroPower(state, ai, {}, rng)) return;
+      } else if (dlPowerType === 'TRANSMUTE_ELIXIR' && (ai.hp <= ai.maxHp - 6 || ai.gold >= 40)) {
+        if (executeHeroPower(state, ai, {}, rng)) return;
+      } else if (
+        (dlPowerType === 'SELF_COST_BUFF' ||
+          dlPowerType === 'AMBUSH_BUFF' ||
+          dlPowerType === 'LIFESTEAL_AND_GROW' ||
+          dlPowerType === 'REVEAL_AND_SNIPE') &&
+        !ai.tempBuff
+      ) {
+        var heroWithin4 = false;
+        for (var nh4 = 0; nh4 < state.heroes.length; nh4++) {
+          var cand4 = state.heroes[nh4];
+          if (cand4.alive && cand4.id !== ai.id && Types.manhattanDist(ai.x, ai.y, cand4.x, cand4.y) <= 4) {
+            heroWithin4 = true;
+            break;
+          }
+        }
+        if (heroWithin4 && executeHeroPower(state, ai, {}, rng)) return;
+      }
+    }
+
+    // 3. Adjacent Living Hero Immediate Strike (ignores truces; lethal kill priority -> lowest HP!)
     var bestAdjHero = null;
+    var bestAdjLethal = false;
     var bestAdjHp = 99999;
     for (var hi = 0; hi < state.heroes.length; hi++) {
       var th = state.heroes[hi];
@@ -4318,10 +4446,16 @@
         continue;
       }
       var cl = Types.previewClash(ai, th);
-      if (!cl.attackerAfter.died && (cl.defenderAfter.died || cl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.25))) {
-        if (th.hp < bestAdjHp) {
-          bestAdjHp = th.hp;
+      if (!cl.attackerAfter.died) {
+        var isLethal = Boolean(cl.defenderAfter.died);
+        if (
+          !bestAdjHero ||
+          (isLethal && !bestAdjLethal) ||
+          (isLethal === bestAdjLethal && th.hp < bestAdjHp)
+        ) {
           bestAdjHero = th;
+          bestAdjLethal = isLethal;
+          bestAdjHp = th.hp;
         }
       }
     }
@@ -4330,7 +4464,7 @@
       return;
     }
 
-    // 3. Use Dash Pursuit (`DASH_PURSUIT`) to close gap onto any hero within 2~3 tiles!
+    // 4. Use Dash Pursuit (`DASH_PURSUIT`) to close gap onto any hero within 2~3 tiles!
     if (canUseDashPursuit(state, ai)) {
       var dashTargets = findDashTargets(state, ai);
       for (var dt = 0; dt < dashTargets.length; dt++) {
@@ -4343,57 +4477,65 @@
       }
     }
 
-    // 4. Ranged Arcane Strike if Archmage can snipe a nearby hero!
-    if (canUseHeroPower(state, ai.id) && ai.heroPower.effectType === 'RANGED_ARCANE_STRIKE') {
-      var boltTargets = findArcaneBoltTargets(state, ai);
-      for (var bt = 0; bt < boltTargets.length; bt++) {
-        if (boltTargets[bt].isHero && boltTargets[bt].alive) {
-          if (executeHeroPower(state, ai, { targetId: boltTargets[bt].id, targetX: boltTargets[bt].x, targetY: boltTargets[bt].y }, rng)) {
-            return;
+    // 5. Find nearest huntable hero for distance check & opportunistic 0~1 tile detour loot/cleave
+    var nearestTargetHero = null;
+    var minTargetDist = 9999;
+    for (var thIdx = 0; thIdx < state.heroes.length; thIdx++) {
+      var candTarget = state.heroes[thIdx];
+      if (!candTarget.alive || candTarget.id === ai.id) continue;
+      if (Types.previewClash(ai, candTarget).attackerAfter.died) continue;
+      var distToCand = Types.manhattanDist(ai.x, ai.y, candTarget.x, candTarget.y);
+      if (distToCand < minTargetDist) {
+        minTargetDist = distToCand;
+        nearestTargetHero = candTarget;
+      }
+    }
+
+    if (nearestTargetHero) {
+      for (var od = 0; od < Types.CARDINAL_DIRS.length; od++) {
+        var odx = Types.CARDINAL_DIRS[od].dx;
+        var ody = Types.CARDINAL_DIRS[od].dy;
+        var onx = ai.x + odx;
+        var ony = ai.y + ody;
+        if (!Types.inBounds(onx, ony, state.width, state.height)) continue;
+        if (!Types.isTilePassable(state.grid[ony][onx].tileId)) continue;
+        if (isTileInRaidTelegraph(state, onx, ony)) continue;
+        if (Types.manhattanDist(onx, ony, nearestTargetHero.x, nearestTargetHero.y) > minTargetDist) continue;
+        var oMon = getMonsterAt(state, onx, ony);
+        if (oMon) {
+          var oCl = Types.previewClash(ai, oMon);
+          if (oCl.defenderAfter.died && !oCl.attackerAfter.died) {
+            if (executeHeroMoveOrBump(state, ai, odx, ody, rng)) return;
           }
+          continue;
+        }
+        if (getLivingHeroAt(state, onx, ony, ai.id)) continue;
+        var oCell = state.grid[ony][onx];
+        if (oCell.tileId === Types.TILE_TYPES.SHRINE || getWorldRelicAt(state, onx, ony)) {
+          if (executeHeroMoveOrBump(state, ai, odx, ody, rng)) return;
         }
       }
     }
 
-    // 5. Full-Continent Relentless BFS Hunt toward the NEAREST living hero (cleaving through any blocking wild monster!)
+    // 6. Full-Continent Relentless BFS Hunt toward the NEAREST living hero (ignoring truces, cleaving 1-shot mobs!)
     var huntStep = findFirstStepTowardPredicate(
       state,
       ai,
       function (x, y) {
         var targetH = getLivingHeroAt(state, x, y, ai.id);
-        if (!targetH) return false;
-        if (ai.truces && ai.truces[targetH.id] > 0) {
-          // Even truced allies are hunted if no non-truced hero is closer, handled by fallback below
-          return false;
-        }
-        return !Types.previewClash(ai, targetH).attackerAfter.died;
+        return Boolean(targetH && !Types.previewClash(ai, targetH).attackerAfter.died);
       },
       function (x, y) {
         if (isTileInRaidTelegraph(state, x, y)) return true;
         var blockMon = getMonsterAt(state, x, y);
         if (blockMon) {
           var mCl = Types.previewClash(ai, blockMon);
-          // Only avoid monster if it wouldn't die in 1 hit or would kill us; one-shot mobs get cleaved out of the way!
           if (mCl.attackerAfter.died || !mCl.defenderAfter.died) return true;
         }
         return false;
       },
       72
     );
-
-    // Fallback: if only truced heroes remain, Dragonlord breaks truce and hunts the nearest hero anyway!
-    if (!huntStep) {
-      huntStep = findFirstStepTowardPredicate(
-        state,
-        ai,
-        function (x, y) {
-          var anyH = getLivingHeroAt(state, x, y, ai.id);
-          return Boolean(anyH && !Types.previewClash(ai, anyH).attackerAfter.died);
-        },
-        null,
-        72
-      );
-    }
 
     if (huntStep && executeHeroMoveOrBump(state, ai, huntStep.dx, huntStep.dy, rng)) {
       return;
@@ -4473,6 +4615,52 @@
       ai.potions -= 1;
       ai.hp = Types.clamp(ai.hp + Types.PROGRESSION.potions.healAmount, 1, ai.maxHp);
       return;
+    }
+
+    // 1b. Bahamut Telegraph Emergency Dodge (BEFORE Hero Power & scoutingPauseChance!)
+    if (isTileInRaidTelegraph(state, ai.x, ai.y)) {
+      var raidBossAdj = findCentralRaidBoss(state);
+      if (raidBossAdj && Types.chebyshevDistToEntity(ai.x, ai.y, raidBossAdj) <= 1) {
+        var rbCl = Types.previewClash(ai, raidBossAdj, { assistHero: getCoalitionAssistHero(state, ai, raidBossAdj) });
+        if (rbCl.defenderAfter.died && !rbCl.attackerAfter.died) {
+          for (var kd = 0; kd < Types.CARDINAL_DIRS.length; kd++) {
+            var kdx = Types.CARDINAL_DIRS[kd].dx;
+            var kdy = Types.CARDINAL_DIRS[kd].dy;
+            if (getMonsterAt(state, ai.x + kdx, ai.y + kdy) === raidBossAdj) {
+              if (executeHeroMoveOrBump(state, ai, kdx, kdy, rng)) return;
+            }
+          }
+        }
+      }
+      var safeStep = null;
+      for (var sd = 0; sd < Types.CARDINAL_DIRS.length; sd++) {
+        var sdx = Types.CARDINAL_DIRS[sd].dx;
+        var sdy = Types.CARDINAL_DIRS[sd].dy;
+        var snx = ai.x + sdx;
+        var sny = ai.y + sdy;
+        if (!Types.inBounds(snx, sny, state.width, state.height)) continue;
+        if (!Types.isTilePassable(state.grid[sny][snx].tileId)) continue;
+        if (isTileInRaidTelegraph(state, snx, sny)) continue;
+        if (getMonsterAt(state, snx, sny) || getLivingHeroAt(state, snx, sny, ai.id)) continue;
+        safeStep = { dx: sdx, dy: sdy };
+        break;
+      }
+      if (!safeStep) {
+        safeStep = findFirstStepTowardPredicate(
+          state,
+          ai,
+          function (x, y) {
+            return !isTileInRaidTelegraph(state, x, y) && !getMonsterAt(state, x, y) && !getLivingHeroAt(state, x, y, ai.id);
+          },
+          function (x, y) {
+            return Boolean(getMonsterAt(state, x, y) || getLivingHeroAt(state, x, y, ai.id));
+          },
+          4
+        );
+      }
+      if (safeStep && executeHeroMoveOrBump(state, ai, safeStep.dx, safeStep.dy, rng)) {
+        return;
+      }
     }
 
     // 2. Opportunistic Hero Power Usage
@@ -4575,7 +4763,7 @@
         Types.safeInt(targetHero.suzerainCount, 0) >= 2;
       var wantsAttack = !clashPrev.attackerAfter.died && (
         clashPrev.defenderAfter.died ||
-        (!earlyPhase && (ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE || isDomFocus) && clashPrev.defenderAfter.hpLost >= clashPrev.attackerAfter.hpLost && ai.hp >= Math.ceil(ai.maxHp * 0.52)) ||
+        (!earlyPhase && (ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE || isDomFocus || state.turn >= 100) && clashPrev.defenderAfter.hpLost >= clashPrev.attackerAfter.hpLost && ai.hp >= Math.ceil(ai.maxHp * 0.5)) ||
         (targetHero.notoriety >= 100 && clashPrev.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.45)) ||
         (targetHero.hasRelicAura && clashPrev.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.5)) ||
         (targetImminentWin && clashPrev.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.35))
@@ -4690,8 +4878,14 @@
       }
       if (mon) {
         var cl = Types.previewClash(ai, mon, { assistHero: getCoalitionAssistHero(state, ai, mon) });
-        if (cl.attackerAfter.died) return true;
-        if (!cl.defenderAfter.died && cl.attackerAfter.hp <= Math.floor(ai.maxHp * 0.4)) return true;
+        if (mon.category === 'HIDDEN_BOSS') {
+          if (cl.attackerAfter.died || (!cl.defenderAfter.died && (ai.atk < 38 || cl.attackerAfter.hp < Math.ceil(ai.maxHp * 0.55)))) {
+            return true;
+          }
+        } else {
+          if (cl.attackerAfter.died) return true;
+          if (!cl.defenderAfter.died && cl.attackerAfter.hp <= Math.floor(ai.maxHp * 0.4)) return true;
+        }
       }
       var oh = getLivingHeroAt(state, x, y, ai.id);
       if (oh) {
@@ -4710,8 +4904,13 @@
       return false;
     }
 
+    var aliveHeroCount = 0;
+    for (var ah = 0; ah < state.heroes.length; ah++) {
+      if (state.heroes[ah].alive) aliveHeroCount++;
+    }
+    var endGameRoyale = state.turn >= 110 || aliveHeroCount <= 4;
     var localAwareRadius = playerIsAlive ? (earlyGrowthActive ? 5 : 6) : 45;
-    var bfsHorizon = playerIsAlive ? (earlyGrowthActive ? 14 : 22) : 48;
+    var bfsHorizon = playerIsAlive ? (endGameRoyale ? 36 : (earlyGrowthActive ? 14 : 22)) : 48;
     var aiSpawnX = Types.safeInt(ai.spawnX, ai.x);
     var aiSpawnY = Types.safeInt(ai.spawnY, ai.y);
 
@@ -4743,15 +4942,18 @@
           var mAssist = getCoalitionAssistHero(state, ai, m);
           var mCl = Types.previewClash(ai, m, { assistHero: mAssist });
           if (m.category === 'CENTRAL_RAID') {
-            var raidReady = (ai.level >= 6 || Boolean(ai.coalitionPact && ai.coalitionPact.targetType === 'RAID')) &&
-              (!mCl.attackerAfter.died && (mCl.defenderAfter.died || mCl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.35)));
+            var raidReady = (ai.level >= 7 || Boolean(ai.coalitionPact && ai.coalitionPact.targetType === 'RAID') || m.hp <= 45) &&
+              (!mCl.attackerAfter.died && (mCl.defenderAfter.died || (ai.hp >= Math.ceil(ai.maxHp * 0.65) && mCl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.45))));
             return raidReady;
+          }
+          if (m.category === 'HIDDEN_BOSS') {
+            return !mCl.attackerAfter.died && (mCl.defenderAfter.died || (ai.atk >= 38 && mCl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.55)));
           }
           if (m.category === 'WORLD_BOSS' || m.category === 'VAULT_GUARD') {
             var minBossTurn = aiPrefVic === 'FEAT' ? 40 : 55;
             var minBossLvl = m.category === 'VAULT_GUARD' ? 5 : (aiPrefVic === 'FEAT' ? 6 : 7);
             var bossReady = (!playerIsAlive && ai.level >= 5) || (!earlyGrowthActive && state.turn >= minBossTurn && ai.level >= minBossLvl);
-            return bossReady && !mCl.attackerAfter.died && (mCl.defenderAfter.died || mCl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.35));
+            return bossReady && !mCl.attackerAfter.died && (mCl.defenderAfter.died || mCl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.45));
           }
           if (isLocallyKnown) {
             return !mCl.attackerAfter.died && (mCl.defenderAfter.died || mCl.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.55));
@@ -4779,17 +4981,19 @@
           }
         }
 
-        // E. Coalition Target / Bounty Hunting / Relic Aura / Imminent Victory Interception
+        // E. Coalition Target / Bounty Hunting / Relic Aura / End-Game Battle Royale Hunting
         var rv = getLivingHeroAt(state, x, y, ai.id);
         if (rv && !earlyGrowthActive && !(ai.truces && ai.truces[rv.id] > 0)) {
           var isCoalitionTarget = Boolean(ai.coalitionPact && ai.coalitionPact.targetType === 'HERO' && ai.coalitionPact.targetId === rv.id);
           var isUrgentLeader = Types.safeInt(rv.ascensionTurns, 0) > 0 || Types.safeInt(rv.relicParts && rv.relicParts.length, 0) >= 4 || rv.pentagonForged;
-          var canSpotRival = isCoalitionTarget || isUrgentLeader || rv.hasRelicAura || rv.notoriety >= 100 || isLocallyKnown;
+          var canSpotRival = endGameRoyale || isCoalitionTarget || isUrgentLeader || rv.hasRelicAura || rv.notoriety >= 100 || isLocallyKnown;
           var rvCl = Types.previewClash(ai, rv, { assistHero: getCoalitionAssistHero(state, ai, rv) });
-          if (canSpotRival &&
+          var endGameWantsFight = endGameRoyale && !rvCl.attackerAfter.died &&
+            (rvCl.defenderAfter.died || (ai.hp >= Math.ceil(ai.maxHp * 0.55) && rvCl.defenderAfter.hpLost >= rvCl.attackerAfter.hpLost));
+          if (endGameWantsFight || (canSpotRival &&
               (isCoalitionTarget || isUrgentLeader || rv.notoriety >= 100 || rv.hasRelicAura || aiPrefVic === 'DOMINATION') &&
               !rvCl.attackerAfter.died &&
-              (isCoalitionTarget || isUrgentLeader || rvCl.defenderAfter.died)) {
+              (isCoalitionTarget || isUrgentLeader || rvCl.defenderAfter.died))) {
             return true;
           }
         }
@@ -4902,20 +5106,35 @@
       telegraph: null,
       lastEvent: null,
       cycleStep: 0,
-      slayerId: null
+      slayerId: null,
+      slayerName: null,
+      slainTurn: null,
+      deathX: cx,
+      deathY: cy
     };
 
+    var dsDurText = (cfg.dragonSoulBuff && cfg.dragonSoulBuff.durationTurns ? cfg.dragonSoulBuff.durationTurns : 22) + '턴간';
     pushBroadcast(
       state,
       Types.BROADCAST_CATEGORIES.CENTRAL_RAID,
-      '🐉🔥 [중앙 재앙 강림!] 맵 정중앙(' + cx + '~' + (cx + fw - 1) + ',' + cy + '~' + (cy + fh - 1) + ' 2×2 권좌)에 거대 재앙룡 『' + boss.name + '』이(가) 강림했습니다! 막타 영웅은 15턴간 『용신의 화신』이 됩니다!',
+      '🐉🔥 [중앙 재앙 강림!] 맵 정중앙(' + cx + '~' + (cx + fw - 1) + ',' + cy + '~' + (cy + fh - 1) + ' 2×2 권좌)에 거대 재앙룡 『' + boss.name + '』이(가) 강림했습니다! 막타 영웅은 ' + dsDurText + ' 『용신의 화신』이 됩니다!',
       { x: cx, y: cy }
     );
   }
 
   function tickCentralRaidSystem(state, rng) {
     if (!state.centralRaid) {
-      state.centralRaid = { status: 'DORMANT', telegraph: null, lastEvent: null, cycleStep: 0, slayerId: null };
+      state.centralRaid = {
+        status: 'DORMANT',
+        telegraph: null,
+        lastEvent: null,
+        cycleStep: 0,
+        slayerId: null,
+        slayerName: null,
+        slainTurn: null,
+        deathX: 17,
+        deathY: 17
+      };
     }
     var cfg = Types.CENTRAL_RAID_CONFIG;
     var fw = Math.max(1, Types.safeInt(cfg.footprintWidth, 2));
@@ -4987,8 +5206,8 @@
         state.centralRaid.telegraph = null;
       } else if (tel.type === 'CHARGE') {
         // Anchored Lunge Slam: Bahamut lunges forward from its 2x2 central throne and snaps right back,
-        // dealing 20 damage along the 2-tile-wide charge lane and knocking heroes outward!
-        var cDmg = cfg.chargeDamage || 20;
+        // dealing chargeDamage along the 2-tile-wide charge lane and knocking heroes outward!
+        var cDmg = cfg.chargeDamage || 18;
         var knockbacks = [];
         var perpX = tel.dy !== 0 ? 1 : 0;
         var perpY = tel.dx !== 0 ? 1 : 0;
@@ -5017,7 +5236,7 @@
           if (hitHero.hp <= 0) {
             handleHeroDeath(state, hitHero, raidBoss, null, rng);
           } else {
-            var kbDist = cfg.chargeKnockbackTiles || 2;
+            var kbDist = cfg.chargeKnockbackTiles || 1;
             var kbX = hitHero.x;
             var kbY = hitHero.y;
             var dirsKb = [1, -1];
@@ -5112,7 +5331,8 @@
       var startEdgeY = dy > 0 ? (raidBoss.y + fh - 1) : raidBoss.y;
 
       state.centralRaid.cycleStep = Types.safeInt(state.centralRaid.cycleStep, 0) + 1;
-      if (state.centralRaid.cycleStep % 2 === 1) {
+      var stepMod = state.centralRaid.cycleStep % 3;
+      if (stepMod === 1) {
         // 4-tile-wide (spanning 2x2 dragon width + 1 tile margin on each side) x 10-tile-long colossal Breath!
         var bLen = cfg.breathLength || 10;
         var bTiles = [];
@@ -5141,9 +5361,13 @@
           originY: raidBoss.y,
           tiles: bTiles
         };
+      } else if (stepMod === 2) {
+        // Resting turn (숨고르기): No telegraph placed so heroes can safely approach and strike Bahamut!
+        state.centralRaid.telegraph = null;
+        state.centralRaid.restingTurn = state.turn;
       } else {
-        // 2-tile-wide (matching 2x2 dragon body) x 6-tile-long Stationary Slam Charge + Knockback!
-        var cLen = cfg.chargeLength || 6;
+        // 2-tile-wide (matching 2x2 dragon body) x 5-tile-long Stationary Slam Charge + Knockback!
+        var cLen = cfg.chargeLength || 5;
         var cTiles = [];
         for (var cs = 1; cs <= cLen; cs++) {
           if (dx !== 0) {
@@ -5470,24 +5694,26 @@
       if (state.heroes[i].alive) living.push(state.heroes[i]);
     }
 
-    living.sort(function (a, b) {
-      if (a.isPlayer !== b.isPlayer) return a.isPlayer ? -1 : 1;
-      return Types.computeHeroScore(b, state) - Types.computeHeroScore(a, state);
-    });
+    if (!state.continuedAfterVictory) {
+      living.sort(function (a, b) {
+        if (a.isPlayer !== b.isPlayer) return a.isPlayer ? -1 : 1;
+        return Types.computeHeroScore(b, state) - Types.computeHeroScore(a, state);
+      });
 
-    for (var j = 0; j < living.length; j++) {
-      var h = living[j];
-      var vType = Types.checkHeroVictory(h, state);
-      if (vType) {
-        var winSum = buildWinnerSummary(h, vType, state);
-        state.winner = winSum;
-        pushBroadcast(
-          state,
-          Types.BROADCAST_CATEGORIES.VICTORY,
-          '🏆 [대륙 제패] ' + h.fullName + '이(가) 『' + winSum.victoryName + '』을(를) 달성하여 아르카디아의 패왕에 등극했습니다!',
-          { actorId: h.id, x: h.x, y: h.y }
-        );
-        return winSum;
+      for (var j = 0; j < living.length; j++) {
+        var h = living[j];
+        var vType = Types.checkHeroVictory(h, state);
+        if (vType) {
+          var winSum = buildWinnerSummary(h, vType, state);
+          state.winner = winSum;
+          pushBroadcast(
+            state,
+            Types.BROADCAST_CATEGORIES.VICTORY,
+            '🏆 [대륙 제패] ' + h.fullName + '이(가) 『' + winSum.victoryName + '』을(를) 달성하여 아르카디아의 패왕에 등극했습니다!',
+            { actorId: h.id, x: h.x, y: h.y }
+          );
+          return winSum;
+        }
       }
     }
 
@@ -5684,30 +5910,25 @@
         }
       }
 
-      // Dragon Soul buff ticking & free move reset
+      // Dragon Soul buff ticking, shield refresh, HP regen & free move reset
       if (Types.safeInt(hero.dragonSoulTurns, 0) > 0) {
         hero.dragonSoulTurns = Math.max(0, hero.dragonSoulTurns - 1);
+        if (hero.dragonSoulTurns > 0) {
+          var dsCfgTick = Types.CENTRAL_RAID_CONFIG.dragonSoulBuff || {};
+          if (dsCfgTick.refreshShieldEachTurn !== false) {
+            hero.shield = true;
+          }
+          var dsRegen = Types.safeInt(dsCfgTick.hpRegenPerTurn, 3);
+          if (dsRegen > 0) {
+            hero.hp = Types.clamp(hero.hp + dsRegen, 1, hero.maxHp);
+          }
+        }
       }
       hero.freeMoveUsedThisTurn = false;
       hero.coronationTurns = 0;
 
-      // Spirit Ascension counter for FEAT victory (6-turn continental alert countdown!)
-      if (Types.hasFeatQualification(hero)) {
-        hero.ascensionTurns = Types.safeInt(hero.ascensionTurns, 0) + 1;
-        var ascReq = Types.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6;
-        var ascLeft = Math.max(0, ascReq - hero.ascensionTurns);
-        if (ascLeft > 0) {
-          pushBroadcast(
-            state,
-            Types.BROADCAST_CATEGORIES.CORONATION_WARNING,
-            '🚨 [영물 대각성 경보] ' + hero.fullName + ' 영물 승리까지 ' + ascLeft + '턴 남음! (' +
-              hero.ascensionTurns + '/' + ascReq + '턴) — 위치 (' + hero.x + ',' + hero.y + ') 공개!',
-            { actorId: hero.id, x: hero.x, y: hero.y }
-          );
-        }
-      } else {
-        hero.ascensionTurns = 0;
-      }
+      // FEAT Spirit Ascension Victory deprecated: always keep ascensionTurns at 0
+      hero.ascensionTurns = 0;
 
       syncHeroStats(hero, state);
       // 100% Automatic Turn Armor Refill!
@@ -5722,10 +5943,143 @@
       }
     }
 
-    // 6. Scheduled Spirit Relic Descents (T20, T45, T70), Wild Monster Respawn & Central Raid
+    // 6. Scheduled Spirit Relic Descents (T20, T45, T70), Wild Monster Respawn, Central Raid & Hidden Boss
     spawnScheduledSpiritRelics(state, rng);
     respawnWildMonstersIfDue(state, rng);
     tickCentralRaidSystem(state, rng);
+    tickHiddenChallengeSystem(state, rng);
+  }
+
+  function findHiddenVampireBoss(state) {
+    if (!state || !Array.isArray(state.monsters)) return null;
+    for (var i = 0; i < state.monsters.length; i++) {
+      if (state.monsters[i].category === 'HIDDEN_BOSS' && state.monsters[i].hp > 0) {
+        return state.monsters[i];
+      }
+    }
+    return null;
+  }
+
+  function spawnHiddenVampireBoss(state, rng) {
+    if (!state || findHiddenVampireBoss(state)) return null;
+    var cfg = Types.HIDDEN_BOSS_CONFIG || {};
+    var player = getPlayer(state);
+    var px = player ? player.x : 18;
+    var py = player ? player.y : 18;
+    var bestPt = null;
+    var candidates = [];
+    var fallback = [];
+
+    for (var y = 2; y < state.height - 2; y++) {
+      for (var x = 2; x < state.width - 2; x++) {
+        var cell = state.grid[y][x];
+        if (!Types.isTilePassable(cell.tileId)) continue;
+        if (cell.cityId || getMonsterAt(state, x, y) || getLivingHeroAt(state, x, y, null)) continue;
+        if (x >= 17 && x <= 18 && y >= 17 && y <= 18) continue;
+        var distP = Types.manhattanDist(x, y, px, py);
+        if (distP >= 7) {
+          if (cell.tileId === Types.TILE_TYPES.RUINS || cell.tileId === Types.TILE_TYPES.WASTELAND) {
+            candidates.push({ x: x, y: y });
+          } else {
+            fallback.push({ x: x, y: y });
+          }
+        }
+      }
+    }
+    if (candidates.length > 0) {
+      bestPt = candidates[Math.floor(rng() * candidates.length)];
+    } else if (fallback.length > 0) {
+      bestPt = fallback[Math.floor(rng() * fallback.length)];
+    } else {
+      for (var fy = 1; fy < state.height - 1 && !bestPt; fy++) {
+        for (var fx = 1; fx < state.width - 1 && !bestPt; fx++) {
+          var fCell = state.grid[fy][fx];
+          if (Types.isTilePassable(fCell.tileId) && !fCell.cityId && !getMonsterAt(state, fx, fy) && !getLivingHeroAt(state, fx, fy, null)) {
+            bestPt = { x: fx, y: fy };
+          }
+        }
+      }
+    }
+    if (!bestPt) return null;
+
+    var altarCell = mutateTile(state, bestPt.x, bestPt.y);
+    altarCell.tileId = Types.TILE_TYPES.BOSS_DUNGEON;
+    altarCell.trace = '🩸 혈월의 진조 『노스페라투』가 강림한 심연의 혈성';
+
+    var vamp = createMonsterInstance(state, cfg.bossId || 'hidden_crimson_vampire', bestPt.x, bestPt.y, {
+      id: 'hidden_crimson_vampire_boss',
+      shield: true
+    });
+    state.monsters.push(vamp);
+    state.hiddenChallenge = {
+      status: 'ACTIVE',
+      bossId: vamp.id,
+      x: vamp.x,
+      y: vamp.y,
+      turnSpawned: state.turn,
+      slainTurn: null,
+      slayerId: null,
+      slayerName: null,
+      lastEvent: null
+    };
+
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.HIDDEN_BOSS,
+      '🦇🩸 [히든 챌린지 강림!] 붉은 달 아래 초월적 히든 보스 『진조 흡혈마제 노스페라투』(⚔️' +
+        vamp.atk + ' 🛡️' + vamp.maxArmor + ' ❤️' + vamp.maxHp +
+        ' · 선제/관통/흡혈/보호막)가 (' + vamp.x + ',' + vamp.y + ')에 모습을 드러냈습니다! 압도적 스펙 없이는 절대 접근하지 마십시오!',
+      { x: vamp.x, y: vamp.y }
+    );
+    return vamp;
+  }
+
+  function maybeSpawnHiddenVampireBoss(state, rng) {
+    if (!state) return;
+    if (!state.hiddenChallenge) {
+      state.hiddenChallenge = {
+        status: 'DORMANT',
+        bossId: null,
+        x: null,
+        y: null,
+        turnSpawned: null,
+        slainTurn: null,
+        slayerId: null,
+        slayerName: null,
+        lastEvent: null
+      };
+    }
+    if (state.hiddenChallenge.status !== 'DORMANT') return;
+    var raidSlain = Boolean(state.centralRaid && state.centralRaid.status === 'SLAIN');
+    if (!raidSlain) return;
+
+    var aliveCount = 0;
+    for (var i = 0; i < state.heroes.length; i++) {
+      if (state.heroes[i].alive) aliveCount++;
+    }
+    if (state.continuedAfterVictory === true || (state.turn >= 165 && aliveCount <= 2)) {
+      spawnHiddenVampireBoss(state, rng);
+    }
+  }
+
+  function tickHiddenChallengeSystem(state, rng) {
+    maybeSpawnHiddenVampireBoss(state, rng);
+    var vamp = findHiddenVampireBoss(state);
+    if (!vamp) return;
+
+    if (state.hiddenChallenge) {
+      state.hiddenChallenge.x = vamp.x;
+      state.hiddenChallenge.y = vamp.y;
+    }
+    var cfg = Types.HIDDEN_BOSS_CONFIG || {};
+    if (vamp.lastAttackedTurn !== state.turn) {
+      var regen = Types.safeInt(cfg.hpRegenIdlePerTurn, 12);
+      vamp.hp = Types.clamp(vamp.hp + regen, 1, vamp.maxHp);
+    }
+    var shieldEvery = Math.max(1, Types.safeInt(cfg.shieldRefreshEveryNTurns, 3));
+    if (state.turn % shieldEvery === 0) {
+      vamp.shield = true;
+    }
   }
 
   function simulatePostMortemToCompletion(state, rng, deathBroadcastStartIdx) {
@@ -5863,6 +6217,7 @@
       h.coronationTurns = Math.max(0, Types.safeInt(h.coronationTurns, 0));
       h.ascensionTurns = Math.max(0, Types.safeInt(h.ascensionTurns, 0));
       h.dragonSoulTurns = Math.max(0, Types.safeInt(h.dragonSoulTurns, 0));
+      h.hiddenBossKills = Math.max(0, Types.safeInt(h.hiddenBossKills, 0));
       h.exploredRatio = (typeof h.exploredRatio === 'number' && Number.isFinite(h.exploredRatio))
         ? Math.max(0, Math.min(1, h.exploredRatio))
         : 0;
@@ -5976,6 +6331,30 @@
       return finalizeClonedState(state);
     }
 
+    // Civilization-style "One More Turn..." continuation after victory
+    if (action.type === Types.ACTIONS.CONTINUE_AFTER_VICTORY) {
+      if (player && player.alive && (state.status === 'VICTORY' || state.continuedAfterVictory)) {
+        var extraTurns = (Types.VICTORY_CONFIG.DOMINATION && Types.VICTORY_CONFIG.DOMINATION.continueExtraTurns) || 240;
+        state.status = 'PLAYING';
+        state.continuedAfterVictory = true;
+        state.winner = null;
+        state.maxTurns = Math.max(Types.safeInt(state.maxTurns, 360), state.turn + extraTurns);
+        if (state.centralRaid && (state.centralRaid.status === 'DORMANT' || state.centralRaid.status === 'WARNING')) {
+          spawnCentralRaidBoss(state, rng);
+        }
+        maybeSpawnHiddenVampireBoss(state, rng);
+        pushBroadcast(
+          state,
+          Types.BROADCAST_CATEGORIES.VICTORY,
+          '👑 [문명식 연장전 개시] 패왕 ' + player.fullName + '이(가) 왕좌에 안주하지 않고 대륙에 남아 초월적 시련에 도전합니다!',
+          { actorId: player.id, x: player.x, y: player.y }
+        );
+        updatePlayerFog(state);
+      }
+      sanitizeState(state);
+      return finalizeClonedState(state);
+    }
+
     // Ignore gameplay actions once game has concluded
     if (state.status !== 'PLAYING' || !player || !player.alive) {
       if (player && !player.alive && !state.postMortemChronicle) {
@@ -6082,6 +6461,15 @@
         player.potions = Math.max(0, player.potions - 1);
         player.hp = Types.clamp(player.hp + Types.PROGRESSION.potions.healAmount, 1, player.maxHp);
         advanceWorldTurn(state, rng);
+      }
+      sanitizeState(state);
+      return finalizeClonedState(state);
+    }
+
+    if (action.type === Types.ACTIONS.SUMMON_RAID_EARLY) {
+      if (state.centralRaid && (state.centralRaid.status === 'DORMANT' || state.centralRaid.status === 'WARNING')) {
+        spawnCentralRaidBoss(state, rng);
+        updatePlayerFog(state);
       }
       sanitizeState(state);
       return finalizeClonedState(state);

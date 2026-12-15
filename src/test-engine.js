@@ -1581,34 +1581,21 @@ runSuite('Early Growth Spacing, FEAT 6-Turn Spirit Ascension & DASH_PURSUIT Purs
     assert.ok(nearMobs.length >= 1, `hero ${s0.heroes[i].id} has guaranteed nearby farming monster`);
   }
 
-  // 11B. Harder FEAT Victory (all 3 bosses + 5 relics) & 6-Turn Ascension Countdown + Early Imminence Alerts!
+  // 11B. FEAT Spirit Relic Victory Deprecated: 3 bosses + 6 relics does NOT end game early; battle royale continues!
   let asc = Engine.createInitialState({ seed: 951, playerClassId: 'paladin' });
   clearAreaAround(asc, 15, 15, 3);
   const pAsc = Engine.getPlayer(asc);
   pAsc.x = 15;
   pAsc.y = 15;
   pAsc.bossKills = 3;
-  pAsc.spiritRelics = [
-    Types.SPIRIT_RELIC_BY_ID.relic_ignis_fang,
-    Types.SPIRIT_RELIC_BY_ID.relic_aegis_crown,
-    Types.SPIRIT_RELIC_BY_ID.relic_storm_blade,
-    Types.SPIRIT_RELIC_BY_ID.relic_abyss_reaver
-  ];
-  assert.equal(Types.hasFeatQualification(pAsc), false, '3 bosses + 4 relics is NOT yet qualified under harder FEAT rules');
-  assert.ok(Types.isNearFeatQualification(pAsc) !== null, '3 bosses + 4 relics triggers 1-away FEAT imminence warning');
-  assert.ok(Types.getVictoryImminenceAlerts(asc).some(a => a.type === 'FEAT_IMMINENT'), 'HUD imminence alert detects 1-away FEAT');
-
-  pAsc.spiritRelics.push(Types.SPIRIT_RELIC_BY_ID.relic_titan_regalia);
-  assert.equal(Types.hasFeatQualification(pAsc), true, 'qualified for FEAT with all 3 bosses + 5 relics');
-  assert.equal(Types.checkHeroVictory(pAsc, asc), null, 'does NOT win instantaneously before 6-turn Ascension');
-  for (let step = 1; step <= 5; step++) {
+  pAsc.spiritRelics = Types.SPIRIT_RELICS.slice(0, 6);
+  assert.equal(Types.hasFeatQualification(pAsc), false, 'FEAT qualification is always false (deprecated)');
+  assert.equal(Types.checkHeroVictory(pAsc, asc), null, '6 relics + 3 bosses does NOT trigger FEAT victory');
+  for (let step = 1; step <= 6; step++) {
     asc = Engine.dispatch(asc, { type: Types.ACTIONS.REST });
-    assert.equal(asc.status, 'PLAYING', `still PLAYING at Ascension ${step}/6`);
-    assert.equal(Engine.getPlayer(asc).ascensionTurns, step);
+    assert.equal(asc.status, 'PLAYING', `remains PLAYING on turn step ${step} without FEAT early win`);
+    assert.equal(Engine.getPlayer(asc).ascensionTurns, 0, 'ascensionTurns stays 0');
   }
-  asc = Engine.dispatch(asc, { type: Types.ACTIONS.REST });
-  assert.equal(asc.status, 'VICTORY', 'wins FEAT upon completing Ascension 6/6');
-  assert.equal(asc.winner.victoryType, Types.VICTORY_TYPES.FEAT);
 
   // Pentagon Relic Part Unlock (Favor >= 50) & 5-Part Pentagon Forge + PENTAGON_IMMINENT Alert!
   let pent = Engine.createInitialState({ seed: 953, playerClassId: 'paladin' });
@@ -1741,7 +1728,7 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   assert.equal(raid.activeCoalitionOffer, null, 'Far player at (2,2) receives ZERO Bahamut coalition spam!');
 
   const bahamut = raid.monsters.find(m => m.category === 'CENTRAL_RAID');
-  assert.ok(bahamut && bahamut.x === 17 && bahamut.y === 17 && bahamut.hp === 160, 'Bahamut spawns at central 2x2 anchor (17,17) with 160 HP');
+  assert.ok(bahamut && bahamut.x === 17 && bahamut.y === 17 && bahamut.hp === 125, 'Bahamut spawns at central 2x2 anchor (17,17) with 125 HP');
   assert.equal(bahamut.footprintWidth, 2, 'Bahamut occupies 2x2 width');
   assert.equal(bahamut.footprintHeight, 2, 'Bahamut occupies 2x2 height');
   // All 4 tiles of the 2x2 throne `(17,17), (18,17), (17,18), (18,18)` resolve to Bahamut!
@@ -1751,10 +1738,14 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   }
   assert.ok(raid.centralRaid.telegraph && raid.centralRaid.telegraph.type === 'BREATH', 'First telegraph is BREATH');
 
-  // Step 1 turn -> BREATH executes and CHARGE telegraph is scheduled!
+  // Step 1 turn -> BREATH executes and Turn 2 is REST (telegraph === null, safe approach turn)!
   raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
   assert.ok(raid.centralRaid.lastEvent && raid.centralRaid.lastEvent.type === 'BREATH', 'BREATH executed on next turn');
-  assert.ok(raid.centralRaid.telegraph && raid.centralRaid.telegraph.type === 'CHARGE', 'Second telegraph is CHARGE');
+  assert.equal(raid.centralRaid.telegraph, null, 'Step 2 is REST turn (telegraph === null, safe approach)');
+
+  // Step 1 turn -> CHARGE telegraph is scheduled!
+  raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
+  assert.ok(raid.centralRaid.telegraph && raid.centralRaid.telegraph.type === 'CHARGE', 'Step 3 schedules CHARGE telegraph');
 
   // Step 1 turn -> CHARGE executes AND Bahamut remains anchored at (17,17) without running away!
   raid = Engine.dispatch(raid, { type: Types.ACTIONS.REST });
@@ -1777,13 +1768,16 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -1, dy: 0 } });
   const pDragon = Engine.getPlayer(raid);
   assert.equal(raid.centralRaid.status, 'SLAIN', 'Central Raid status becomes SLAIN on Bahamut death via 2x2 tile hit');
-  assert.equal(pDragon.dragonSoulTurns, 15, 'Killer receives 15-turn Dragon Soul buff');
+  assert.ok(raid.centralRaid.lastEvent && raid.centralRaid.lastEvent.type === 'SLAIN', 'centralRaid.lastEvent records SLAIN for collapse animation');
+  assert.equal(raid.centralRaid.lastEvent.slayerId, pDragon.id, 'centralRaid.lastEvent records slayerId');
+  assert.equal(raid.centralRaid.lastEvent.slayerName, pDragon.fullName, 'centralRaid.lastEvent records slayerName');
+  assert.equal(pDragon.dragonSoulTurns, 22, 'Killer receives 22-turn Dragon Soul buff');
   assert.equal(pDragon.hp, pDragon.maxHp, 'Dragon Soul awakens with 100% full HP');
   assert.equal(pDragon.armor, pDragon.maxArmor, 'Dragon Soul awakens with 100% full Armor');
   assert.equal(pDragon.shield, true, 'Dragon Soul grants Divine Shield');
   assert.ok(raid.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.DRAGON_SOUL), 'DRAGON_SOUL broadcast emitted');
 
-  // Verify 2x Speed (1st pure move in turn does NOT advance turn; 2nd move advances turn!)
+  // Verify 2x Speed (1st pure move in turn does NOT advance turn; 2nd move advances turn!) + Shield Auto-Refresh!
   const turnBeforeSwift = raid.turn;
   const adjDir = Types.CARDINAL_DIRS.find(d => {
     const nx = pDragon.x + d.dx;
@@ -1793,6 +1787,7 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
       !Engine.getEntityAt(raid, nx, ny);
   });
   assert.ok(adjDir, 'Found adjacent empty passable tile for swift move test');
+  pDragon.shield = false; // Simulate shield broken mid-turn
   raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: adjDir.dx, dy: adjDir.dy } });
   assert.equal(raid.turn, turnBeforeSwift, '1st pure move with Dragon Soul is FREE (does not advance world turn)');
   assert.equal(Engine.getPlayer(raid).freeMoveUsedThisTurn, true, 'freeMoveUsedThisTurn marked true');
@@ -1800,6 +1795,7 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -adjDir.dx, dy: -adjDir.dy } });
   assert.equal(raid.turn, turnBeforeSwift + 1, '2nd move advances world turn normally');
   assert.equal(Engine.getPlayer(raid).freeMoveUsedThisTurn, false, 'freeMoveUsedThisTurn reset at end of turn');
+  assert.equal(Engine.getPlayer(raid).shield, true, 'Dragon Soul automatically refreshes Divine Shield at end of turn');
 
   // 12D. AI Dragonlord Apex Hunt Mode: AI with `dragonSoulTurns > 0` ignores nearby wild monsters & zero-pause hunts the nearest hero 2 tiles/turn!
   let aiHunt = Engine.createInitialState({ seed: 963, playerClassId: 'paladin' });
@@ -1843,6 +1839,111 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   const lordAfter = Engine.getHeroById(aiHunt, 'berserker');
   assert.equal(lordAfter.x, 18, 'AI Dragonlord moved 2 full tiles directly toward nearest hero without pausing or farming goblin');
   assert.equal(aiHunt.monsters.some(m => m.id === 'tempt_goblin' && m.hp > 0), true, 'AI Dragonlord ignored adjacent farming goblin');
+
+  // 12D-2. Normal AI standing inside Bahamut telegraph MUST emergency-dodge out immediately (never pause on telegraph!)
+  let dodgeState = Engine.createInitialState({ seed: 964, playerClassId: 'paladin' });
+  clearAreaAround(dodgeState, 18, 18, 6);
+  for (const h of dodgeState.heroes) {
+    if (!h.isPlayer) { h.x = 2; h.y = 2; }
+  }
+  const pDodge = Engine.getPlayer(dodgeState);
+  pDodge.x = 2; pDodge.y = 2;
+  const aiDodge = Engine.getHeroById(dodgeState, 'ranger');
+  aiDodge.x = 18;
+  aiDodge.y = 20;
+  dodgeState.centralRaid = {
+    status: 'ACTIVE',
+    cycleStep: 1,
+    slayerId: null,
+    lastEvent: null,
+    telegraph: {
+      type: 'BREATH',
+      dx: 0,
+      dy: 1,
+      originX: 17,
+      originY: 17,
+      tiles: [
+        { x: 18, y: 19 },
+        { x: 18, y: 20 },
+        { x: 18, y: 21 }
+      ]
+    }
+  };
+  dodgeState = Engine.dispatch(dodgeState, { type: Types.ACTIONS.REST });
+  const aiAfterDodge = Engine.getHeroById(dodgeState, 'ranger');
+  assert.ok(aiAfterDodge.alive, 'AI survived Bahamut telegraph');
+  assert.ok(aiAfterDodge.x !== 18 || aiAfterDodge.y !== 20, 'AI emergency-dodged off the Bahamut telegraph tile immediately');
+
+  // 12E. Civ-Style CONTINUE_AFTER_VICTORY -> Immediate Bahamut Solo -> Hidden Vampire Boss Nosferatu Challenge!
+  let cont = Engine.createInitialState({ seed: 965, playerClassId: 'paladin' });
+  clearAreaAround(cont, 18, 18, 4);
+  const pCont = Engine.getPlayer(cont);
+  pCont.x = 19; pCont.y = 18;
+  pCont.level = 10;
+  pCont.pentagonForged = true;
+  pCont.spiritRelics = [
+    Types.SPIRIT_RELIC_BY_ID.relic_ignis_fang,
+    Types.SPIRIT_RELIC_BY_ID.relic_aegis_crown,
+    Types.SPIRIT_RELIC_BY_ID.relic_storm_blade,
+    Types.SPIRIT_RELIC_BY_ID.relic_abyss_reaver,
+    Types.SPIRIT_RELIC_BY_ID.relic_titan_regalia
+  ];
+  for (const h of cont.heroes) {
+    if (!h.isPlayer) {
+      h.alive = false;
+      h.hp = 0;
+    }
+  }
+  // Eliminate last rival check via REST -> Domination Victory!
+  cont = Engine.dispatch(cont, { type: Types.ACTIONS.REST });
+  assert.equal(cont.status, 'VICTORY', 'Last hero standing achieves DOMINATION victory');
+
+  // Dispatch CONTINUE_AFTER_VICTORY -> resumes PLAYING and spawns Bahamut immediately if dormant!
+  cont = Engine.dispatch(cont, { type: Types.ACTIONS.CONTINUE_AFTER_VICTORY });
+  assert.equal(cont.status, 'PLAYING', 'CONTINUE_AFTER_VICTORY resumes PLAYING');
+  assert.equal(cont.continuedAfterVictory, true, 'continuedAfterVictory flag set true');
+  assert.equal(cont.centralRaid.status, 'ACTIVE', 'Dormant Bahamut spawns immediately on Continue');
+
+  const soloBahamut = cont.monsters.find(m => m.category === 'CENTRAL_RAID');
+  assert.ok(soloBahamut && soloBahamut.atk === 14 && soloBahamut.maxArmor === 4 && soloBahamut.maxHp === 125, 'Bahamut has solo-balanced stats (14/4/125)');
+
+  // Player finishes Bahamut solo -> receives 22T Dragon Soul AND Hidden Vampire Nosferatu spawns!
+  const pCont2 = Engine.getPlayer(cont);
+  pCont2.x = 19; pCont2.y = 18;
+  soloBahamut.hp = 10;
+  soloBahamut.armor = 0;
+  cont = Engine.dispatch(cont, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -1, dy: 0 } });
+  const pAfterSolo = Engine.getPlayer(cont);
+  assert.equal(cont.centralRaid.status, 'SLAIN', 'Bahamut slain solo');
+  assert.equal(pAfterSolo.dragonSoulTurns, 22, 'Player receives 22T Dragon Soul buff');
+  assert.equal(cont.hiddenChallenge.status, 'ACTIVE', 'Hidden Vampire Nosferatu spawns immediately after Bahamut is slain in Continue mode');
+
+  const vamp = cont.monsters.find(m => m.category === 'HIDDEN_BOSS');
+  assert.ok(vamp && vamp.atk === 32 && vamp.maxArmor === 16 && vamp.maxHp === 260, 'Hidden Vampire has mythic stats (32/16/260)');
+
+  // Ordinary Lv.1 hero is crushed by Vampire, whereas full-build Dragonlord hero can slay Vampire!
+  const weakHero = { atk: 10, maxArmor: 2, armor: 2, hp: 30, maxHp: 30, shield: false, keywords: [], combatRole: 'VANGUARD' };
+  const weakClash = Types.previewClash(weakHero, vamp);
+  assert.equal(weakClash.attackerAfter.died, true, 'Ordinary hero is crushed by Hidden Vampire');
+
+  // Position transcendent player adjacent to Vampire & verify Mythic Victory + 1,000 bonus!
+  clearAreaAround(cont, vamp.x, vamp.y, 1);
+  cont.monsters.push(vamp);
+  const pMyth = Engine.getPlayer(cont);
+  const scoreBeforeVamp = Types.computeHeroScore(pMyth, cont);
+  pMyth.x = vamp.x + 1;
+  pMyth.y = vamp.y;
+  pMyth.hp = pMyth.maxHp;
+  pMyth.armor = pMyth.maxArmor;
+  vamp.hp = 15;
+  vamp.armor = 0;
+  vamp.shield = false;
+  cont = Engine.dispatch(cont, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -1, dy: 0 } });
+  const pAfterVamp = Engine.getPlayer(cont);
+  assert.equal(cont.hiddenChallenge.status, 'SLAIN', 'Hidden Vampire slain by transcendent hero');
+  assert.equal(pAfterVamp.hiddenBossKills, 1, 'hiddenBossKills incremented to 1');
+  assert.equal(cont.status, 'VICTORY', 'Slaying Hidden Vampire in Continue mode triggers Mythic Victory modal');
+  assert.ok(Types.computeHeroScore(pAfterVamp, cont) >= scoreBeforeVamp + 1000, 'Hidden Vampire grants +1,000 score bonus');
 });
 
 console.log(`\nALL ${passedSuites} CORE ENGINE TEST SUITES PASSED (100% Deterministic Contract Verified)!`);

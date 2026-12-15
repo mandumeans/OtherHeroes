@@ -38,6 +38,7 @@
     COALITION: { label: '연합 협공', cls: 'cat-blue', icon: '🕊️' },
     CORONATION_WARNING: { label: '대권 경보', cls: 'cat-crimson', icon: '🚨' },
     CENTRAL_RAID: { label: '중앙 레이드', cls: 'cat-crimson', icon: '🌋' },
+    HIDDEN_BOSS: { label: '혈월 히든보스', cls: 'cat-crimson', icon: '🦇' },
     DRAGON_SOUL: { label: '용신 각성', cls: 'cat-gold', icon: '🔥' },
     PLUNDER: { label: '도시 약탈', cls: 'cat-crimson', icon: '🔥' },
     ALLIANCE: { label: '임시 동맹', cls: 'cat-blue', icon: '🤝' },
@@ -87,6 +88,7 @@
     intelSubTab: 'ranks',
     endingSubTab: 'summary',
     mobilePinnedTooltip: null,
+    desktopCmdTab: 'command',
     lastBroadcastCount: 0,
     shownVictoryMilestones: {},
     endingShownForTurnStatus: null,
@@ -711,6 +713,24 @@
             }
           } else {
             showToast(bMsg, 'tone-crimson');
+          }
+        } else if (bCat === 'DRAGON_SOUL') {
+          showToast('🐉🔥 ' + bMsg, 'tone-gold');
+          var isSlainThisTurn = Boolean(
+            nextState.centralRaid &&
+            nextState.centralRaid.lastEvent &&
+            nextState.centralRaid.lastEvent.type === 'SLAIN' &&
+            nextState.centralRaid.lastEvent.turn === nextState.turn
+          );
+          if (!playedWarningFanfare && Audio && !isSlainThisTurn && Audio.playPentagonForge) {
+            Audio.playPentagonForge();
+            playedWarningFanfare = true;
+          }
+        } else if (bCat === 'HIDDEN_BOSS') {
+          showToast(bMsg, 'tone-crimson');
+          if (!playedWarningFanfare && Audio) {
+            Audio.playWorldBroadcast();
+            playedWarningFanfare = true;
           }
         } else if (bCat === 'SPIRIT_DESCENT') {
           if (!playedWarningFanfare && Audio) {
@@ -1656,7 +1676,15 @@
 
     var turnBadge = byId('turn-badge');
     if (turnBadge) {
-      turnBadge.textContent = 'T' + T.safeInt(state.turn, 1) + ' / ' + T.safeInt(state.maxTurns, 360);
+      if (state.continuedAfterVictory) {
+        turnBadge.textContent = '👑 연장 T' + T.safeInt(state.turn, 1);
+        turnBadge.style.cursor = 'pointer';
+        turnBadge.title = '클릭하여 명예의 전당 결산창 열기';
+      } else {
+        turnBadge.textContent = 'T' + T.safeInt(state.turn, 1) + ' / ' + T.safeInt(state.maxTurns, 360);
+        turnBadge.style.cursor = '';
+        turnBadge.title = '';
+      }
     }
 
     var descentEl = byId('descent-countdown');
@@ -1679,9 +1707,9 @@
         }
       }
       if (nextDescent !== null) {
-        descentEl.textContent = '✨ 다음 영물 강림 T' + nextDescent + ' (' + (nextDescent - curTurn) + '턴 전) · 지상 제단 ' + activeFieldRelics;
+        descentEl.textContent = '✨ 다음 영물 T' + nextDescent + ' (' + (nextDescent - curTurn) + '턴 후)';
       } else {
-        descentEl.textContent = '✨ 정규 강림 완료 · 지상 미획득 영물 ' + activeFieldRelics + '개';
+        descentEl.textContent = '✨ 영물 강림 완료 · 제단 ' + activeFieldRelics;
       }
     }
 
@@ -1751,42 +1779,30 @@
     }
 
     barEl.className = 'victory-tracker-bar';
-    var player = getPlayerHero(state);
     var aliveCnt = 0;
-    var rankedScores = [];
+    var totalHeroes = Array.isArray(state.heroes) ? state.heroes.length : 8;
     if (Array.isArray(state.heroes)) {
       for (var i = 0; i < state.heroes.length; i++) {
-        var h = state.heroes[i];
-        if (h && h.alive) {
-          aliveCnt++;
-          rankedScores.push({ id: h.id, score: T.computeHeroScore(h, state) });
-        }
+        if (state.heroes[i] && state.heroes[i].alive) aliveCnt++;
       }
     }
-    rankedScores.sort(function (a, b) { return b.score - a.score; });
-    var myRank = 1;
-    if (player) {
-      for (var rk = 0; rk < rankedScores.length; rk++) {
-        if (rankedScores[rk].id === player.id) { myRank = rk + 1; break; }
-      }
-    }
-    var myParts = player && Array.isArray(player.relicParts) ? player.relicParts.length : 0;
-    var myPentagon = Boolean(player && (player.pentagonForged || T.heroHasPentagonRelic(player)));
-    var myBoss = player ? T.safeInt(player.bossKills, 0) : 0;
-    var myRelics = player && Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0;
-    var ascReq = T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6;
     var raidSt = state.centralRaid ? state.centralRaid.status : 'DORMANT';
     var raidLabel = raidSt === 'ACTIVE'
-      ? '🔥 바하무트 출현 중!'
-      : (raidSt === 'WARNING' ? ('🌋 T' + T.CENTRAL_RAID_CONFIG.spawnTurn + ' 강림 임박') : (raidSt === 'SLAIN' ? '🐉 용신 토벌됨' : ('🌋 T' + T.CENTRAL_RAID_CONFIG.spawnTurn + ' 중앙 레이드')));
+      ? '🔥 바하무트 출현 중'
+      : (raidSt === 'WARNING' ? ('🌋 바하무트 T' + T.CENTRAL_RAID_CONFIG.spawnTurn) : (raidSt === 'SLAIN' ? '🐉 바하무트 토벌됨' : ('🌋 바하무트 T' + T.CENTRAL_RAID_CONFIG.spawnTurn)));
+    var hidSt = state.hiddenChallenge ? state.hiddenChallenge.status : 'DORMANT';
+    var hidPill = '';
+    if (hidSt === 'ACTIVE') {
+      hidPill = '<span class="vt-goal-pill">🦇 <strong>노스페라투 출현!</strong></span>';
+    } else if (hidSt === 'SLAIN') {
+      hidPill = '<span class="vt-goal-pill">🩸 <strong>진조 토벌 신화!</strong></span>';
+    }
 
     barEl.innerHTML =
       '<div class="vt-calm-grid">' +
-        '<span class="vt-goal-pill" title="경쟁 영웅 전원 처치 시 즉시 승리">⚔️ 패권승리: <strong>생존 ' + aliveCnt + '/8명</strong></span>' +
-        '<span class="vt-goal-pill" title="5대 도시국가 우호 50 달성 시 오성신기 펜타곤 합체">🌟 펜타곤: <strong>' + (myPentagon ? '각성 완료!' : ('파츠 ' + myParts + '/5')) + '</strong></span>' +
-        '<span class="vt-goal-pill" title="적룡 3마리 전부+영물 5개 달성 후 ' + ascReq + '턴 각성 수성 시 승리">👑 영물승리: <strong>적룡 ' + myBoss + '/3 · 영물 ' + myRelics + '/5</strong></span>' +
-        '<span class="vt-goal-pill" title="맵 중앙(18,18) 재앙룡 바하무트 레이드 상태">' + raidLabel + '</span>' +
-        '<span class="vt-goal-pill" title="' + T.safeInt(state.maxTurns, 360) + '턴 종료 시 최고 위업 점수 영웅 승리">⏱️ ' + T.safeInt(state.maxTurns, 360) + '턴 점수: <strong>#' + myRank + '위</strong></span>' +
+        '<span class="vt-goal-pill">⚔️ 생존 <strong>' + aliveCnt + '/' + totalHeroes + '</strong></span>' +
+        '<span class="vt-goal-pill">' + raidLabel + '</span>' +
+        hidPill +
       '</div>';
   }
 
@@ -1797,7 +1813,7 @@
     for (var i = 0; i < alerts.length; i++) {
       var alert = alerts[i];
       if (!alert || alert.isPlayer) continue;
-      if (alert.type !== 'FEAT_COUNTDOWN' && alert.type !== 'PENTAGON_IMMINENT') {
+      if (alert.type !== 'PENTAGON_IMMINENT') {
         continue;
       }
 
@@ -1807,34 +1823,11 @@
       }
       if (!rival) continue;
 
-      var milestone = null;
-      var popupTitle = '';
-      var popupMsg = '';
+      var milestone = 'PENTAGON_4_5';
+      var popupTitle = '🌟 오성신기 펜타곤 합체 임박!';
+      var popupMsg = rival.fullName + '이(가) 도시국가 성물 파츠 4/5를 모았습니다! 마지막 1곳에서 우호 50을 달성하면 최강 신화 영물이 완성됩니다.';
       var targetX = typeof alert.x === 'number' ? alert.x : rival.x;
       var targetY = typeof alert.y === 'number' ? alert.y : rival.y;
-
-      if (alert.type === 'PENTAGON_IMMINENT') {
-        milestone = 'PENTAGON_4_5';
-        popupTitle = '🌟 오성신기 펜타곤 합체 임박!';
-        popupMsg = rival.fullName + '이(가) 도시국가 성물 파츠 4/5를 모았습니다! 마지막 1곳에서 우호 50을 달성하면 최강 신화 영물이 완성됩니다.';
-      } else {
-        var required = (T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired || 6);
-        var progress = T.safeInt(rival.ascensionTurns, 0);
-        var turnsLeft = Math.max(0, required - progress);
-
-        if (progress <= 1) {
-          milestone = 'START';
-        } else if (turnsLeft === 3) {
-          milestone = 'FINAL_3T';
-        } else {
-          continue;
-        }
-
-        popupTitle = milestone === 'START'
-          ? ('🚨 ' + rival.name + ' 영물 대각성 개시! (' + turnsLeft + '턴 남음)')
-          : ('🚨 영물 승리 최종 경보 (' + turnsLeft + '턴 남음!)');
-        popupMsg = rival.fullName + '이(가) 적룡 3마리와 영물 5개를 달성해 대각성을 시작했습니다! 지금 저지해야 합니다.';
-      }
 
       var milestoneKey = alert.type + ':' + rival.id + ':' + milestone;
       if (uiState.shownVictoryMilestones[milestoneKey]) continue;
@@ -1889,7 +1882,8 @@
     var vicFocusLabel = (T.PREFERRED_VICTORY_LABELS && T.PREFERRED_VICTORY_LABELS[player.preferredVictory]) || '';
     var classRoleEl = byId('player-class-role');
     if (classRoleEl) {
-      classRoleEl.textContent = player.className + ' · [' + roleLabel + '▸' + strongTarget + ']' + (vicFocusLabel ? ' · ' + vicFocusLabel : '');
+      classRoleEl.textContent = player.className + ' · ' + roleLabel;
+      classRoleEl.title = player.className + ' · [' + roleLabel + '▸' + strongTarget + ']' + (vicFocusLabel ? ' · ' + vicFocusLabel : '');
     }
 
     var lvl = T.clamp(player.level, 1, 10);
@@ -1915,6 +1909,7 @@
       var bounty = T.safeInt(player.notoriety, 0);
       notEl.textContent = '💀 현상금 ' + bounty + 'G';
       notEl.classList.toggle('bounty-danger', bounty >= 100);
+      notEl.classList.toggle('muted-zero', bounty === 0);
     }
     var suzEl = byId('stat-suzerain');
     if (suzEl) {
@@ -1927,7 +1922,7 @@
     if (atkVal) atkVal.textContent = String(T.safeInt(player.atk, 4));
     if (atkSub) {
       var tempAtk = player.tempBuff ? T.safeInt(player.tempBuff.atk, 0) : 0;
-      atkSub.textContent = tempAtk > 0 ? ('일시 버프 +' + tempAtk + ' 활성!') : '1:1 교전 타격';
+      atkSub.textContent = tempAtk > 0 ? ('+' + tempAtk + ' 버프') : '';
     }
 
     var armVal = byId('val-armor');
@@ -2021,9 +2016,12 @@
         chipsHtml += '<span class="kw-chip kw-coalition">🕊️ 연합: ' + escapeHtml(player.coalitionPact.partnerName || '') + ' (' + player.coalitionPact.turnsLeft + 'T)</span>';
       }
       if (!chipsHtml) {
-        chipsHtml = '<span class="kw-empty">활성 키워드 없음 (영물·영능으로 부여)</span>';
+        kwRow.innerHTML = '';
+        kwRow.classList.add('hidden');
+      } else {
+        kwRow.classList.remove('hidden');
+        kwRow.innerHTML = chipsHtml;
       }
-      kwRow.innerHTML = chipsHtml;
     }
   }
 
@@ -2043,16 +2041,18 @@
     var cd = T.safeInt(player.powerCooldown, 0);
 
     if (hpNameEl) {
-      hpNameEl.textContent = (uiState.targetingPower ? '☄️ [조준 중] ' : '✨ 영능: ') + power.name + ' [Space]';
+      hpNameEl.textContent = (uiState.targetingPower ? '☄️ [조준] ' : '✨ ') + power.name + ' [Space]';
     }
     if (hpCdEl) {
       hpCdEl.textContent = cd === 0 ? 'READY' : ('쿨 ' + cd + '턴');
       hpCdEl.className = 'power-cd-pill ' + (cd === 0 ? 'cd-ready' : 'cd-wait');
     }
     if (hpDescEl) {
-      hpDescEl.textContent = power.description || '';
+      var fullDesc = power.description || '';
+      hpDescEl.textContent = fullDesc.length > 22 ? (fullDesc.slice(0, 21) + '…') : fullDesc;
     }
     if (hpBtn) {
+      hpBtn.title = power.description || '';
       hpBtn.disabled = !player.alive || s.status !== 'PLAYING' || cd > 0;
       hpBtn.classList.toggle('power-targeting-active', uiState.targetingPower);
     }
@@ -2231,8 +2231,11 @@
         html += '<div class="aura-warning-strip">🔮 영물 공명 발동! (2개 이상 보유 — 전 대륙에 마력 파장 노출 중)</div>';
       }
 
+      var cmdTabRelics = byId('cmd-tab-relics');
+      if (cmdTabRelics) cmdTabRelics.textContent = String(myRelics.length);
+
       if (myRelics.length === 0) {
-        html += '<div class="empty-relic-hint">보유한 『영물(靈物)』이 없습니다. 적룡 보스 던전(3곳)·제국 비고 수호자·내륙 제단·강림지(T50/90/130)를 공략하거나 라이벌을 격파(50% 강탈)하십시오!</div>';
+        html += '<div class="empty-relic-hint">보유한 고대 영물이 없습니다. (보스 던전·제단에서 획득)</div>';
       } else {
         for (var r = 0; r < myRelics.length; r++) {
           var rel = typeof myRelics[r] === 'string' ? T.SPIRIT_RELIC_BY_ID[myRelics[r]] : myRelics[r];
@@ -2356,6 +2359,10 @@
               }
             }
           }
+        } else if (mon.category === 'HIDDEN_BOSS') {
+          var hbDom = uiState.minimapCells[mon.y * w + mon.x];
+          hbDom.style.backgroundColor = '#e11d48';
+          hbDom.style.opacity = '1';
         } else if (mTile && mTile.fog === T.FOG_STATES.VISIBLE) {
           var mDom = uiState.minimapCells[mon.y * w + mon.x];
           mDom.style.backgroundColor = mon.category === 'WORLD_BOSS' ? '#ef4444' : '#fb923c';
@@ -2377,9 +2384,10 @@
         } else {
           var hTile = state.grid[hero.y][hero.x];
           var relCnt = Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0;
-          var hasAura = Boolean(hero.hasRelicAura || relCnt >= T.RELIC_AURA_THRESHOLD || T.safeInt(hero.ascensionTurns, 0) > 0 || T.safeInt(hero.coronationTurns, 0) > 0 || countHeroSuzerainties(state, hero.id) >= 2);
+          var hasDragonSoul = T.safeInt(hero.dragonSoulTurns, 0) > 0;
+          var hasAura = Boolean(hasDragonSoul || hero.hasRelicAura || relCnt >= T.RELIC_AURA_THRESHOLD || T.safeInt(hero.ascensionTurns, 0) > 0 || T.safeInt(hero.coronationTurns, 0) > 0 || countHeroSuzerainties(state, hero.id) >= 2);
           if ((hTile && hTile.fog === T.FOG_STATES.VISIBLE) || hasAura) {
-            hDom.style.backgroundColor = hasAura ? '#e879f9' : '#f43f5e';
+            hDom.style.backgroundColor = hasDragonSoul ? '#fb923c' : (hasAura ? '#e879f9' : '#f43f5e');
             hDom.style.opacity = '1';
             if (hasAura) hDom.classList.add('mm-aura');
           }
@@ -2419,6 +2427,10 @@
     var mobAliveBadge = byId('mobile-tab-alive');
     if (mobAliveBadge) {
       mobAliveBadge.textContent = aliveTotal + '/' + ranked.length;
+    }
+    var cmdAliveBadge = byId('cmd-tab-alive');
+    if (cmdAliveBadge) {
+      cmdAliveBadge.textContent = String(aliveTotal);
     }
 
     var rowsHtml = '';
@@ -2475,7 +2487,7 @@
           '<div class="lb-main">' +
             '<div class="lb-name-line">' +
               '<strong>' + escapeHtml(h.name) + '</strong>' +
-              '<small>Lv.' + T.safeInt(h.level, 1) + ' ' + escapeHtml(roleText) + '<span class="lb-vic-tag ' + prefCls + '">' + prefShort + '</span></small>' +
+              '<small>Lv.' + T.safeInt(h.level, 1) + ' ' + escapeHtml(roleText) + '</small>' +
             '</div>' +
             '<div class="lb-sub-line">' + (statusMeta || '<span class="lb-neutral">대륙 개척 중</span>') + '</div>' +
           '</div>' +
@@ -2500,9 +2512,9 @@
     var cell = state.grid[player.y] ? state.grid[player.y][player.x] : null;
     if (!cell) return;
     var meta = T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0];
-    var msg = '📍 현위치 (' + player.x + ', ' + player.y + ') ' + meta.name + ' [휴식 +' + meta.restHeal + '❤️]';
+    var msg = '📍 (' + player.x + ',' + player.y + ') ' + meta.name + ' · 휴식 +' + meta.restHeal + '❤️';
     if (cell.trace) {
-      msg += '  |  👣 흔적: ' + cell.trace;
+      msg += ' · 👣 ' + cell.trace;
     }
     statusEl.textContent = msg;
   }
@@ -2762,6 +2774,18 @@
     if (seedInput && !seedInput.value) {
       seedInput.value = String(Math.floor(100000 + Math.random() * 899999));
     }
+    var continueBtn = byId('btn-ending-continue-play');
+    if (continueBtn) {
+      if (isPlayerWin && player && player.alive) {
+        continueBtn.classList.remove('hidden');
+        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
+          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
+          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
+      } else {
+        continueBtn.classList.add('hidden');
+      }
+    }
+
     modal.classList.remove('hidden');
   }
 
@@ -3191,6 +3215,18 @@
         '<div class="enc-choices-list">' + btnsHtml + '</div>' +
       '</footer>';
 
+    var continueBtn = byId('btn-ending-continue-play');
+    if (continueBtn) {
+      if (isPlayerWin && player && player.alive) {
+        continueBtn.classList.remove('hidden');
+        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
+          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
+          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
+      } else {
+        continueBtn.classList.add('hidden');
+      }
+    }
+
     modal.classList.remove('hidden');
   }
 
@@ -3233,7 +3269,19 @@
     if (modal.classList.contains('hidden')) {
       var Audio = getAudio();
       if (Audio && Audio.playCoalitionHorn) Audio.playCoalitionHorn();
-      modal.classList.remove('hidden');
+      var continueBtn = byId('btn-ending-continue-play');
+    if (continueBtn) {
+      if (isPlayerWin && player && player.alive) {
+        continueBtn.classList.remove('hidden');
+        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
+          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
+          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
+      } else {
+        continueBtn.classList.add('hidden');
+      }
+    }
+
+    modal.classList.remove('hidden');
     }
   }
 
@@ -3406,6 +3454,10 @@
       // Animate sequential reveal of Post-Mortem Chronicle timeline
       scheduleChronicleReveal();
     } else if (isPlayerWin) {
+      var hiddenSlain = Boolean(state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN');
+      var winSubBanner = hiddenSlain
+        ? '<div class="aura-warning-strip" style="margin-top:8px;">🩸👑 [히든 챌린지 완전 정복] 진조 흡혈마제 노스페라투까지 토벌한 불멸의 신화!</div>'
+        : '<div class="empty-relic-hint" style="margin-top:8px;">💡 문명처럼 [한 턴 더…]를 눌러 대륙에 남으면 중앙 재앙룡 바하무트 솔플과 초고난도 히든 보스 『진조 뱀파이어』에 도전할 수 있습니다!</div>';
       body.innerHTML =
         '<div class="ending-mobile-tabs" role="tablist">' +
           '<button type="button" class="ending-tab-btn active" data-ending-nav="summary">🏆 승리 요약</button>' +
@@ -3415,6 +3467,7 @@
           '<div class="ending-banner royal-banner">' +
             '<div class="ending-eyebrow">🏆 아르카디아 대륙 제패 달성! (SOVEREIGN VICTORY)</div>' +
             '<h2>찬란한 대관식! 당신이 그 외의 모든 영웅들을 넘어 아르카디아의 패왕에 등극했습니다!</h2>' +
+            winSubBanner +
           '</div>' +
           winnerSpotlightHtml +
         '</div>' +
@@ -3454,6 +3507,18 @@
       revealBtn.addEventListener('click', function () {
         revealAllChronicleStepsImmediately();
       });
+    }
+
+    var continueBtn = byId('btn-ending-continue-play');
+    if (continueBtn) {
+      if (isPlayerWin && player && player.alive) {
+        continueBtn.classList.remove('hidden');
+        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
+          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
+          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
+      } else {
+        continueBtn.classList.add('hidden');
+      }
     }
 
     modal.classList.remove('hidden');
@@ -3661,6 +3726,22 @@
       }
       hideHoverTooltip();
     }, true);
+
+    var desktopCmdTabs = byId('desktop-cmd-tabs');
+    if (desktopCmdTabs) {
+      desktopCmdTabs.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-cmd-tab]');
+        if (!btn) return;
+        var tabKey = btn.getAttribute('data-cmd-tab') || 'command';
+        uiState.desktopCmdTab = tabKey;
+        var cmdPanel = byId('command-panel');
+        if (cmdPanel) cmdPanel.setAttribute('data-cmd-tab', tabKey);
+        var allTabBtns = desktopCmdTabs.querySelectorAll('[data-cmd-tab]');
+        for (var i = 0; i < allTabBtns.length; i++) {
+          allTabBtns[i].classList.toggle('active', allTabBtns[i] === btn);
+        }
+      });
+    }
 
     var mobileTabBar = byId('mobile-tab-bar');
     if (mobileTabBar) {
@@ -4023,7 +4104,28 @@
       });
     }
 
-    // Modal 4: Restart from Ending / Post-Mortem Chronicle
+    // Modal 4: Continue After Victory ("One More Turn...") & Restart
+    var continueBtn = byId('btn-ending-continue-play');
+    if (continueBtn) {
+      continueBtn.addEventListener('click', function () {
+        var T = getTypes();
+        closeEndingModal();
+        if (T && T.ACTIONS && T.ACTIONS.CONTINUE_AFTER_VICTORY) {
+          dispatchAction({ type: T.ACTIONS.CONTINUE_AFTER_VICTORY });
+          showToast('⚔️ 대륙 연장전 돌입! 영물·펜타곤·용신 버프를 모아 히든 보스 『진조 흡혈마제 노스페라투』에 도전하십시오!', 'tone-gold');
+        }
+      });
+    }
+
+    var turnBadgeEl = byId('turn-badge');
+    if (turnBadgeEl) {
+      turnBadgeEl.addEventListener('click', function () {
+        if (uiState.gameState && uiState.gameState.continuedAfterVictory) {
+          openEndingModal(uiState.gameState);
+        }
+      });
+    }
+
     var restartBtn = byId('btn-ending-new-continent');
     if (restartBtn) {
       restartBtn.addEventListener('click', function () {

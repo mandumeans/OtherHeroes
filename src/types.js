@@ -152,6 +152,29 @@
     LOOT_BAG: 15
   });
 
+  /**
+   * Extended 4x4 16-Bit AI Sprite Atlas (`spritesheet_ext_clean`, 0..15)
+   * Dedicated Bosses, Sacred Relics, Distinct Gear Icons & Pixel Combat VFX!
+   */
+  var SPRITE_EXT_FRAMES = Object.freeze({
+    BOSS_BAHAMUT: 0,
+    BOSS_NOSFERATU: 1,
+    BOSS_VAULT_TITAN: 2,
+    ALTAR_BLOOD_CASTLE: 3,
+    RELIC_PENTAGON: 4,
+    RELIC_CRIMSON_GRAIL: 5,
+    RELIC_VOID_SPEAR: 6,
+    RELIC_TITAN_ORB: 7,
+    GEAR_WEAPON_COMMON: 8,
+    GEAR_SHIELD_ARMOR: 9,
+    GEAR_HALBERD_RARE: 10,
+    GEAR_WARPLATE_EPIC: 11,
+    VFX_PIXEL_SLASH: 12,
+    VFX_DRAGON_FIRE: 13,
+    VFX_BLOOD_BATS: 14,
+    VFX_DRAGON_CREST: 15
+  });
+
   // ============================================================================
   // 3. LEVELING PROGRESSION (`Lv.1 ~ Lv.10`), ROLES, AFFINITY & KEYWORDS
   // ============================================================================
@@ -496,16 +519,16 @@
   // ============================================================================
 
   var GEAR_CATALOG = Object.freeze([
-    Object.freeze({ id: 'iron_sword', name: '강철 장검', rarity: 'COMMON', powerScore: 2, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 60, atk: 1, maxArmor: 0, maxHp: 0 }),
-    Object.freeze({ id: 'oak_buckler', name: '참나무 둥근방패', rarity: 'COMMON', powerScore: 2, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 60, atk: 0, maxArmor: 1, maxHp: 2 }),
-    Object.freeze({ id: 'hunter_longbow', name: '사냥꾼의 각궁', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 70, atk: 2, maxArmor: 0, maxHp: 0 }),
-    Object.freeze({ id: 'chainmail_vest', name: '강철 사슬갑옷', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 75, atk: 0, maxArmor: 2, maxHp: 0 }),
-    Object.freeze({ id: 'knight_halberd', name: '기사의 미늘창', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 105, atk: 2, maxArmor: 1, maxHp: 0 }),
-    Object.freeze({ id: 'guardian_shield', name: '수호자의 성방패', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 110, atk: 0, maxArmor: 2, maxHp: 4 }),
-    Object.freeze({ id: 'blood_greataxe', name: '선혈의 전투도끼', rarity: 'RARE', powerScore: 6, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 120, atk: 3, maxArmor: 0, maxHp: 0 }),
-    Object.freeze({ id: 'mithril_cuirass', name: '미스릴 흉갑', rarity: 'RARE', powerScore: 7, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 130, atk: 1, maxArmor: 3, maxHp: 2 }),
-    Object.freeze({ id: 'runed_warplate', name: '룬문자 전신갑주', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 160, atk: 1, maxArmor: 3, maxHp: 6 }),
-    Object.freeze({ id: 'dragonbane_lance', name: '용살자의 성창', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, price: 165, atk: 3, maxArmor: 1, maxHp: 4 })
+    Object.freeze({ id: 'iron_sword', name: '강철 장검', rarity: 'COMMON', powerScore: 2, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WEAPON_COMMON, price: 60, atk: 1, maxArmor: 0, maxHp: 0 }),
+    Object.freeze({ id: 'oak_buckler', name: '참나무 둥근방패', rarity: 'COMMON', powerScore: 2, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 60, atk: 0, maxArmor: 1, maxHp: 2 }),
+    Object.freeze({ id: 'hunter_longbow', name: '사냥꾼의 각궁', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WEAPON_COMMON, price: 70, atk: 2, maxArmor: 0, maxHp: 0 }),
+    Object.freeze({ id: 'chainmail_vest', name: '강철 사슬갑옷', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 75, atk: 0, maxArmor: 2, maxHp: 0 }),
+    Object.freeze({ id: 'knight_halberd', name: '기사의 미늘창', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_HALBERD_RARE, price: 105, atk: 2, maxArmor: 1, maxHp: 0 }),
+    Object.freeze({ id: 'guardian_shield', name: '수호자의 성방패', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 110, atk: 0, maxArmor: 2, maxHp: 4 }),
+    Object.freeze({ id: 'blood_greataxe', name: '선혈의 전투도끼', rarity: 'RARE', powerScore: 6, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_HALBERD_RARE, price: 120, atk: 3, maxArmor: 0, maxHp: 0 }),
+    Object.freeze({ id: 'mithril_cuirass', name: '미스릴 흉갑', rarity: 'RARE', powerScore: 7, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WARPLATE_EPIC, price: 130, atk: 1, maxArmor: 3, maxHp: 2 }),
+    Object.freeze({ id: 'runed_warplate', name: '룬문자 전신갑주', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WARPLATE_EPIC, price: 160, atk: 1, maxArmor: 3, maxHp: 6 }),
+    Object.freeze({ id: 'dragonbane_lance', name: '용살자의 성창', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_VOID_LANCE !== undefined ? SPRITE_EXT_FRAMES.GEAR_VOID_LANCE : SPRITE_EXT_FRAMES.RELIC_VOID_SPEAR, price: 165, atk: 3, maxArmor: 1, maxHp: 4 })
   ]);
 
   var GEAR_BY_ID = (function () {
@@ -575,6 +598,7 @@
       source: 'SCHEDULED_DESCENT',
       descentTurn: 130,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
+      extFrame: SPRITE_EXT_FRAMES.RELIC_TITAN_ORB,
       atk: 3,
       maxArmor: 4,
       maxHp: 6,
@@ -588,6 +612,7 @@
       source: 'SCHEDULED_DESCENT',
       descentTurn: 50,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
+      extFrame: SPRITE_EXT_FRAMES.RELIC_CRIMSON_GRAIL,
       atk: 3,
       maxArmor: 3,
       maxHp: 6,
@@ -600,6 +625,7 @@
       source: 'SCHEDULED_DESCENT',
       descentTurn: 90,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
+      extFrame: SPRITE_EXT_FRAMES.RELIC_VOID_SPEAR,
       atk: 5,
       maxArmor: 2,
       maxHp: 2,
@@ -626,6 +652,7 @@
     source: 'PENTAGON_FORGE',
     descentTurn: 0,
     spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
+    extFrame: SPRITE_EXT_FRAMES.RELIC_PENTAGON,
     atk: 7,
     maxArmor: 6,
     maxHp: 18,
@@ -739,18 +766,37 @@
       name: '심연의 재앙룡 바하무트',
       tier: 5,
       spriteFrame: SPRITE_FRAMES.MONSTER_DRAGON,
+      extFrame: SPRITE_EXT_FRAMES.BOSS_BAHAMUT,
       category: 'CENTRAL_RAID',
       footprintWidth: 2,
       footprintHeight: 2,
       anchoredAtCenter: true,
-      atk: 16,
-      maxArmor: 6,
-      maxHp: 160,
+      atk: 14,
+      maxArmor: 4,
+      maxHp: 125,
       keywords: Object.freeze([KEYWORDS.PIERCE]),
-      goldReward: 300,
-      xpReward: 200,
+      goldReward: 350,
+      xpReward: 240,
       gearDropChance: 1.0,
       grantsDragonSoul: true
+    }),
+    hidden_crimson_vampire: Object.freeze({
+      id: 'hidden_crimson_vampire',
+      name: '진조 흡혈마제 노스페라투',
+      tier: 6,
+      spriteFrame: SPRITE_FRAMES.HERO_DARK_KNIGHT,
+      extFrame: SPRITE_EXT_FRAMES.BOSS_NOSFERATU,
+      category: 'HIDDEN_BOSS',
+      footprintWidth: 1,
+      footprintHeight: 1,
+      atk: 32,
+      maxArmor: 16,
+      maxHp: 260,
+      keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.PIERCE, KEYWORDS.LIFESTEAL, KEYWORDS.DIVINE_SHIELD]),
+      goldReward: 1000,
+      xpReward: 500,
+      gearDropChance: 1.0,
+      isHiddenChallengeBoss: true
     })
   });
 
@@ -940,26 +986,53 @@
     arenaRadius: 3,
     bossId: 'raid_bahamut',
     bossName: '심연의 재앙룡 바하무트',
-    atk: 16,
-    maxArmor: 6,
-    maxHp: 160,
+    atk: 14,
+    maxArmor: 4,
+    maxHp: 125,
     keywords: Object.freeze([KEYWORDS.PIERCE]),
+    patternCycle: Object.freeze(['BREATH', 'REST', 'CHARGE']),
     breathLength: 10,
     breathHalfWidth: 1,
     breathDamage: 18,
-    chargeLength: 6,
-    chargeDamage: 20,
-    chargeKnockbackTiles: 2,
+    chargeLength: 5,
+    chargeDamage: 18,
+    chargeKnockbackTiles: 1,
     dragonSoulBuff: Object.freeze({
       id: 'dragon_soul_awakening',
       name: '용신의 화신',
-      durationTurns: 15,
+      durationTurns: 22,
       bonusAtk: 12,
       bonusMaxArmor: 10,
-      bonusMaxHp: 10,
+      bonusMaxHp: 12,
+      hpRegenPerTurn: 3,
+      refreshShieldEachTurn: true,
       freeMovesPerTurn: 1,
       keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD]),
-      description: '15턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +10, 최대체력 +10, 매턴 보호막, 관통·선제타격 부여.'
+      description: '22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +10, 최대체력 +12, 매턴 체력 +3 재생 및 보호막 자동 갱신, 관통·선제타격 부여.'
+    })
+  });
+
+  var HIDDEN_BOSS_CONFIG = Object.freeze({
+    bossId: 'hidden_crimson_vampire',
+    bossName: '진조 흡혈마제 노스페라투',
+    title: '혈월의 진조 (히든 챌린지 보스)',
+    spriteFrame: SPRITE_FRAMES.HERO_DARK_KNIGHT,
+    atk: 32,
+    maxArmor: 16,
+    maxHp: 260,
+    hpRegenIdlePerTurn: 12,
+    shieldRefreshEveryNTurns: 3,
+    chaseSenseRadius: 10,
+    scoreBonusOnSlay: 1000,
+    goldReward: 1000,
+    xpReward: 500,
+    keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.PIERCE, KEYWORDS.LIFESTEAL, KEYWORDS.DIVINE_SHIELD]),
+    crimsonSovereignReward: Object.freeze({
+      permAtkBonus: 10,
+      permMaxHpBonus: 25,
+      relicId: 'relic_blood_moon_crown',
+      relicName: '혈월진조의 불멸왕관',
+      description: '[히든 챌린지 정복 증표] 영구 공격력 +10, 최대체력 +25, 모든 전투 키워드 완성.'
     })
   });
 
@@ -979,6 +1052,8 @@
     RESOLVE_ENCOUNTER: 'RESOLVE_ENCOUNTER',
     SEND_COALITION_OFFER: 'SEND_COALITION_OFFER',
     RESPOND_COALITION_OFFER: 'RESPOND_COALITION_OFFER',
+    CONTINUE_AFTER_VICTORY: 'CONTINUE_AFTER_VICTORY',
+    SUMMON_RAID_EARLY: 'SUMMON_RAID_EARLY',
     SIMULATE_POST_MORTEM: 'SIMULATE_POST_MORTEM'
   });
 
@@ -1017,6 +1092,7 @@
     CORONATION_WARNING: 'CORONATION_WARNING',
     CENTRAL_RAID: 'CENTRAL_RAID',
     DRAGON_SOUL: 'DRAGON_SOUL',
+    HIDDEN_BOSS: 'HIDDEN_BOSS',
     PLUNDER: 'PLUNDER',
     ALLIANCE: 'ALLIANCE',
     BETRAYAL: 'BETRAYAL',
@@ -1036,26 +1112,29 @@
 
   var PREFERRED_VICTORY_LABELS = Object.freeze({
     DOMINATION: '⚔️ 전투·패권 특화',
-    DIPLOMATIC: '🌟 오성 펜타곤·외교 특화',
-    FEAT: '👑 영물·보스 특화',
+    DIPLOMATIC: '🌟 오성 펜타곤·외교 빌드',
+    FEAT: '👑 영물·보스 사냥 빌드',
     SCORE: '⏱️ 연대기 특화'
   });
 
   var VICTORY_CONFIG = Object.freeze({
     DOMINATION: Object.freeze({
       id: VICTORY_TYPES.DOMINATION,
-      name: '패권 승리',
-      description: '경쟁 영웅 7명을 모두 제압하고 아르카디아 최후의 생존 영웅 등극'
+      name: '패권 승리 (최후의 생존자)',
+      allowContinueAfterWin: true,
+      continueExtraTurns: 240,
+      description: '영물 조기 종료 없이 끝까지 치고받으며 경쟁 영웅 7명을 모두 제압하고 최후의 생존자 등극! (승리 후 문명식 연장전 가능)'
     }),
     FEAT: Object.freeze({
       id: VICTORY_TYPES.FEAT,
-      name: '영물·위업 승리',
-      minBossKills: 3,
-      minSpiritRelics: 5,
-      altMinBossKills: 3,
-      altMinSpiritRelics: 5,
-      ascensionTurnsRequired: 6,
-      description: '고대 적룡 보스 3마리 전부+영물 5개 확보 후 6턴 영물 대각성 수성 완료 (오성신기 펜타곤 포함)'
+      name: '영물·위업 승리 (폐지 → 결전 무장)',
+      deprecated: true,
+      minBossKills: 99,
+      minSpiritRelics: 99,
+      altMinBossKills: 99,
+      altMinSpiritRelics: 99,
+      ascensionTurnsRequired: 999,
+      description: '폐지됨: 영물 수집만으로 게임이 끝나지 않으며, 최후의 1인이 될 때까지 패권 결전을 벌입니다.'
     }),
     DIPLOMATIC: Object.freeze({
       id: VICTORY_TYPES.DIPLOMATIC,
@@ -1689,6 +1768,7 @@
 
     var partBonusScore = Array.isArray(hero.relicParts) ? hero.relicParts.length * 35 : 0;
     var raidKillBonus = safeInt(hero.raidSlayerCount, 0) * 260;
+    var vampireKillBonus = safeInt(hero.hiddenBossKills, 0) * (HIDDEN_BOSS_CONFIG.scoreBonusOnSlay || 1000);
 
     var score =
       clamp(hero.level, 1, 10) * w.perLevel +
@@ -1703,13 +1783,15 @@
       Math.floor(Math.max(0, safeInt(hero.gold, 0)) * w.goldFactor) +
       Math.round(exploredRatio * w.explorePercentFactor) +
       partBonusScore +
-      raidKillBonus;
+      raidKillBonus +
+      vampireKillBonus;
 
     return Math.max(0, safeInt(score, 0));
   }
 
   function hasFeatQualification(hero) {
-    if (!hero || !hero.alive) return false;
+    // FEAT early victory is abolished — battles continue until the last surviving hero!
+    if (!hero || !hero.alive || VICTORY_CONFIG.FEAT.deprecated) return false;
     var bossKills = Math.max(0, safeInt(hero.bossKills, 0));
     var relicCount = Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0;
     return (
@@ -1719,7 +1801,7 @@
   }
 
   function isNearFeatQualification(hero) {
-    if (!hero || !hero.alive || hasFeatQualification(hero)) return null;
+    if (!hero || !hero.alive || VICTORY_CONFIG.FEAT.deprecated || hasFeatQualification(hero)) return null;
     var bossKills = Math.max(0, safeInt(hero.bossKills, 0));
     var relicCount = Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0;
 
@@ -1851,7 +1933,7 @@
         if (raidBoss) {
           var patText = cr.telegraph
             ? (cr.telegraph.type === 'BREATH' ? '🔥 정면 화염 브레스 예고!' : '💥 직선 폭주 돌진·넉백 예고!')
-            : '막타 처치 시 용신의 화신 각성!';
+            : '⚡ 숨고르기 턴(장판 없음 · 안전 근접 찬스!) — 처치 시 22턴 용신의 화신!';
           alerts.push({
             severity: cr.telegraph ? 'CRITICAL' : 'WARNING',
             type: 'CENTRAL_RAID_ACTIVE',
@@ -1870,6 +1952,35 @@
           text: '🌋 [중앙 레이드 전조] ' + leftRaid + '턴 뒤 맵 중앙(' + CENTRAL_RAID_CONFIG.centerX + ',' + CENTRAL_RAID_CONFIG.centerY + ')에 심연의 재앙룡 바하무트가 강림합니다!'
         });
       }
+    }
+
+    if (state.hiddenChallenge && state.hiddenChallenge.status === 'ACTIVE') {
+      var vampBoss = null;
+      if (Array.isArray(state.monsters)) {
+        for (var vm = 0; vm < state.monsters.length; vm++) {
+          if (state.monsters[vm] && state.monsters[vm].category === 'HIDDEN_BOSS' && state.monsters[vm].hp > 0) {
+            vampBoss = state.monsters[vm];
+            break;
+          }
+        }
+      }
+      if (vampBoss) {
+        alerts.push({
+          severity: 'CRITICAL',
+          type: 'HIDDEN_VAMPIRE_ACTIVE',
+          x: vampBoss.x,
+          y: vampBoss.y,
+          text: '🦇🩸 [히든 챌린지: 혈월의 진조] 『' + vampBoss.name + '』 (⚔️' + vampBoss.atk + ' 🛡️' + vampBoss.armor + ' ❤️' + vampBoss.hp + '/' + vampBoss.maxHp + ') 출현! 초월 스펙(용신·펜타곤·영물)을 갖춰 도전하세요!'
+        });
+      }
+    } else if (state.continuedAfterVictory && state.centralRaid && state.centralRaid.status !== 'ACTIVE' && state.centralRaid.status !== 'SLAIN') {
+      alerts.push({
+        severity: 'WARNING',
+        type: 'POST_VICTORY_CHALLENGE_GUIDE',
+        x: CENTRAL_RAID_CONFIG.centerX,
+        y: CENTRAL_RAID_CONFIG.centerY,
+        text: '👑 [문명식 대륙 연장전] 영물과 펜타곤을 파밍하며 T' + CENTRAL_RAID_CONFIG.spawnTurn + ' 바하무트 솔플 및 히든 보스 『진조 뱀파이어』 토벌에 도전하세요!'
+      });
     }
 
     if (aliveHeroes.length <= 3 && aliveHeroes.length >= 2) {
@@ -1941,15 +2052,7 @@
       }
     }
 
-    // 2. FEAT: Qualified AND completed the full Spirit Ascension countdown
-    if (
-      hasFeatQualification(hero) &&
-      safeInt(hero.ascensionTurns, 0) >= VICTORY_CONFIG.FEAT.ascensionTurnsRequired
-    ) {
-      return VICTORY_TYPES.FEAT;
-    }
-
-    // 3. DIPLOMATIC victory is abolished (replaced by Pentagon Relic Forge!)
+    // 2. FEAT & DIPLOMATIC early victories are abolished — ONLY last-man-standing DOMINATION (or turn-limit SCORE) wins!
     return null;
   }
 
@@ -2059,6 +2162,7 @@
     TILE_TYPES: TILE_TYPES,
     TILE_METADATA: TILE_METADATA,
     SPRITE_FRAMES: SPRITE_FRAMES,
+    SPRITE_EXT_FRAMES: SPRITE_EXT_FRAMES,
     PROGRESSION: PROGRESSION,
     COMBAT_ROLES: COMBAT_ROLES,
     COMBAT_ROLE_LABELS: COMBAT_ROLE_LABELS,
@@ -2086,6 +2190,7 @@
     RELIC_PART_BY_ID: RELIC_PART_BY_ID,
     COALITION_CONFIG: COALITION_CONFIG,
     CENTRAL_RAID_CONFIG: CENTRAL_RAID_CONFIG,
+    HIDDEN_BOSS_CONFIG: HIDDEN_BOSS_CONFIG,
     ACTIONS: ACTIONS,
     AUTO_EXPLORE_STOP_REASONS: AUTO_EXPLORE_STOP_REASONS,
     ENCOUNTER_CHOICES: ENCOUNTER_CHOICES,

@@ -414,6 +414,35 @@
     }
   }
 
+  /** 23. Bahamut slow collapse roar + triple shockwave + Dragon Soul ascension chord */
+  function playBahamutCollapse() {
+    // Deep dragon roar descending
+    playTone({ type: 'sawtooth', freq: 140, freqEnd: 36, duration: 0.85, delay: 0, gain: 0.24, filterFreq: 480 });
+    playTone({ type: 'triangle', freq: 92, freqEnd: 28, duration: 0.90, delay: 0.04, gain: 0.20 });
+    // Triple explosion noise bursts
+    var burstDelays = [0, 0.28, 0.58];
+    for (var b = 0; b < burstDelays.length; b++) {
+      playNoise({ duration: 0.22, delay: burstDelays[b], gain: 0.24 - b * 0.03, filterType: 'lowpass', filterFreq: 680 - b * 120, q: 1.0 });
+    }
+    // Majestic 4-note rising golden Dragon Soul awakening arpeggio
+    var soulNotes = [523.25, 659.25, 783.99, 1046.50];
+    for (var n = 0; n < soulNotes.length; n++) {
+      var d = 0.85 + n * 0.09;
+      playTone({ type: 'triangle', freq: soulNotes[n], duration: 0.34, delay: d, gain: 0.16 });
+      playTone({ type: 'square', freq: soulNotes[n] * 1.5, duration: 0.24, delay: d + 0.02, gain: 0.09, filterFreq: 3200 });
+    }
+  }
+
+  /** 24. Hidden Boss Crimson Vampire Nosferatu pipe-organ minor chord (D3-F3-Ab3-D4) */
+  function playVampireAwaken() {
+    var chord = [146.83, 174.61, 207.65, 293.66];
+    for (var i = 0; i < chord.length; i++) {
+      playTone({ type: 'sawtooth', freq: chord[i], duration: 0.62, delay: i * 0.07, gain: 0.14, filterFreq: 1100, attack: 0.04 });
+      playTone({ type: 'triangle', freq: chord[i] * 0.5, duration: 0.68, delay: i * 0.07, gain: 0.14, attack: 0.04 });
+    }
+    playNoise({ duration: 0.26, delay: 0.18, gain: 0.14, filterType: 'bandpass', filterFreq: 540, q: 1.4 });
+  }
+
   // ============================================================================
   // 16-BIT CONTINENT ADVENTURE LOOP BGM
   // ============================================================================
@@ -522,6 +551,8 @@
     playDragonCharge: playDragonCharge,
     playCoalitionHorn: playCoalitionHorn,
     playPentagonForge: playPentagonForge,
+    playBahamutCollapse: playBahamutCollapse,
+    playVampireAwaken: playVampireAwaken,
     startBgm: startBgm,
     stopBgm: stopBgm,
     toggleBgm: toggleBgm,
