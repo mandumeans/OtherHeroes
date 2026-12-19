@@ -6146,8 +6146,13 @@
       return;
     }
 
-    // 2. Check if player stepped adjacent to a Rival (Direct 5-Choice Encounter)
-    maybeTriggerPlayerEncounter(state);
+    // 2. Check if player stepped adjacent to a Rival (Direct 5-Choice Encounter).
+    // An encounter suspends the world turn: do not let AI actions invalidate the
+    // rival or combat preview while the player is choosing a response.
+    if (maybeTriggerPlayerEncounter(state)) {
+      updatePlayerFog(state);
+      return;
+    }
 
     // 3. Autonomous Turn for All 7 AI Rivals
     for (var i = 0; i < state.heroes.length; i++) {

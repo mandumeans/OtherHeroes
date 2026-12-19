@@ -2774,18 +2774,6 @@
     if (seedInput && !seedInput.value) {
       seedInput.value = String(Math.floor(100000 + Math.random() * 899999));
     }
-    var continueBtn = byId('btn-ending-continue-play');
-    if (continueBtn) {
-      if (isPlayerWin && player && player.alive) {
-        continueBtn.classList.remove('hidden');
-        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
-          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
-          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
-      } else {
-        continueBtn.classList.add('hidden');
-      }
-    }
-
     modal.classList.remove('hidden');
   }
 
@@ -3215,18 +3203,6 @@
         '<div class="enc-choices-list">' + btnsHtml + '</div>' +
       '</footer>';
 
-    var continueBtn = byId('btn-ending-continue-play');
-    if (continueBtn) {
-      if (isPlayerWin && player && player.alive) {
-        continueBtn.classList.remove('hidden');
-        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
-          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
-          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
-      } else {
-        continueBtn.classList.add('hidden');
-      }
-    }
-
     modal.classList.remove('hidden');
   }
 
@@ -3269,19 +3245,7 @@
     if (modal.classList.contains('hidden')) {
       var Audio = getAudio();
       if (Audio && Audio.playCoalitionHorn) Audio.playCoalitionHorn();
-      var continueBtn = byId('btn-ending-continue-play');
-    if (continueBtn) {
-      if (isPlayerWin && player && player.alive) {
-        continueBtn.classList.remove('hidden');
-        continueBtn.textContent = (state.hiddenChallenge && state.hiddenChallenge.status === 'SLAIN')
-          ? '👑 한 턴 더… (대륙 자유 유랑 계속하기)'
-          : '⚔️ 한 턴 더… (바하무트 솔플 & 히든 뱀파이어 도전!)';
-      } else {
-        continueBtn.classList.add('hidden');
-      }
-    }
-
-    modal.classList.remove('hidden');
+      modal.classList.remove('hidden');
     }
   }
 

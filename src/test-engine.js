@@ -1919,7 +1919,7 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   assert.equal(cont.hiddenChallenge.status, 'ACTIVE', 'Hidden Vampire Nosferatu spawns immediately after Bahamut is slain in Continue mode');
 
   const vamp = cont.monsters.find(m => m.category === 'HIDDEN_BOSS');
-  assert.ok(vamp && vamp.atk === 32 && vamp.maxArmor === 16 && vamp.maxHp === 260, 'Hidden Vampire has mythic stats (32/16/260)');
+  assert.ok(vamp && vamp.atk === 54 && vamp.maxArmor === 32 && vamp.maxHp === 720, 'Hidden Vampire has mythic stats (54/32/720)');
 
   // Ordinary Lv.1 hero is crushed by Vampire, whereas full-build Dragonlord hero can slay Vampire!
   const weakHero = { atk: 10, maxArmor: 2, armor: 2, hp: 30, maxHp: 30, shield: false, keywords: [], combatRole: 'VANGUARD' };

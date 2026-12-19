@@ -1103,17 +1103,17 @@
     "bossName": "진조 흡혈마제 노스페라투",
     "title": "혈월의 지배자 (히든 챌린지 보스)",
     "spriteFrame": 6,
-    "atk": 32,
-    "maxArmor": 16,
-    "maxHp": 260,
-    "hpRegenIdlePerTurn": 12,
-    "shieldRefreshEveryNTurns": 3,
+    "atk": 54,
+    "maxArmor": 32,
+    "maxHp": 720,
+    "hpRegenIdlePerTurn": 24,
+    "shieldRefreshEveryNTurns": 1,
     "keywords": ["FIRST_STRIKE", "PIERCE", "LIFESTEAL", "DIVINE_SHIELD"],
     "scoreBonusOnSlay": 1000,
     "goldReward": 1000,
     "xpReward": 500,
     "awakenCondition": "아르카디아 패권 승리 후 [한 턴 더… (대륙 연장전)] 진입 시 — 또는 심연의 재앙룡 바하무트가 토벌되고 대륙 생존 영웅이 1명뿐일 때 혈월과 함께 강림",
-    "description": "패권 통일 이후에도 대륙에 남아 바하무트 솔플·용신의 화신·오성신기 펜타곤·전설 영물 풀세팅을 완성한 초월적 영웅만이 격파할 수 있는 궁극의 1:1 히든 보스."
+    "description": "패권 통일 이후에도 대륙에 남아 바하무트 솔플·용신의 화신·오성신기 펜타곤·전설 영물 풀세팅을 완성한 초월적 영웅도 장기전을 각오해야 하는 궁극의 1:1 히든 보스. 공격력 54, 방어력 32, 체력 720이며 비전투 중 턴당 체력 24 회복, 매 턴 보호막을 재생한다."
   },
   "victories": {
     "DOMINATION": {
