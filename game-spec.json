@@ -1097,7 +1097,7 @@
     "chargeDamage": 18,
     "chargeKnockbackTiles": 1,
     "dragonSoulBuff": {
-      "durationTurns": 22,
+      "durationTurns": 30,
       "bonusAtk": 12,
       "bonusMaxArmor": 5,
       "bonusMaxHp": 12,
@@ -1106,7 +1106,7 @@
       "shieldRefreshEveryNTurns": 3,
       "freeMovesPerTurn": 1,
       "keywords": ["PIERCE", "FIRST_STRIKE", "DIVINE_SHIELD"],
-      "description": "22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +5, 최대체력 +12, 매턴 체력 +1 재생 및 3턴마다 보호막 자동 갱신, 관통·선제타격 부여."
+      "description": "30턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +5, 최대체력 +12, 매턴 체력 +1 재생 및 3턴마다 보호막 자동 갱신, 관통·선제타격 부여."
     }
   },
   "hiddenChallenge": {
@@ -1119,6 +1119,8 @@
     "maxHp": 720,
     "hpRegenIdlePerTurn": 8,
     "shieldRefreshEveryNTurns": 3,
+    "spawnNearCenterRadius": 6,
+    "spawnMinDistanceFromPlayer": 4,
     "keywords": ["FIRST_STRIKE", "PIERCE", "LIFESTEAL", "DIVINE_SHIELD"],
     "scoreBonusOnSlay": 1000,
     "goldReward": 1000,

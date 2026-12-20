@@ -2406,7 +2406,7 @@
       killerHero.bossKills += 1;
       killerHero.raidSlayerCount = Types.safeInt(killerHero.raidSlayerCount, 0) + 1;
       var dsCfg = Types.CENTRAL_RAID_CONFIG.dragonSoulBuff;
-      var dsDuration = dsCfg.durationTurns || 22;
+      var dsDuration = dsCfg.durationTurns || 30;
       killerHero.dragonSoulTurns = dsDuration + 1; // +1 because tickEndOfWorldTurnSystems ticks down at end of turn
       killerHero.shield = true;
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
@@ -4687,8 +4687,8 @@
       }
     }
 
-    // 1. Emergency Healing: Potion if HP <= 45%
-    if (ai.hp <= Math.floor(ai.maxHp * 0.45) && ai.potions > 0) {
+    // 1. Emergency Healing: use a potion before HP becomes critical.
+    if (!isTileInRaidTelegraph(state, ai.x, ai.y) && ai.hp <= Math.floor(ai.maxHp * 0.5) && ai.potions > 0) {
       ai.potions -= 1;
       ai.hp = Types.clamp(ai.hp + Types.PROGRESSION.potions.healAmount, 1, ai.maxHp);
       return;
@@ -4775,6 +4775,65 @@
       }
     }
 
+    // Prefer an available healing spring before taking another field fight.
+    if (ai.hp <= Math.floor(ai.maxHp * 0.65)) {
+      var aiSpringStep = findFirstStepTowardPredicate(
+        state,
+        ai,
+        function (x, y, cell) {
+          return cell.tileId === Types.TILE_TYPES.HEALING_SPRING && Types.safeInt(cell.springCooldown, 0) <= 0;
+        },
+        function (x, y) {
+          return isUnsafeAiStep(x, y);
+        },
+        14
+      );
+      if (aiSpringStep && executeHeroMoveOrBump(state, ai, aiSpringStep.dx, aiSpringStep.dy, rng)) return;
+    }
+
+    // At critical HP, disengage from nearby fights and head toward safer ground.
+    if (ai.hp <= Math.floor(ai.maxHp * 0.35)) {
+      var nearestThreatDistanceAt = function (x, y) {
+        var minDist = 9999;
+        for (var th = 0; th < state.heroes.length; th++) {
+          var rivalThreat = state.heroes[th];
+          if (!rivalThreat.alive || rivalThreat.id === ai.id || (ai.truces && ai.truces[rivalThreat.id] > 0)) continue;
+          if (ai.coalitionPact && ai.coalitionPact.partnerId === rivalThreat.id) continue;
+          minDist = Math.min(minDist, Types.manhattanDist(x, y, rivalThreat.x, rivalThreat.y));
+        }
+        for (var tm = 0; tm < state.monsters.length; tm++) {
+          var threatMonster = state.monsters[tm];
+          if (threatMonster.hp <= 0) continue;
+          minDist = Math.min(minDist, Types.manhattanDist(x, y, threatMonster.x, threatMonster.y));
+        }
+        return minDist;
+      };
+
+      var currentThreatDist = nearestThreatDistanceAt(ai.x, ai.y);
+      var retreatStep = null;
+      var safestDist = currentThreatDist;
+      for (var retreatDir = 0; retreatDir < Types.CARDINAL_DIRS.length; retreatDir++) {
+        var rdx = Types.CARDINAL_DIRS[retreatDir].dx;
+        var rdy = Types.CARDINAL_DIRS[retreatDir].dy;
+        var rnx = ai.x + rdx;
+        var rny = ai.y + rdy;
+        if (!Types.inBounds(rnx, rny, state.width, state.height)) continue;
+        if (!Types.isTilePassable(state.grid[rny][rnx].tileId)) continue;
+        if (isTileInRaidTelegraph(state, rnx, rny) || getMonsterAt(state, rnx, rny) || getLivingHeroAt(state, rnx, rny, ai.id)) continue;
+        var retreatDist = nearestThreatDistanceAt(rnx, rny);
+        if (retreatDist > safestDist) {
+          safestDist = retreatDist;
+          retreatStep = { dx: rdx, dy: rdy };
+        }
+      }
+      if (retreatStep && executeHeroMoveOrBump(state, ai, retreatStep.dx, retreatStep.dy, rng)) return;
+      if (currentThreatDist > 1) {
+        var safeMeta = Types.TILE_METADATA[state.grid[ai.y][ai.x].tileId];
+        ai.hp = Types.clamp(ai.hp + Math.max(1, safeMeta ? Types.safeInt(safeMeta.restHeal, 1) : 1), 1, ai.maxHp);
+        return;
+      }
+    }
+
     // 3. Adjacent Hero Interactions (AI-vs-AI Alliance / Betrayal / Duel, or AI-vs-Player)
     for (var hi = 0; hi < state.heroes.length; hi++) {
       var targetHero = state.heroes[hi];
@@ -4838,7 +4897,8 @@
       var targetImminentWin = Types.safeInt(targetHero.ascensionTurns, 0) > 0 ||
         Types.safeInt(targetHero.coronationTurns, 0) > 0 ||
         Types.safeInt(targetHero.suzerainCount, 0) >= 2;
-      var wantsAttack = !clashPrev.attackerAfter.died && (
+      var criticalHp = ai.hp <= Math.floor(ai.maxHp * 0.35);
+      var wantsAttack = !clashPrev.attackerAfter.died && (!criticalHp || clashPrev.defenderAfter.died) && (
         clashPrev.defenderAfter.died ||
         (!earlyPhase && (ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE || isDomFocus || state.turn >= 100) && clashPrev.defenderAfter.hpLost >= clashPrev.attackerAfter.hpLost && ai.hp >= Math.ceil(ai.maxHp * 0.5)) ||
         (targetHero.notoriety >= 100 && clashPrev.attackerAfter.hp >= Math.ceil(ai.maxHp * 0.45)) ||
@@ -5192,7 +5252,7 @@
       deathY: cy
     };
 
-    var dsDurText = (cfg.dragonSoulBuff && cfg.dragonSoulBuff.durationTurns ? cfg.dragonSoulBuff.durationTurns : 22) + '턴간';
+    var dsDurText = (cfg.dragonSoulBuff && cfg.dragonSoulBuff.durationTurns ? cfg.dragonSoulBuff.durationTurns : 30) + '턴간';
     pushBroadcast(
       state,
       Types.BROADCAST_CATEGORIES.CENTRAL_RAID,
@@ -6047,9 +6107,15 @@
     var player = getPlayer(state);
     var px = player ? player.x : 18;
     var py = player ? player.y : 18;
+    var raidCfg = Types.CENTRAL_RAID_CONFIG || {};
+    var centerX = Types.clamp(Types.safeInt(raidCfg.centerX, Math.floor(state.width / 2) - 1), 0, state.width - 1);
+    var centerY = Types.clamp(Types.safeInt(raidCfg.centerY, Math.floor(state.height / 2) - 1), 0, state.height - 1);
+    var centerRadius = Math.max(1, Types.safeInt(cfg.spawnNearCenterRadius, 6));
+    var minPlayerDistance = Math.max(1, Types.safeInt(cfg.spawnMinDistanceFromPlayer, 4));
     var bestPt = null;
     var candidates = [];
     var fallback = [];
+    var outerFallback = [];
 
     for (var y = 2; y < state.height - 2; y++) {
       for (var x = 2; x < state.width - 2; x++) {
@@ -6057,13 +6123,16 @@
         if (!Types.isTilePassable(cell.tileId)) continue;
         if (cell.cityId || getMonsterAt(state, x, y) || getLivingHeroAt(state, x, y, null)) continue;
         if (x >= 17 && x <= 18 && y >= 17 && y <= 18) continue;
+        var centerDist = Types.chebyshevDist(x, y, centerX, centerY);
         var distP = Types.manhattanDist(x, y, px, py);
-        if (distP >= 7) {
+        if (centerDist <= centerRadius && distP >= minPlayerDistance) {
           if (cell.tileId === Types.TILE_TYPES.RUINS || cell.tileId === Types.TILE_TYPES.WASTELAND) {
             candidates.push({ x: x, y: y });
           } else {
             fallback.push({ x: x, y: y });
           }
+        } else if (centerDist <= centerRadius + 2 && distP >= Math.max(1, minPlayerDistance - 2)) {
+          outerFallback.push({ x: x, y: y, centerDist: centerDist });
         }
       }
     }
@@ -6071,14 +6140,25 @@
       bestPt = candidates[Math.floor(rng() * candidates.length)];
     } else if (fallback.length > 0) {
       bestPt = fallback[Math.floor(rng() * fallback.length)];
+    } else if (outerFallback.length > 0) {
+      outerFallback.sort(function (a, b) { return a.centerDist - b.centerDist; });
+      var outerBestDist = outerFallback[0].centerDist;
+      var outerTies = outerFallback.filter(function (pt) { return pt.centerDist === outerBestDist; });
+      bestPt = outerTies[Math.floor(rng() * outerTies.length)];
     } else {
-      for (var fy = 1; fy < state.height - 1 && !bestPt; fy++) {
-        for (var fx = 1; fx < state.width - 1 && !bestPt; fx++) {
+      var globalFallback = [];
+      for (var fy = 1; fy < state.height - 1; fy++) {
+        for (var fx = 1; fx < state.width - 1; fx++) {
           var fCell = state.grid[fy][fx];
-          if (Types.isTilePassable(fCell.tileId) && !fCell.cityId && !getMonsterAt(state, fx, fy) && !getLivingHeroAt(state, fx, fy, null)) {
-            bestPt = { x: fx, y: fy };
+          if (Types.isTilePassable(fCell.tileId) && !fCell.cityId && !(fx >= 17 && fx <= 18 && fy >= 17 && fy <= 18) &&
+              !getMonsterAt(state, fx, fy) && !getLivingHeroAt(state, fx, fy, null)) {
+            globalFallback.push({ x: fx, y: fy, centerDist: Types.chebyshevDist(fx, fy, centerX, centerY) });
           }
         }
+      }
+      if (globalFallback.length > 0) {
+        globalFallback.sort(function (a, b) { return a.centerDist - b.centerDist; });
+        bestPt = globalFallback[0];
       }
     }
     if (!bestPt) return null;

@@ -1011,7 +1011,7 @@
     dragonSoulBuff: Object.freeze({
       id: 'dragon_soul_awakening',
       name: '용신의 화신',
-      durationTurns: 22,
+      durationTurns: 30,
       bonusAtk: 12,
       bonusMaxArmor: 5,
       bonusMaxHp: 12,
@@ -1020,7 +1020,7 @@
       shieldRefreshEveryNTurns: 3,
       freeMovesPerTurn: 1,
       keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD]),
-      description: '22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +5, 최대체력 +12, 매턴 체력 +1 재생 및 3턴마다 보호막 자동 갱신, 관통·선제타격 부여.'
+      description: '30턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +5, 최대체력 +12, 매턴 체력 +1 재생 및 3턴마다 보호막 자동 갱신, 관통·선제타격 부여.'
     })
   });
 
@@ -1035,6 +1035,8 @@
     hpRegenIdlePerTurn: 8,
     shieldRefreshEveryNTurns: 3,
     chaseSenseRadius: 10,
+    spawnNearCenterRadius: 6,
+    spawnMinDistanceFromPlayer: 4,
     scoreBonusOnSlay: 1000,
     goldReward: 1000,
     xpReward: 500,
@@ -1945,7 +1947,7 @@
         if (raidBoss) {
           var patText = cr.telegraph
             ? (cr.telegraph.type === 'BREATH' ? '🔥 정면 화염 브레스 예고!' : '💥 직선 폭주 돌진·넉백 예고!')
-            : '⚡ 숨고르기 턴(장판 없음 · 안전 근접 찬스!) — 처치 시 22턴 용신의 화신!';
+            : '⚡ 숨고르기 턴(장판 없음 · 안전 근접 찬스!) — 처치 시 30턴 용신의 화신!';
           alerts.push({
             severity: cr.telegraph ? 'CRITICAL' : 'WARNING',
             type: 'CENTRAL_RAID_ACTIVE',
