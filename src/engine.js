@@ -154,6 +154,7 @@
       atk: h.atk,
       armor: h.armor,
       maxArmor: h.maxArmor,
+      lastCombatTurn: Types.safeInt(h.lastCombatTurn, -9999),
       hp: h.hp,
       maxHp: h.maxHp,
       shield: Boolean(h.shield),
@@ -166,6 +167,8 @@
       equipments: Array.isArray(h.equipments) ? h.equipments.slice() : [],
       equippedGear: h.equippedGear || null,
       spiritRelics: Array.isArray(h.spiritRelics) ? h.spiritRelics.slice() : [],
+      relicCatchupAtk: Types.safeInt(h.relicCatchupAtk, 0),
+      relicCatchupMaxHp: Types.safeInt(h.relicCatchupMaxHp, 0),
       hasRelicAura: Boolean(h.hasRelicAura),
       heroPower: h.heroPower,
       powerCooldown: h.powerCooldown,
@@ -232,6 +235,7 @@
       atk: m.atk,
       armor: m.armor,
       maxArmor: m.maxArmor,
+      lastCombatTurn: Types.safeInt(m.lastCombatTurn, -9999),
       hp: m.hp,
       maxHp: m.maxHp,
       shield: Boolean(m.shield),
@@ -785,6 +789,8 @@
       goldPer10Turns: 0,
       hpRegenPerTurn: 0,
       shieldEveryNTurns: 0,
+      relicCatchupAtk: 0,
+      relicCatchupMaxHp: 0,
       count: 0
     };
     if (!state || !Array.isArray(state.cityStates)) return sum;
@@ -809,7 +815,38 @@
           : Math.min(sum.shieldEveryNTurns, b.shieldEveryNTurns);
       }
     }
+    var hero = getHeroById(state, heroId);
+    if (hero && hero.alive && Array.isArray(state.heroes)) {
+      var ownRelics = Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0;
+      var maxRelics = ownRelics;
+      for (var hIdx = 0; hIdx < state.heroes.length; hIdx++) {
+        var rival = state.heroes[hIdx];
+        if (!rival || !rival.alive) continue;
+        maxRelics = Math.max(maxRelics, Array.isArray(rival.spiritRelics) ? rival.spiritRelics.length : 0);
+      }
+      var relicGap = maxRelics - ownRelics;
+      var catchup = Types.RELIC_CATCHUP_CONFIG || {};
+      if (relicGap >= Types.safeInt(catchup.strongGap, 4)) {
+        sum.relicCatchupAtk = Types.safeInt(catchup.strongAtk, 3);
+        sum.relicCatchupMaxHp = Types.safeInt(catchup.strongMaxHp, 10);
+      } else if (relicGap >= Types.safeInt(catchup.firstGap, 2)) {
+        sum.relicCatchupAtk = Types.safeInt(catchup.firstAtk, 2);
+        sum.relicCatchupMaxHp = Types.safeInt(catchup.firstMaxHp, 6);
+      }
+      sum.atk += sum.relicCatchupAtk;
+      sum.maxHp += sum.relicCatchupMaxHp;
+    }
     return sum;
+  }
+
+  function recoverArmorAfterCombat(entity, currentTurn) {
+    if (!entity || entity.hp <= 0) return;
+    var rules = Types.COMBAT_RULES || {};
+    var lastCombatTurn = Types.safeInt(entity.lastCombatTurn, -9999);
+    var delay = Math.max(1, Types.safeInt(rules.armorRecoveryDelayTurns, 3));
+    if (currentTurn - lastCombatTurn < delay) return;
+    var recovery = Math.max(1, Types.safeInt(rules.armorRecoveryPerTurn, 2));
+    entity.armor = Math.min(Types.safeInt(entity.maxArmor, 0), Types.safeInt(entity.armor, 0) + recovery);
   }
 
   function syncHeroStats(hero, state, opts) {
@@ -820,6 +857,8 @@
 
     var suz = getHeroSuzerainBonusSummary(state, hero.id);
     hero.suzerainCount = suz.count;
+    hero.relicCatchupAtk = Types.safeInt(suz.relicCatchupAtk, 0);
+    hero.relicCatchupMaxHp = Types.safeInt(suz.relicCatchupMaxHp, 0);
 
     // Reset transient hero.keywords to innateKeywords before computing effective keywords
     hero.keywords = Array.isArray(hero.innateKeywords) ? hero.innateKeywords.slice() : [];
@@ -2042,7 +2081,7 @@
       } else if (roll < 0.65 && hero.potions < Types.PROGRESSION.potions.maxPotions) {
         hero.potions += 1;
       } else {
-        hero.hp = Types.clamp(hero.hp + 5, 1, hero.maxHp);
+        hero.hp = Types.clamp(hero.hp + 3, 1, hero.maxHp);
       }
 
       var shrineCell = mutateTile(state, x, y);
@@ -2053,7 +2092,7 @@
     // 3. Check Healing Spring
     if (cell.tileId === Types.TILE_TYPES.HEALING_SPRING && Types.safeInt(cell.springCooldown, 0) <= 0) {
       if (hero.hp < hero.maxHp) {
-        var healAmt = Math.max(4, Math.ceil(hero.maxHp * Types.WORLD_CONFIG.healingSpringConfig.healMaxHpPercent));
+        var healAmt = Math.max(3, Math.ceil(hero.maxHp * Types.WORLD_CONFIG.healingSpringConfig.healMaxHpPercent));
         hero.hp = Types.clamp(hero.hp + healAmt, 1, hero.maxHp);
         var spCell = mutateTile(state, x, y);
         spCell.springCooldown = Types.WORLD_CONFIG.healingSpringConfig.cooldownTurns;
@@ -2065,9 +2104,9 @@
     var city = getCityAt(state, x, y);
     if (city && !city.isRuined) {
       if (city.suzerainId === hero.id) {
-        hero.hp = hero.maxHp;
+        hero.hp = Types.clamp(hero.hp + Math.ceil(hero.maxHp * 0.3), 1, hero.maxHp);
       } else if (Types.safeInt(city.favorByHero[hero.id], 0) >= 25) {
-        hero.hp = Types.clamp(hero.hp + 4, 1, hero.maxHp);
+        hero.hp = Types.clamp(hero.hp + 2, 1, hero.maxHp);
       }
     }
 
@@ -2371,8 +2410,7 @@
       killerHero.dragonSoulTurns = dsDuration + 1; // +1 because tickEndOfWorldTurnSystems ticks down at end of turn
       killerHero.shield = true;
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
-      killerHero.hp = killerHero.maxHp;
-      killerHero.armor = killerHero.maxArmor;
+      killerHero.hp = Types.clamp(killerHero.hp + Math.ceil(killerHero.maxHp * 0.3), 1, killerHero.maxHp);
 
       // Clear any RAID coalition pacts now that Bahamut is slain
       for (var rh = 0; rh < state.heroes.length; rh++) {
@@ -2385,7 +2423,7 @@
         state,
         Types.BROADCAST_CATEGORIES.DRAGON_SOUL,
         '🔥🐉 [용신의 화신 각성!] ' + killerHero.fullName + '이(가) 『심연의 재앙룡 바하무트』의 막타를 꽂아 ' +
-          dsDuration + '턴간 『용신의 화신』으로 각성했습니다! (HP/방어 100% 회복·이속 2배)',
+          dsDuration + '턴간 『용신의 화신』으로 각성했습니다! (HP 30% 회복·이속 2배)',
         { actorId: killerHero.id, x: monster.x, y: monster.y }
       );
       maybeSpawnHiddenVampireBoss(state, rng);
@@ -2398,8 +2436,7 @@
       killerHero.permAtkBonus = Types.safeInt(killerHero.permAtkBonus, 0) + (hbReward.permAtkBonus || 10);
       killerHero.permHpBonus = Types.safeInt(killerHero.permHpBonus, 0) + (hbReward.permMaxHpBonus || 25);
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
-      killerHero.hp = killerHero.maxHp;
-      killerHero.armor = killerHero.maxArmor;
+      killerHero.hp = Types.clamp(killerHero.hp + Math.ceil(killerHero.maxHp * 0.3), 1, killerHero.maxHp);
       killerHero.shield = true;
 
       if (!state.hiddenChallenge) {
@@ -2457,6 +2494,8 @@
 
   function resolveClash(state, attacker, defender, context, rng) {
     var ctx = context || {};
+    attacker.lastCombatTurn = state.turn;
+    defender.lastCombatTurn = state.turn;
     if (attacker.isHero) syncHeroStats(attacker, state);
     if (defender.isHero) syncHeroStats(defender, state);
 
@@ -2568,7 +2607,7 @@
 
     if (pwr.effectType === 'SHIELD_AND_HEAL') {
       hero.shield = true;
-      hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 4), 1, hero.maxHp);
+      hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 3), 1, hero.maxHp);
       syncHeroStats(hero, state);
     } else if (pwr.effectType === 'SELF_COST_BUFF') {
       hero.hp = Math.max(1, hero.hp - Types.safeInt(pwr.hpCost, 2));
@@ -2660,6 +2699,7 @@
       chosen.hp = hit.nextDefenderHp;
       chosen.armor = hit.nextDefenderArmor;
       chosen.shield = hit.nextDefenderShield;
+      chosen.lastCombatTurn = state.turn;
 
       var loot = null;
       if (chosen.hp <= 0) {
@@ -2803,7 +2843,7 @@
         updateAllSuzerains(state, false);
       }
 
-      hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 3), 1, hero.maxHp);
+      hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 2), 1, hero.maxHp);
       hero.shopDiscountBuff = {
         ratio: pwr.discountRatio || 0.3,
         turnsLeft: Types.safeInt(pwr.discountTurns, 5) + 1
@@ -2820,15 +2860,14 @@
       };
       syncHeroStats(hero, state);
     } else if (pwr.effectType === 'TRANSMUTE_ELIXIR') {
-      hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 7), 1, hero.maxHp);
-      hero.armor = hero.maxArmor;
+      hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 5), 1, hero.maxHp);
       var gCost = Types.safeInt(pwr.goldCostForPermAtk, 40);
       if (hero.gold >= gCost) {
         hero.gold = Math.max(0, hero.gold - gCost);
         hero.permAtkBonus = Types.safeInt(hero.permAtkBonus, 0) + Types.safeInt(pwr.permAtkGain, 1);
       }
       syncHeroStats(hero, state, { grantArmorDelta: true });
-      hero.armor = hero.maxArmor;
+      hero.armor = Math.min(hero.maxArmor, hero.armor + 2);
     }
 
     // Add +1 because `advanceWorldTurn` ticks powerCooldown down by 1 at end of turn
@@ -2852,9 +2891,9 @@
       gainXp(state, hero, Types.CITY_STATE_CONFIG.donateXpGain);
       updateAllSuzerains(state, false);
       if (city.suzerainId === hero.id) {
-        hero.hp = hero.maxHp;
+        hero.hp = Types.clamp(hero.hp + Math.ceil(hero.maxHp * 0.3), 1, hero.maxHp);
       } else {
-        hero.hp = Types.clamp(hero.hp + 4, 1, hero.maxHp);
+        hero.hp = Types.clamp(hero.hp + 2, 1, hero.maxHp);
       }
       return true;
     }
@@ -2908,7 +2947,7 @@
       city.quest = generateCityQuest(state, city, rng);
       updateAllSuzerains(state, false);
       if (city.suzerainId === hero.id) {
-        hero.hp = hero.maxHp;
+        hero.hp = Types.clamp(hero.hp + Math.ceil(hero.maxHp * 0.3), 1, hero.maxHp);
       }
       return true;
     }
@@ -3093,8 +3132,8 @@
       } else {
         // Mutual field ration & intel trade when low on gold
         player.gold += 15;
-        player.hp = Types.clamp(player.hp + 4, 1, player.maxHp);
-        rival.hp = Types.clamp(rival.hp + 4, 1, rival.maxHp);
+        player.hp = Types.clamp(player.hp + 2, 1, player.maxHp);
+        rival.hp = Types.clamp(rival.hp + 2, 1, rival.maxHp);
       }
       return true;
     }
@@ -4542,6 +4581,44 @@
     }
   }
 
+  function executeCoalitionPactStep(state, ai, rng) {
+    if (!ai || !ai.alive || !ai.coalitionPact || Types.safeInt(ai.coalitionPact.turnsLeft, 0) <= 0) return false;
+    var pact = ai.coalitionPact;
+    var target = pact.targetType === 'RAID'
+      ? findCentralRaidBoss(state)
+      : getHeroById(state, pact.targetId);
+    if (!target || target.hp <= 0 || (target.isHero && !target.alive)) return false;
+
+    var distance = Types.chebyshevDistToEntity(ai.x, ai.y, target);
+    if (distance <= 1) {
+      for (var d = 0; d < Types.CARDINAL_DIRS.length; d++) {
+        var dir = Types.CARDINAL_DIRS[d];
+        var nx = ai.x + dir.dx;
+        var ny = ai.y + dir.dy;
+        if (!Types.inBounds(nx, ny, state.width, state.height)) continue;
+        if (getLivingHeroAt(state, nx, ny, ai.id) === target || getMonsterAt(state, nx, ny) === target) {
+          return executeHeroMoveOrBump(state, ai, dir.dx, dir.dy, rng);
+        }
+      }
+    }
+
+    var step = findFirstStepTowardPredicate(
+      state,
+      ai,
+      function (x, y) { return Types.chebyshevDistToEntity(x, y, target) <= 1; },
+      function (x, y) {
+        if (isTileInRaidTelegraph(state, x, y)) return true;
+        var occupant = getLivingHeroAt(state, x, y, ai.id);
+        if (occupant && occupant !== target) return true;
+        var monster = getMonsterAt(state, x, y);
+        return Boolean(monster && monster !== target);
+      },
+      80
+    );
+    if (!step) return false;
+    return executeHeroMoveOrBump(state, ai, step.dx, step.dy, rng);
+  }
+
   function executeSingleAiTurn(state, ai, rng, isSecondDragonAction) {
     if (!ai || !ai.alive || ai.isPlayer || state.status === 'VICTORY') return;
 
@@ -4914,6 +4991,8 @@
     var aiSpawnX = Types.safeInt(ai.spawnX, ai.x);
     var aiSpawnY = Types.safeInt(ai.spawnY, ai.y);
 
+    if (ai.coalitionPact && executeCoalitionPactStep(state, ai, rng)) return;
+
     var goalStep = findFirstStepTowardPredicate(
       state,
       ai,
@@ -5187,6 +5266,7 @@
           } else {
             var effArm = Math.floor(Types.safeInt(h.armor, 0) * 0.5);
             var dmg = Math.max(1, bDmg - effArm);
+            h.lastCombatTurn = state.turn;
             h.hp -= dmg;
             if (h.hp <= 0) {
               handleHeroDeath(state, h, raidBoss, null, rng);
@@ -5230,6 +5310,7 @@
           } else {
             var effArmC = Math.floor(Types.safeInt(hitHero.armor, 0) * 0.5);
             var dmgC = Math.max(1, cDmg - effArmC);
+            hitHero.lastCombatTurn = state.turn;
             hitHero.hp -= dmgC;
           }
 
@@ -5915,7 +5996,8 @@
         hero.dragonSoulTurns = Math.max(0, hero.dragonSoulTurns - 1);
         if (hero.dragonSoulTurns > 0) {
           var dsCfgTick = Types.CENTRAL_RAID_CONFIG.dragonSoulBuff || {};
-          if (dsCfgTick.refreshShieldEachTurn !== false) {
+          var dragonShieldEvery = Math.max(1, Types.safeInt(dsCfgTick.shieldRefreshEveryNTurns, 1));
+          if (dsCfgTick.refreshShieldEachTurn !== false || state.turn % dragonShieldEvery === 0) {
             hero.shield = true;
           }
           var dsRegen = Types.safeInt(dsCfgTick.hpRegenPerTurn, 3);
@@ -5931,15 +6013,14 @@
       hero.ascensionTurns = 0;
 
       syncHeroStats(hero, state);
-      // 100% Automatic Turn Armor Refill!
-      hero.armor = hero.maxArmor;
+      recoverArmorAfterCombat(hero, state.turn);
     }
 
-    // 5. 100% Automatic Turn Armor Refill for All Monsters!
+    // Armor recovers gradually only after several combat-free turns.
     for (var m = 0; m < state.monsters.length; m++) {
       var mon = state.monsters[m];
       if (mon.hp > 0) {
-        mon.armor = mon.maxArmor;
+        recoverArmorAfterCombat(mon, state.turn);
       }
     }
 
@@ -6072,8 +6153,8 @@
       state.hiddenChallenge.y = vamp.y;
     }
     var cfg = Types.HIDDEN_BOSS_CONFIG || {};
-    if (vamp.lastAttackedTurn !== state.turn) {
-      var regen = Types.safeInt(cfg.hpRegenIdlePerTurn, 12);
+    if (state.turn - Types.safeInt(vamp.lastCombatTurn, -9999) > 1) {
+      var regen = Types.safeInt(cfg.hpRegenIdlePerTurn, 8);
       vamp.hp = Types.clamp(vamp.hp + regen, 1, vamp.maxHp);
     }
     var shieldEvery = Math.max(1, Types.safeInt(cfg.shieldRefreshEveryNTurns, 3));

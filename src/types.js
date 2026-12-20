@@ -62,8 +62,8 @@
       midGameScalingTurn: 45
     }),
     healingSpringConfig: Object.freeze({
-      healMaxHpPercent: 0.6,
-      cooldownTurns: 15
+      healMaxHpPercent: 0.3,
+      cooldownTurns: 20
     }),
     autoExploreConfig: Object.freeze({
       lowHpStopRatio: 0.4,
@@ -116,18 +116,18 @@
 
   var TILE_METADATA = Object.freeze({
     0: Object.freeze({ id: 0, key: 'PLAINS', name: '푸른 초원', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    1: Object.freeze({ id: 1, key: 'FOREST', name: '에메랄드 숲', passable: true, restHeal: 3, stealthPenalty: 1 }),
+    1: Object.freeze({ id: 1, key: 'FOREST', name: '에메랄드 숲', passable: true, restHeal: 2, stealthPenalty: 1 }),
     2: Object.freeze({ id: 2, key: 'MOUNTAIN', name: '험준한 설산', passable: false, restHeal: 0, stealthPenalty: 0 }),
     3: Object.freeze({ id: 3, key: 'WASTELAND', name: '화산 황무지', passable: true, restHeal: 1, stealthPenalty: 0 }),
     4: Object.freeze({ id: 4, key: 'WATER', name: '깊은 바다/강', passable: false, restHeal: 0, stealthPenalty: 0 }),
     5: Object.freeze({ id: 5, key: 'RUINS', name: '고대 폐허 바닥', passable: true, restHeal: 2, stealthPenalty: 0 }),
     6: Object.freeze({ id: 6, key: 'SHRINE', name: '황금 보물 유적', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    7: Object.freeze({ id: 7, key: 'HEALING_SPRING', name: '치유의 샘', passable: true, restHeal: 4, stealthPenalty: 0 }),
-    8: Object.freeze({ id: 8, key: 'CITY_MILITARY', name: '군사 도시국가 성채', passable: true, restHeal: 5, stealthPenalty: 0 }),
-    9: Object.freeze({ id: 9, key: 'CITY_COMMERCE', name: '상업 도시국가 항구', passable: true, restHeal: 5, stealthPenalty: 0 }),
-    10: Object.freeze({ id: 10, key: 'CITY_MAGIC', name: '마법 도시국가 비전탑', passable: true, restHeal: 5, stealthPenalty: 0 }),
-    11: Object.freeze({ id: 11, key: 'CITY_FAITH', name: '신앙 도시국가 황금신전', passable: true, restHeal: 5, stealthPenalty: 0 }),
-    12: Object.freeze({ id: 12, key: 'CITY_INDUSTRY', name: '공업 도시국가 대장간', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    7: Object.freeze({ id: 7, key: 'HEALING_SPRING', name: '치유의 샘', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    8: Object.freeze({ id: 8, key: 'CITY_MILITARY', name: '군사 도시국가 성채', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    9: Object.freeze({ id: 9, key: 'CITY_COMMERCE', name: '상업 도시국가 항구', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    10: Object.freeze({ id: 10, key: 'CITY_MAGIC', name: '마법 도시국가 비전탑', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    11: Object.freeze({ id: 11, key: 'CITY_FAITH', name: '신앙 도시국가 황금신전', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    12: Object.freeze({ id: 12, key: 'CITY_INDUSTRY', name: '공업 도시국가 대장간', passable: true, restHeal: 3, stealthPenalty: 0 }),
     13: Object.freeze({ id: 13, key: 'BANDIT_CAMP', name: '야만인 야영지', passable: true, restHeal: 2, stealthPenalty: 0 }),
     14: Object.freeze({ id: 14, key: 'BOSS_DUNGEON', name: '고대 보스 던전', passable: true, restHeal: 2, stealthPenalty: 0 }),
     15: Object.freeze({ id: 15, key: 'RUINED_CITY', name: '불타는 폐허 도시', passable: true, restHeal: 1, stealthPenalty: 0 })
@@ -187,14 +187,14 @@
     perLevelGains: Object.freeze({
       atk: 1,
       maxHp: 4,
-      healOnLevelUp: 6,
+      healOnLevelUp: 3,
       armorBonusLevels: Object.freeze([4, 7, 10]),
       armorPerBonusLevel: 1
     }),
     potions: Object.freeze({
       startPotions: 1,
       maxPotions: 3,
-      healAmount: 12,
+      healAmount: 8,
       shopPrice: 35
     })
   });
@@ -246,11 +246,13 @@
   var COMBAT_RULES = Object.freeze({
     mode: '1V1_SINGLE_CLASH_PER_TURN',
     forbidMinionSwarms: true,
-    armorRefillsEveryTurn: true,
-    maxArmorCap: 25,
+    armorRefillsEveryTurn: false,
+    armorRecoveryDelayTurns: 3,
+    armorRecoveryPerTurn: 2,
+    maxArmorCap: 16,
     gearBonusCaps: Object.freeze({
       atk: 10,
-      maxArmor: 8,
+      maxArmor: 4,
       maxHp: 20
     }),
     heroKillLootRules: Object.freeze({
@@ -262,6 +264,15 @@
       baseKillXp: 60,
       perVictimLevelKillXp: 20
     })
+  });
+
+  var RELIC_CATCHUP_CONFIG = Object.freeze({
+    firstGap: 2,
+    firstAtk: 2,
+    firstMaxHp: 6,
+    strongGap: 4,
+    strongAtk: 3,
+    strongMaxHp: 10
   });
 
   var AI_PERSONALITIES = Object.freeze({
@@ -303,9 +314,9 @@
         name: '신성한 방패',
         cooldown: 4,
         effectType: 'SHIELD_AND_HEAL',
-        heal: 4,
+        heal: 3,
         grantShield: true,
-        description: '자신에게 보호막(1회 피해 무효)을 부여하고 체력을 +4 회복합니다.'
+        description: '자신에게 보호막(1회 피해 무효)을 부여하고 체력을 +3 회복합니다.'
       }),
       quote: '약탈자가 아니라면 검을 거두시오. 질서를 지키는 자에겐 언제든 길을 열어두겠소.'
     }),
@@ -442,10 +453,10 @@
         cooldown: 5,
         effectType: 'DIPLOMATIC_EDICT',
         favorGain: 25,
-        heal: 3,
+        heal: 2,
         discountRatio: 0.3,
         discountTurns: 5,
-        description: '인접 또는 가장 가까운 탐사 도시국가의 우호도를 +25 올리고, 체력 +3 회복 및 5턴간 상점/헌납 30% 할인을 받습니다.'
+        description: '인접 또는 가장 가까운 탐사 도시국가의 우호도를 +25 올리고, 체력 +2 회복 및 5턴간 상점/헌납 30% 할인을 받습니다.'
       }),
       quote: '칼부림은 야만인들의 방식이지요. 다섯 도시의 지지를 얻는 자가 곧 아르카디아의 왕입니다.'
     }),
@@ -497,10 +508,10 @@
         name: '황금 비약',
         cooldown: 5,
         effectType: 'TRANSMUTE_ELIXIR',
-        heal: 7,
+        heal: 5,
         goldCostForPermAtk: 40,
         permAtkGain: 1,
-        description: '즉시 체력을 +7 회복하고 방어력을 리필합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +1을 얻습니다.'
+        description: '즉시 체력을 +5 회복하고 방어도 +2를 회복합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +1을 얻습니다.'
       }),
       quote: '특제 회복약? 영구 근력 비약? 금화만 충분하다면 등가교환은 언제든 환영이라네!'
     })
@@ -522,12 +533,12 @@
     Object.freeze({ id: 'iron_sword', name: '강철 장검', rarity: 'COMMON', powerScore: 2, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WEAPON_COMMON, price: 60, atk: 1, maxArmor: 0, maxHp: 0 }),
     Object.freeze({ id: 'oak_buckler', name: '참나무 둥근방패', rarity: 'COMMON', powerScore: 2, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 60, atk: 0, maxArmor: 1, maxHp: 2 }),
     Object.freeze({ id: 'hunter_longbow', name: '사냥꾼의 각궁', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WEAPON_COMMON, price: 70, atk: 2, maxArmor: 0, maxHp: 0 }),
-    Object.freeze({ id: 'chainmail_vest', name: '강철 사슬갑옷', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 75, atk: 0, maxArmor: 2, maxHp: 0 }),
+    Object.freeze({ id: 'chainmail_vest', name: '강철 사슬갑옷', rarity: 'COMMON', powerScore: 3, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 75, atk: 0, maxArmor: 1, maxHp: 0 }),
     Object.freeze({ id: 'knight_halberd', name: '기사의 미늘창', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_HALBERD_RARE, price: 105, atk: 2, maxArmor: 1, maxHp: 0 }),
-    Object.freeze({ id: 'guardian_shield', name: '수호자의 성방패', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 110, atk: 0, maxArmor: 2, maxHp: 4 }),
+    Object.freeze({ id: 'guardian_shield', name: '수호자의 성방패', rarity: 'RARE', powerScore: 5, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_SHIELD_ARMOR, price: 110, atk: 0, maxArmor: 1, maxHp: 4 }),
     Object.freeze({ id: 'blood_greataxe', name: '선혈의 전투도끼', rarity: 'RARE', powerScore: 6, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_HALBERD_RARE, price: 120, atk: 3, maxArmor: 0, maxHp: 0 }),
-    Object.freeze({ id: 'mithril_cuirass', name: '미스릴 흉갑', rarity: 'RARE', powerScore: 7, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WARPLATE_EPIC, price: 130, atk: 1, maxArmor: 3, maxHp: 2 }),
-    Object.freeze({ id: 'runed_warplate', name: '룬문자 전신갑주', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WARPLATE_EPIC, price: 160, atk: 1, maxArmor: 3, maxHp: 6 }),
+    Object.freeze({ id: 'mithril_cuirass', name: '미스릴 흉갑', rarity: 'RARE', powerScore: 7, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WARPLATE_EPIC, price: 130, atk: 1, maxArmor: 2, maxHp: 2 }),
+    Object.freeze({ id: 'runed_warplate', name: '룬문자 전신갑주', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_WARPLATE_EPIC, price: 160, atk: 1, maxArmor: 2, maxHp: 6 }),
     Object.freeze({ id: 'dragonbane_lance', name: '용살자의 성창', rarity: 'EPIC', powerScore: 9, spriteFrame: SPRITE_FRAMES.LOOT_BAG, extFrame: SPRITE_EXT_FRAMES.GEAR_VOID_LANCE !== undefined ? SPRITE_EXT_FRAMES.GEAR_VOID_LANCE : SPRITE_EXT_FRAMES.RELIC_VOID_SPEAR, price: 165, atk: 3, maxArmor: 1, maxHp: 4 })
   ]);
 
@@ -550,10 +561,10 @@
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
       atk: 5,
-      maxArmor: 2,
+      maxArmor: 1,
       maxHp: 4,
       keywords: Object.freeze([KEYWORDS.PIERCE]),
-      description: '공격력 +5, 매턴 방어력 +2, 최대체력 +4, 관통 부여.'
+      description: '공격력 +5, 최대 방어도 +1, 최대체력 +4, 관통 부여.'
     }),
     Object.freeze({
       id: 'relic_aegis_crown',
@@ -562,11 +573,11 @@
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
       atk: 3,
-      maxArmor: 5,
+      maxArmor: 3,
       maxHp: 6,
       keywords: Object.freeze([KEYWORDS.DIVINE_SHIELD]),
       shieldRefreshTurns: 6,
-      description: '공격력 +3, 매턴 방어력 +5, 최대체력 +6, 보호막(6턴마다 재충전) 부여.'
+      description: '공격력 +3, 최대 방어도 +3, 최대체력 +6, 보호막(6턴마다 재충전) 부여.'
     }),
     Object.freeze({
       id: 'relic_abyss_reaver',
@@ -575,10 +586,10 @@
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
       atk: 4,
-      maxArmor: 3,
+      maxArmor: 2,
       maxHp: 4,
       keywords: Object.freeze([KEYWORDS.LIFESTEAL]),
-      description: '공격력 +4, 매턴 방어력 +3, 최대체력 +4, 흡혈 부여.'
+      description: '공격력 +4, 최대 방어도 +2, 최대체력 +4, 흡혈 부여.'
     }),
     Object.freeze({
       id: 'relic_storm_blade',
@@ -587,10 +598,10 @@
       descentTurn: 1,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
       atk: 4,
-      maxArmor: 2,
+      maxArmor: 1,
       maxHp: 2,
       keywords: Object.freeze([KEYWORDS.FIRST_STRIKE]),
-      description: '공격력 +4, 매턴 방어력 +2, 최대체력 +2, 선제타격 부여.'
+      description: '공격력 +4, 최대 방어도 +1, 최대체력 +2, 선제타격 부여.'
     }),
     Object.freeze({
       id: 'relic_titan_regalia',
@@ -600,11 +611,11 @@
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
       extFrame: SPRITE_EXT_FRAMES.RELIC_TITAN_ORB,
       atk: 3,
-      maxArmor: 4,
+      maxArmor: 2,
       maxHp: 6,
       keywords: Object.freeze([KEYWORDS.DIVINE_SHIELD]),
       shieldRefreshTurns: 8,
-      description: '[T130 강림] 공격력 +3, 매턴 방어력 +4, 최대체력 +6, 보호막(8턴마다 재충전) 부여.'
+      description: '[T130 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 보호막(8턴마다 재충전) 부여.'
     }),
     Object.freeze({
       id: 'relic_crimson_grail',
@@ -614,10 +625,10 @@
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
       extFrame: SPRITE_EXT_FRAMES.RELIC_CRIMSON_GRAIL,
       atk: 3,
-      maxArmor: 3,
+      maxArmor: 2,
       maxHp: 6,
       keywords: Object.freeze([KEYWORDS.LIFESTEAL]),
-      description: '[T50 강림] 공격력 +3, 매턴 방어력 +3, 최대체력 +6, 흡혈 부여.'
+      description: '[T50 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 흡혈 부여.'
     }),
     Object.freeze({
       id: 'relic_void_spear',
@@ -627,10 +638,10 @@
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
       extFrame: SPRITE_EXT_FRAMES.RELIC_VOID_SPEAR,
       atk: 5,
-      maxArmor: 2,
+      maxArmor: 1,
       maxHp: 2,
       keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE]),
-      description: '[T90 강림] 공격력 +5, 매턴 방어력 +2, 최대체력 +2, 관통 및 선제타격 부여.'
+      description: '[T90 강림] 공격력 +5, 최대 방어도 +1, 최대체력 +2, 관통 및 선제타격 부여.'
     }),
     Object.freeze({
       id: 'relic_sovereign_diadem',
@@ -639,10 +650,10 @@
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
       atk: 4,
-      maxArmor: 4,
+      maxArmor: 2,
       maxHp: 8,
       keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.LIFESTEAL]),
-      description: '[제국 비고 수호] 공격력 +4, 매턴 방어력 +4, 최대체력 +8, 선제타격 및 흡혈 부여.'
+      description: '[제국 비고 수호] 공격력 +4, 최대 방어도 +2, 최대체력 +8, 선제타격 및 흡혈 부여.'
     })
   ]);
 
@@ -654,11 +665,11 @@
     spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
     extFrame: SPRITE_EXT_FRAMES.RELIC_PENTAGON,
     atk: 7,
-    maxArmor: 6,
+    maxArmor: 3,
     maxHp: 18,
     keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD, KEYWORDS.LIFESTEAL]),
     shieldRefreshTurns: 5,
-    description: '[5대 도시국가 합체 신화 영물] 공격력 +7, 매턴 방어력 +6, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여.'
+    description: '[5대 도시국가 합체 신화 영물] 공격력 +7, 최대 방어도 +3, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여.'
   });
 
   var SPIRIT_RELIC_BY_ID = (function () {
@@ -738,7 +749,7 @@
       spriteFrame: SPRITE_FRAMES.MONSTER_GUARD,
       category: 'CITY_GUARD',
       atk: 9,
-      maxArmor: 3,
+      maxArmor: 2,
       maxHp: 28,
       keywords: Object.freeze([KEYWORDS.DIVINE_SHIELD]),
       goldReward: 150,
@@ -753,7 +764,7 @@
       spriteFrame: SPRITE_FRAMES.MONSTER_DRAGON,
       category: 'WORLD_BOSS',
       atk: 11,
-      maxArmor: 3,
+      maxArmor: 2,
       maxHp: 38,
       keywords: Object.freeze([KEYWORDS.PIERCE]),
       goldReward: 200,
@@ -772,7 +783,7 @@
       footprintHeight: 2,
       anchoredAtCenter: true,
       atk: 14,
-      maxArmor: 4,
+      maxArmor: 2,
       maxHp: 125,
       keywords: Object.freeze([KEYWORDS.PIERCE]),
       goldReward: 350,
@@ -790,7 +801,7 @@
       footprintWidth: 1,
       footprintHeight: 1,
       atk: 54,
-      maxArmor: 32,
+      maxArmor: 16,
       maxHp: 720,
       keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.PIERCE, KEYWORDS.LIFESTEAL, KEYWORDS.DIVINE_SHIELD]),
       goldReward: 1000,
@@ -914,8 +925,8 @@
         maxArmor: 1,
         maxHp: 0,
         shieldEveryNTurns: 6,
-        hpRegenPerTurn: 2,
-        description: '최대 방어력 +1, 매 턴 체력 +2 재생, 6턴마다 보호막 자동 축복'
+        hpRegenPerTurn: 1,
+        description: '최대 방어력 +1, 매 턴 체력 +1 재생, 6턴마다 보호막 자동 축복'
       }),
       relicPart: Object.freeze({
         id: 'part_solaris_sanctum',
@@ -936,9 +947,9 @@
       bannerColor: '#ff8c42',
       suzerainBonus: Object.freeze({
         atk: 0,
-        maxArmor: 2,
+        maxArmor: 1,
         maxHp: 6,
-        description: '최대 방어력 +2, 최대 체력 +6'
+        description: '최대 방어력 +1, 최대 체력 +6'
       }),
       relicPart: Object.freeze({
         id: 'part_vulcan_forge',
@@ -987,7 +998,7 @@
     bossId: 'raid_bahamut',
     bossName: '심연의 재앙룡 바하무트',
     atk: 14,
-    maxArmor: 4,
+    maxArmor: 2,
     maxHp: 125,
     keywords: Object.freeze([KEYWORDS.PIERCE]),
     patternCycle: Object.freeze(['BREATH', 'REST', 'CHARGE']),
@@ -1002,13 +1013,14 @@
       name: '용신의 화신',
       durationTurns: 22,
       bonusAtk: 12,
-      bonusMaxArmor: 10,
+      bonusMaxArmor: 5,
       bonusMaxHp: 12,
-      hpRegenPerTurn: 3,
-      refreshShieldEachTurn: true,
+      hpRegenPerTurn: 1,
+      refreshShieldEachTurn: false,
+      shieldRefreshEveryNTurns: 3,
       freeMovesPerTurn: 1,
       keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD]),
-      description: '22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +10, 최대체력 +12, 매턴 체력 +3 재생 및 보호막 자동 갱신, 관통·선제타격 부여.'
+      description: '22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +5, 최대체력 +12, 매턴 체력 +1 재생 및 3턴마다 보호막 자동 갱신, 관통·선제타격 부여.'
     })
   });
 
@@ -1018,10 +1030,10 @@
     title: '혈월의 진조 (히든 챌린지 보스)',
     spriteFrame: SPRITE_FRAMES.HERO_DARK_KNIGHT,
     atk: 54,
-    maxArmor: 32,
+    maxArmor: 16,
     maxHp: 720,
-    hpRegenIdlePerTurn: 24,
-    shieldRefreshEveryNTurns: 1,
+    hpRegenIdlePerTurn: 8,
+    shieldRefreshEveryNTurns: 3,
     chaseSenseRadius: 10,
     scoreBonusOnSlay: 1000,
     goldReward: 1000,
@@ -1560,8 +1572,8 @@
     var nextHp = Math.max(0, defHp - hpDmg);
 
     var lifestealHeal = 0;
-    if (hasLifesteal && (hpDmg > 0 || armorDmg > 0)) {
-      lifestealHeal = hpDmg > 0 ? Math.ceil(hpDmg * 0.5) : 1;
+    if (hasLifesteal && hpDmg > 0) {
+      lifestealHeal = Math.ceil(hpDmg * 0.25);
     }
 
     return {
@@ -2095,7 +2107,7 @@
    * @property {number} classBaseMaxArmor
    * @property {number} classBaseMaxHp
    * @property {number} atk - Effective total ATK
-   * @property {number} armor - Current turn armor (refills to `maxArmor` every turn!)
+   * @property {number} armor - Current armor pool; recovers gradually after combat ends
    * @property {number} maxArmor - Effective max armor
    * @property {number} hp - Current HP
    * @property {number} maxHp - Effective max HP
@@ -2171,6 +2183,7 @@
     KEYWORDS: KEYWORDS,
     KEYWORD_LABELS: KEYWORD_LABELS,
     COMBAT_RULES: COMBAT_RULES,
+    RELIC_CATCHUP_CONFIG: RELIC_CATCHUP_CONFIG,
     AI_PERSONALITIES: AI_PERSONALITIES,
     AI_PERSONALITY_LABELS: AI_PERSONALITY_LABELS,
     HERO_CLASSES: HERO_CLASSES,

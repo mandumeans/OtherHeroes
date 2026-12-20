@@ -1969,7 +1969,7 @@
       var pForged = Boolean(player.pentagonForged || T.heroHasPentagonRelic(player));
       pentBar.classList.toggle('pentagon-forged', pForged);
       if (pForged) {
-        pentBar.innerHTML = '<span>🌟 <strong>오성신기 펜타곤 각성!</strong> (+7⚔️ +6🛡️ +18❤️ · 선제/보호막/흡혈)</span>';
+        pentBar.innerHTML = '<span>🌟 <strong>오성신기 펜타곤 각성!</strong> (+7⚔️ +3🛡️ +18❤️ · 선제/보호막/흡혈)</span>';
       } else {
         var ownedMap = {};
         var pParts = Array.isArray(player.relicParts) ? player.relicParts : [];
@@ -2014,6 +2014,9 @@
       }
       if (player.coalitionPact && T.safeInt(player.coalitionPact.turnsLeft, 0) > 0) {
         chipsHtml += '<span class="kw-chip kw-coalition">🕊️ 연합: ' + escapeHtml(player.coalitionPact.partnerName || '') + ' (' + player.coalitionPact.turnsLeft + 'T)</span>';
+      }
+      if (T.safeInt(player.relicCatchupAtk, 0) > 0 || T.safeInt(player.relicCatchupMaxHp, 0) > 0) {
+        chipsHtml += '<span class="kw-chip kw-buff">✨ 영물 추격 보정 (공격 +' + T.safeInt(player.relicCatchupAtk, 0) + ' · 최대 HP +' + T.safeInt(player.relicCatchupMaxHp, 0) + ')</span>';
       }
       if (!chipsHtml) {
         kwRow.innerHTML = '';

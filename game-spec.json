@@ -55,8 +55,8 @@
       "midGameScalingTurn": 45
     },
     "healingSpringConfig": {
-      "healMaxHpPercent": 0.6,
-      "cooldownTurns": 15
+      "healMaxHpPercent": 0.3,
+      "cooldownTurns": 20
     },
     "autoExploreConfig": {
       "lowHpStopRatio": 0.4,
@@ -264,25 +264,35 @@
     "perLevelGains": {
       "atk": 1,
       "maxHp": 4,
-      "healOnLevelUp": 6,
+      "healOnLevelUp": 3,
       "armorBonusLevels": [4, 7, 10],
       "armorPerBonusLevel": 1
     },
     "potions": {
       "startPotions": 1,
       "maxPotions": 3,
-      "healAmount": 12,
+      "healAmount": 8,
       "shopPrice": 35
     }
   },
   "combat": {
     "mode": "1V1_SINGLE_CLASH_PER_TURN",
     "forbidMinionSwarms": true,
-    "armorRefillsEveryTurn": true,
-    "maxArmorCap": 25,
+    "armorRefillsEveryTurn": false,
+    "armorRecoveryDelayTurns": 3,
+    "armorRecoveryPerTurn": 2,
+    "maxArmorCap": 16,
+    "relicCatchup": {
+      "firstGap": 2,
+      "firstAtk": 2,
+      "firstMaxHp": 6,
+      "strongGap": 4,
+      "strongAtk": 3,
+      "strongMaxHp": 10
+    },
     "gearBonusCaps": {
       "atk": 10,
-      "maxArmor": 8,
+      "maxArmor": 4,
       "maxHp": 20
     },
     "combatRoles": ["MARTIAL", "AGILE", "MYSTIC", "GUARDIAN"],
@@ -311,7 +321,7 @@
       "LIFESTEAL": {
         "key": "LIFESTEAL",
         "name": "흡혈",
-        "description": "적의 본체 체력에 입힌 피해의 50%(올림, 방어력만 깎았을 경우 최소 1)만큼 내 체력을 즉시 회복."
+        "description": "적 본체 HP에 입힌 피해의 25%(올림)만큼 내 체력을 회복. 방어도만 깎은 공격은 회복하지 않음."
       },
       "PIERCE": {
         "key": "PIERCE",
@@ -350,9 +360,9 @@
         "name": "신성한 방패",
         "cooldown": 4,
         "effectType": "SHIELD_AND_HEAL",
-        "heal": 4,
+        "heal": 3,
         "grantShield": true,
-        "description": "자신에게 보호막(1회 피해 무효)을 부여하고 체력을 +4 회복합니다."
+        "description": "자신에게 보호막(1회 피해 무효)을 부여하고 체력을 +3 회복합니다."
       },
       "quote": "약탈자가 아니라면 검을 거두시오. 질서를 지키는 자에겐 언제든 길을 열어두겠소."
     },
@@ -489,10 +499,10 @@
         "cooldown": 5,
         "effectType": "DIPLOMATIC_EDICT",
         "favorGain": 25,
-        "heal": 3,
+        "heal": 2,
         "discountRatio": 0.3,
         "discountTurns": 5,
-        "description": "인접 또는 가장 가까운 탐사 도시국가의 우호도를 +25 올리고, 체력 +3 회복 및 5턴간 상점/헌납 30% 할인을 받습니다."
+        "description": "인접 또는 가장 가까운 탐사 도시국가의 우호도를 +25 올리고, 체력 +2 회복 및 5턴간 상점/헌납 30% 할인을 받습니다."
       },
       "quote": "칼부림은 야만인들의 방식이지요. 다섯 도시의 지지를 얻는 자가 곧 아르카디아의 왕입니다."
     },
@@ -544,10 +554,10 @@
         "name": "황금 비약",
         "cooldown": 5,
         "effectType": "TRANSMUTE_ELIXIR",
-        "heal": 7,
+        "heal": 5,
         "goldCostForPermAtk": 40,
         "permAtkGain": 1,
-        "description": "즉시 체력을 +7 회복하고 방어력을 리필합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +1을 얻습니다."
+        "description": "즉시 체력을 +5 회복하고 방어도 +2를 회복합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +1을 얻습니다."
       },
       "quote": "특제 회복약? 영구 근력 비약? 금화만 충분하다면 등가교환은 언제든 환영이라네!"
     }
@@ -616,7 +626,7 @@
       "spriteFrame": 10,
       "category": "CITY_GUARD",
       "atk": 9,
-      "maxArmor": 3,
+      "maxArmor": 2,
       "maxHp": 28,
       "keywords": ["DIVINE_SHIELD"],
       "goldReward": 150,
@@ -631,7 +641,7 @@
       "spriteFrame": 11,
       "category": "WORLD_BOSS",
       "atk": 11,
-      "maxArmor": 3,
+      "maxArmor": 2,
       "maxHp": 38,
       "keywords": ["PIERCE"],
       "goldReward": 200,
@@ -682,7 +692,7 @@
       "spriteFrame": 15,
       "price": 75,
       "atk": 0,
-      "maxArmor": 2,
+      "maxArmor": 1,
       "maxHp": 0
     },
     {
@@ -704,7 +714,7 @@
       "spriteFrame": 15,
       "price": 110,
       "atk": 0,
-      "maxArmor": 2,
+      "maxArmor": 1,
       "maxHp": 4
     },
     {
@@ -726,7 +736,7 @@
       "spriteFrame": 15,
       "price": 130,
       "atk": 1,
-      "maxArmor": 3,
+      "maxArmor": 2,
       "maxHp": 2
     },
     {
@@ -737,7 +747,7 @@
       "spriteFrame": 15,
       "price": 160,
       "atk": 1,
-      "maxArmor": 3,
+      "maxArmor": 2,
       "maxHp": 6
     },
     {
@@ -764,10 +774,10 @@
         "descentTurn": 0,
         "spriteFrame": 13,
         "atk": 5,
-        "maxArmor": 2,
+        "maxArmor": 1,
         "maxHp": 4,
         "keywords": ["PIERCE"],
-        "description": "공격력 +5, 매턴 방어력 +2, 최대체력 +4, 관통 부여."
+        "description": "공격력 +5, 최대 방어도 +1, 최대체력 +4, 관통 부여."
       },
       {
         "id": "relic_aegis_crown",
@@ -776,11 +786,11 @@
         "descentTurn": 0,
         "spriteFrame": 12,
         "atk": 3,
-        "maxArmor": 5,
+        "maxArmor": 3,
         "maxHp": 6,
         "keywords": ["DIVINE_SHIELD"],
         "shieldRefreshTurns": 6,
-        "description": "공격력 +3, 매턴 방어력 +5, 최대체력 +6, 보호막(6턴마다 재충전) 부여."
+        "description": "공격력 +3, 최대 방어도 +3, 최대체력 +6, 보호막(6턴마다 재충전) 부여."
       },
       {
         "id": "relic_abyss_reaver",
@@ -789,10 +799,10 @@
         "descentTurn": 0,
         "spriteFrame": 13,
         "atk": 4,
-        "maxArmor": 3,
+        "maxArmor": 2,
         "maxHp": 4,
         "keywords": ["LIFESTEAL"],
-        "description": "공격력 +4, 매턴 방어력 +3, 최대체력 +4, 흡혈 부여."
+        "description": "공격력 +4, 최대 방어도 +2, 최대체력 +4, 흡혈 부여."
       },
       {
         "id": "relic_storm_blade",
@@ -801,10 +811,10 @@
         "descentTurn": 1,
         "spriteFrame": 13,
         "atk": 4,
-        "maxArmor": 2,
+        "maxArmor": 1,
         "maxHp": 2,
         "keywords": ["FIRST_STRIKE"],
-        "description": "공격력 +4, 매턴 방어력 +2, 최대체력 +2, 선제타격 부여."
+        "description": "공격력 +4, 최대 방어도 +1, 최대체력 +2, 선제타격 부여."
       },
       {
         "id": "relic_titan_regalia",
@@ -813,11 +823,11 @@
         "descentTurn": 130,
         "spriteFrame": 12,
         "atk": 3,
-        "maxArmor": 4,
+        "maxArmor": 2,
         "maxHp": 6,
         "keywords": ["DIVINE_SHIELD"],
         "shieldRefreshTurns": 8,
-        "description": "[T130 강림] 공격력 +3, 매턴 방어력 +4, 최대체력 +6, 보호막(8턴마다 재충전) 부여."
+        "description": "[T130 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 보호막(8턴마다 재충전) 부여."
       },
       {
         "id": "relic_crimson_grail",
@@ -826,10 +836,10 @@
         "descentTurn": 50,
         "spriteFrame": 12,
         "atk": 3,
-        "maxArmor": 3,
+        "maxArmor": 2,
         "maxHp": 6,
         "keywords": ["LIFESTEAL"],
-        "description": "[T50 강림] 공격력 +3, 매턴 방어력 +3, 최대체력 +6, 흡혈 부여."
+        "description": "[T50 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 흡혈 부여."
       },
       {
         "id": "relic_void_spear",
@@ -838,10 +848,10 @@
         "descentTurn": 90,
         "spriteFrame": 13,
         "atk": 5,
-        "maxArmor": 2,
+        "maxArmor": 1,
         "maxHp": 2,
         "keywords": ["PIERCE", "FIRST_STRIKE"],
-        "description": "[T90 강림] 공격력 +5, 매턴 방어력 +2, 최대체력 +2, 관통 및 선제타격 부여."
+        "description": "[T90 강림] 공격력 +5, 최대 방어도 +1, 최대체력 +2, 관통 및 선제타격 부여."
       },
       {
         "id": "relic_sovereign_diadem",
@@ -850,10 +860,10 @@
         "descentTurn": 0,
         "spriteFrame": 12,
         "atk": 4,
-        "maxArmor": 4,
+        "maxArmor": 2,
         "maxHp": 8,
         "keywords": ["FIRST_STRIKE", "LIFESTEAL"],
-        "description": "[제국 비고 수호] 공격력 +4, 매턴 방어력 +4, 최대체력 +8, 선제타격 및 흡혈 부여."
+        "description": "[제국 비고 수호] 공격력 +4, 최대 방어도 +2, 최대체력 +8, 선제타격 및 흡혈 부여."
       }
     ]
   },
@@ -876,11 +886,11 @@
       "descentTurn": 0,
       "spriteFrame": 12,
       "atk": 7,
-      "maxArmor": 6,
+      "maxArmor": 3,
       "maxHp": 18,
       "keywords": ["FIRST_STRIKE", "DIVINE_SHIELD", "LIFESTEAL"],
       "shieldRefreshTurns": 5,
-      "description": "[5대 도시국가 합체 신화 영물] 공격력 +7, 매턴 방어력 +6, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여."
+      "description": "[5대 도시국가 합체 신화 영물] 공격력 +7, 최대 방어도 +3, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여."
     },
     "questTypes": [
       {
@@ -985,8 +995,8 @@
           "maxArmor": 1,
           "maxHp": 0,
           "shieldEveryNTurns": 6,
-          "hpRegenPerTurn": 2,
-          "description": "최대 방어력 +1, 매 턴 체력 +2 재생, 6턴마다 보호막 자동 축복"
+          "hpRegenPerTurn": 1,
+          "description": "최대 방어력 +1, 매 턴 체력 +1 재생, 6턴마다 보호막 자동 축복"
         },
         "relicPart": {
           "id": "part_solaris_sanctum",
@@ -1006,9 +1016,9 @@
         "bannerColor": "#ff8c42",
         "suzerainBonus": {
           "atk": 0,
-          "maxArmor": 2,
+          "maxArmor": 1,
           "maxHp": 6,
-          "description": "최대 방어력 +2, 최대 체력 +6"
+          "description": "최대 방어력 +1, 최대 체력 +6"
         },
         "relicPart": {
           "id": "part_vulcan_forge",
@@ -1076,7 +1086,7 @@
     "bossId": "raid_bahamut",
     "bossName": "심연의 재앙룡 바하무트",
     "atk": 14,
-    "maxArmor": 4,
+      "maxArmor": 2,
     "maxHp": 125,
     "keywords": ["PIERCE"],
     "patternCycle": ["BREATH", "REST", "CHARGE"],
@@ -1089,13 +1099,14 @@
     "dragonSoulBuff": {
       "durationTurns": 22,
       "bonusAtk": 12,
-      "bonusMaxArmor": 10,
+      "bonusMaxArmor": 5,
       "bonusMaxHp": 12,
-      "hpRegenPerTurn": 3,
-      "refreshShieldEachTurn": true,
+      "hpRegenPerTurn": 1,
+      "refreshShieldEachTurn": false,
+      "shieldRefreshEveryNTurns": 3,
       "freeMovesPerTurn": 1,
       "keywords": ["PIERCE", "FIRST_STRIKE", "DIVINE_SHIELD"],
-      "description": "22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +10, 최대체력 +12, 매턴 체력 +3 재생 및 보호막 자동 갱신, 관통·선제타격 부여."
+      "description": "22턴간 매턴 첫 1칸 무료 신속 이동(이속 2배), 공격력 +12, 방어력 +5, 최대체력 +12, 매턴 체력 +1 재생 및 3턴마다 보호막 자동 갱신, 관통·선제타격 부여."
     }
   },
   "hiddenChallenge": {
@@ -1104,16 +1115,16 @@
     "title": "혈월의 지배자 (히든 챌린지 보스)",
     "spriteFrame": 6,
     "atk": 54,
-    "maxArmor": 32,
+    "maxArmor": 16,
     "maxHp": 720,
-    "hpRegenIdlePerTurn": 24,
-    "shieldRefreshEveryNTurns": 1,
+    "hpRegenIdlePerTurn": 8,
+    "shieldRefreshEveryNTurns": 3,
     "keywords": ["FIRST_STRIKE", "PIERCE", "LIFESTEAL", "DIVINE_SHIELD"],
     "scoreBonusOnSlay": 1000,
     "goldReward": 1000,
     "xpReward": 500,
     "awakenCondition": "아르카디아 패권 승리 후 [한 턴 더… (대륙 연장전)] 진입 시 — 또는 심연의 재앙룡 바하무트가 토벌되고 대륙 생존 영웅이 1명뿐일 때 혈월과 함께 강림",
-    "description": "패권 통일 이후에도 대륙에 남아 바하무트 솔플·용신의 화신·오성신기 펜타곤·전설 영물 풀세팅을 완성한 초월적 영웅도 장기전을 각오해야 하는 궁극의 1:1 히든 보스. 공격력 54, 방어력 32, 체력 720이며 비전투 중 턴당 체력 24 회복, 매 턴 보호막을 재생한다."
+    "description": "패권 통일 이후에도 대륙에 남는 궁극의 1:1 히든 보스. 공격력 54, 방어도 16, 체력 720이며 비전투 중 턴당 체력 8 회복, 3턴마다 보호막을 재생한다."
   },
   "victories": {
     "DOMINATION": {
