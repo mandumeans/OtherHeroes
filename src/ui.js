@@ -2408,9 +2408,10 @@
     if (restBtn) {
       var cell = s.grid && s.grid[player.y] ? s.grid[player.y][player.x] : null;
       var tMeta = cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
+      var restHealUi = T.safeInt(tMeta.restHeal, 2) + 1;
       restBtn.innerHTML = isMob
-        ? ('<span>휴식</span><small>+' + T.safeInt(tMeta.restHeal, 2) + '♥</small>')
-        : ('<span>휴식 [.]</span><small>+' + T.safeInt(tMeta.restHeal, 2) + '♥</small>');
+        ? ('<span>휴식</span><small>+' + restHealUi + '♥</small>')
+        : ('<span>휴식 [.]</span><small>+' + restHealUi + '♥</small>');
       restBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
 

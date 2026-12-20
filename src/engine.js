@@ -5684,6 +5684,24 @@
       }
     }
 
+    // Place 4 symmetric tactical POIs around the unsealed Central Sanctuary (2 Healing Springs E/W, 2 Treasure Shrines N/S)
+    var tacticalPois = [
+      { x: raidCx - 5, y: raidCy, tileId: Types.TILE_TYPES.HEALING_SPRING, trace: '중앙 성역 서쪽 치유의 샘' },
+      { x: raidCx + 5, y: raidCy, tileId: Types.TILE_TYPES.HEALING_SPRING, trace: '중앙 성역 동쪽 치유의 샘' },
+      { x: raidCx, y: raidCy - 5, tileId: Types.TILE_TYPES.SHRINE, trace: '중앙 성역 북쪽 고대 유적' },
+      { x: raidCx, y: raidCy + 5, tileId: Types.TILE_TYPES.SHRINE, trace: '중앙 성역 남쪽 고대 유적' }
+    ];
+    for (var tpi = 0; tpi < tacticalPois.length; tpi++) {
+      var tp = tacticalPois[tpi];
+      if (!Types.inBounds(tp.x, tp.y, state.width, state.height)) continue;
+      var tpCell = state.grid[tp.y][tp.x];
+      if (!tpCell || tpCell.cityId || getEntityAt(state, tp.x, tp.y)) continue;
+      var mTp = mutateTile(state, tp.x, tp.y);
+      mTp.tileId = tp.tileId;
+      mTp.springCooldown = 0;
+      mTp.trace = tp.trace;
+    }
+
     state.centralSanctuarySealed = false;
 
     var passableCount = 0;
@@ -7297,7 +7315,7 @@
     if (action.type === Types.ACTIONS.USE_POTION) {
       if (player.potions > 0) {
         player.potions = Math.max(0, player.potions - 1);
-        player.hp = Types.clamp(player.hp + Types.PROGRESSION.potions.healAmount, 1, player.maxHp);
+        player.hp = Types.clamp(player.hp + Types.PROGRESSION.potions.healAmount + 2, 1, player.maxHp);
         advanceWorldTurn(state, rng);
       }
       sanitizeState(state);
@@ -7323,7 +7341,7 @@
 
     if (action.type === Types.ACTIONS.REST) {
       var cellMeta = Types.TILE_METADATA[state.grid[player.y][player.x].tileId];
-      var restHeal = Math.max(1, cellMeta ? Types.safeInt(cellMeta.restHeal, 2) : 2);
+      var restHeal = Math.max(1, (cellMeta ? Types.safeInt(cellMeta.restHeal, 2) : 2) + 1);
       player.hp = Types.clamp(player.hp + restHeal, 1, player.maxHp);
       applyTileEntryEffects(state, player, rng);
       advanceWorldTurn(state, rng);
