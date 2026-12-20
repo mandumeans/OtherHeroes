@@ -471,10 +471,29 @@
           return;
         }
 
+        function loadSanctuaryAndStart() {
+          var sancEntry = bundle.PNG_TEXTURES.central_sanctuary_clean;
+          if (!sancEntry || !sancEntry.dataUri || scene.textures.exists('central_sanctuary')) {
+            scene.scene.start('WorldScene');
+            return;
+          }
+          var sancImg = new Image();
+          sancImg.onload = function () {
+            if (!scene.textures.exists('central_sanctuary')) {
+              scene.textures.addImage('central_sanctuary', sancImg);
+            }
+            scene.scene.start('WorldScene');
+          };
+          sancImg.onerror = function () {
+            scene.scene.start('WorldScene');
+          };
+          sancImg.src = sancEntry.dataUri;
+        }
+
         function loadExtAndStart() {
           var extEntry = bundle.PNG_TEXTURES.spritesheet_ext_clean;
           if (!extEntry || !extEntry.dataUri || scene.textures.exists('spritesheet_ext')) {
-            scene.scene.start('WorldScene');
+            loadSanctuaryAndStart();
             return;
           }
           var extImg = new Image();
@@ -485,10 +504,10 @@
                 frameHeight: bundle.SPRITE_EXT_CONFIG ? bundle.SPRITE_EXT_CONFIG.frameHeight : 96
               });
             }
-            scene.scene.start('WorldScene');
+            loadSanctuaryAndStart();
           };
           extImg.onerror = function () {
-            scene.scene.start('WorldScene');
+            loadSanctuaryAndStart();
           };
           extImg.src = extEntry.dataUri;
         }
@@ -684,6 +703,22 @@
         this.raidThroneFrame.setStrokeStyle(3, 0xdc2626, 0.88);
         this.raidThroneFrame.setDepth(17);
         this.raidThroneFrame.setVisible(false);
+
+        // Grand 16-bit Pixel Art Central Sanctuary Citadel (dedicated AI PNG sprite)
+        var sCx = 18 * TILE_SIZE;
+        var sCy = 18 * TILE_SIZE;
+        var shrineContainer = this.add.container(sCx, sCy);
+        shrineContainer.setDepth(9);
+        var shrineCenterSprite = null;
+        if (this.textures && this.textures.exists('central_sanctuary')) {
+          shrineCenterSprite = this.add.image(0, -16, 'central_sanctuary');
+          shrineCenterSprite.setDisplaySize(600, 600);
+          shrineContainer.add(shrineCenterSprite);
+        }
+        this.centralSanctuaryDecor = {
+          container: shrineContainer,
+          centerSprite: shrineCenterSprite
+        };
 
         this.bindPointerControls();
 
@@ -1134,6 +1169,22 @@
         this.initialFogSynced = true;
 
         // 5. Units (Player, Visible AI Rivals, Visible Monsters & Dragons) + Hearthstone Badges
+        var sealed = Boolean(state.centralSanctuarySealed);
+        if (this.centralSanctuaryDecor) {
+          var sd = this.centralSanctuaryDecor;
+          var centerVisible = state.grid && state.grid[17] && state.grid[17][17] && state.grid[17][17].fog >= T.FOG_STATES.EXPLORED;
+          sd.container.setVisible(Boolean(centerVisible || !sealed));
+          if (sd.centerSprite) {
+            if (sealed) {
+              sd.centerSprite.setTint(0x7c6fa0);
+              sd.centerSprite.setAlpha(0.66);
+            } else {
+              sd.centerSprite.setTint(0x94a3b8);
+              sd.centerSprite.setAlpha(0.72);
+            }
+          }
+        }
+
         this.syncUnits(state, player, T, prevPositions);
 
         // 5b. Continuous Dragon Soul Avatar Aura FX for visible heroes / player
@@ -1613,9 +1664,58 @@
         }
       }
 
+      spawnTeleportFx(wx, wy, isDeparture) {
+        var ringCol = isDeparture ? 0xa855f7 : 0x38bdf8;
+        var coreCol = isDeparture ? 0xe9d5ff : 0xe0f2fe;
+
+        var beam = this.add.rectangle(wx, wy - 14, 24, 96, ringCol, 0.42);
+        beam.setDepth(32);
+        this.tweens.add({
+          targets: beam,
+          scaleX: 0.15,
+          scaleY: 1.35,
+          alpha: 0,
+          duration: 380,
+          ease: 'Cubic.easeOut',
+          onComplete: function () { beam.destroy(); }
+        });
+
+        var ring = this.add.circle(wx, wy + 6, 12, ringCol, 0.18);
+        ring.setStrokeStyle(2.5, coreCol, 0.95);
+        ring.setDepth(33);
+        this.tweens.add({
+          targets: ring,
+          scaleX: 2.6,
+          scaleY: 1.4,
+          alpha: 0,
+          duration: 420,
+          ease: 'Cubic.easeOut',
+          onComplete: function () { ring.destroy(); }
+        });
+
+        for (var i = 0; i < 6; i++) {
+          var ang = (Math.PI * 2 * i) / 6;
+          var px = wx + Math.cos(ang) * 10;
+          var py = wy + Math.sin(ang) * 8;
+          var spark = this.add.rectangle(px, py, 4, 4, i % 2 === 0 ? coreCol : ringCol, 0.95);
+          spark.setDepth(34);
+          this.tweens.add({
+            targets: spark,
+            x: wx + Math.cos(ang) * 34,
+            y: py - 24 - (i % 3) * 8,
+            alpha: 0,
+            scale: 0.3,
+            duration: 360 + i * 25,
+            ease: 'Quad.easeOut',
+            onComplete: function () { spark.destroy(); }
+          });
+        }
+      }
+
       moveUnitWithHop(view, prevEntry, newTileX, newTileY, targetWx, targetWy) {
         if (!view || !view.container) return;
         var shouldHop = false;
+        var isTeleport = false;
         var dx = 0;
         var prevWx = targetWx;
         var prevWy = targetWy;
@@ -1630,8 +1730,20 @@
             shouldHop = true;
             prevWx = view.container.x;
             prevWy = view.container.y;
+          } else if (tileDist >= 4 && view.container.visible) {
+            isTeleport = true;
+            prevWx = view.container.x;
+            prevWy = view.container.y;
           }
         }
+        if (isTeleport) {
+          this.spawnTeleportFx(prevWx, prevWy, true);
+          this.spawnTeleportFx(targetWx, targetWy, false);
+          view.container.setPosition(targetWx, targetWy);
+          view.container.setAlpha(1);
+          return;
+        }
+        view.container.setAlpha(1);
 
         if (shouldHop && this.tweens) {
           this.tweens.killTweensOf(view.container);

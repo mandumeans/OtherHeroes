@@ -860,7 +860,9 @@
             showToast(bMsg, 'tone-crimson');
           }
         } else if (bCat === 'DRAGON_SOUL') {
-          showToast(bMsg, 'tone-gold');
+          stopAutoExplore();
+          stopAutoTargetOrder();
+          showToast('⚠️ ' + bMsg, 'tone-crimson');
           var isSlainThisTurn = Boolean(
             nextState.centralRaid &&
             nextState.centralRaid.lastEvent &&
@@ -1385,11 +1387,11 @@
 
       updateAutoTargetBannerAndMarker(order, target.x, target.y, true);
 
-      // Automatic Dash Pursuit when closing in at 2..3 tiles if ready & safe!
-      if (dist >= 2 && dist <= 3 && Engine && typeof Engine.canUseDashPursuit === 'function' && Engine.canUseDashPursuit(s, player.id)) {
+      // Automatic Dash Pursuit ONLY when chasing rival heroes (monsters are always fought in melee)
+      if (order.isHero && dist >= 2 && dist <= 3 && Engine && typeof Engine.canUseDashPursuit === 'function' && Engine.canUseDashPursuit(s, player.id)) {
         var dashCandidates = typeof Engine.findDashTargets === 'function' ? Engine.findDashTargets(s, player) : [];
         for (var d = 0; d < dashCandidates.length; d++) {
-          if (dashCandidates[d].id === target.id && !clashCheck.attackerAfter.died) {
+          if (dashCandidates[d].isHero && dashCandidates[d].id === target.id && !clashCheck.attackerAfter.died) {
             order.ticks++;
             var nextD = dispatchAction({
               type: T.ACTIONS.DASH_PURSUIT,
@@ -1401,8 +1403,8 @@
               stopAutoTargetOrder();
               return false;
             }
-            var afterDashTarget = order.isHero ? getHeroById(nextD, order.targetId) : findActiveMonsterById(nextD, order.targetId);
-            if (!afterDashTarget || (order.isHero && !afterDashTarget.alive)) {
+            var afterDashTarget = getHeroById(nextD, order.targetId);
+            if (!afterDashTarget || !afterDashTarget.alive) {
               stopAutoTargetOrder();
               return false;
             }
@@ -2335,13 +2337,16 @@
     if (tpBtn) {
       var tpScrolls = player.teleportScrolls !== undefined ? T.safeInt(player.teleportScrolls, 0) : 1;
       var tpCd = T.safeInt(player.teleportCooldown, 0);
+      var tpPending = T.safeInt(player.teleportPendingTurns, 0);
       var escapeGrace = T.safeInt(player.escapeGraceTurns, 0);
-      var tpSubText = escapeGrace > 0
-        ? ('도주 ' + escapeGrace + '턴 · ' + tpScrolls + '/1')
-        : (tpCd > 0 ? ('대기 ' + tpCd + '턴 · ' + tpScrolls + '/1') : (tpScrolls + '/1'));
+      var tpSubText = tpPending > 0
+        ? ('영창 ' + tpPending + '턴')
+        : (escapeGrace > 0
+            ? ('도주 ' + escapeGrace + '턴 · ' + tpScrolls + '/1')
+            : (tpCd > 0 ? ('대기 ' + tpCd + '턴 · ' + tpScrolls + '/1') : (tpScrolls + '/1')));
       tpBtn.innerHTML = '<span>📜 텔레포트</span><small>' + escapeHtml(tpSubText) + '</small>';
-      tpBtn.title = '위기 시 안전한 곳으로 즉시 순간이동하고 3턴 동안 도주 유예를 얻습니다. (초기 1개 지급, 상점 구매 불가)';
-      tpBtn.disabled = !player.alive || s.status !== 'PLAYING' || tpScrolls <= 0 || tpCd > 0;
+      tpBtn.title = '사용 후 2턴 뒤 안전한 곳으로 순간이동합니다. (초기 1개 지급, 상점 구매 불가)';
+      tpBtn.disabled = !player.alive || s.status !== 'PLAYING' || tpScrolls <= 0 || tpCd > 0 || tpPending > 0;
     }
 
     var autoBtn = byId('btn-auto-explore');
@@ -3444,10 +3449,16 @@
     var choiceMeta = [
       { id: 'SHARE_MAP', icon: '🗺', cls: 'btn-blue', title: '지도 교환', desc: '안개 지도 공유' },
       { id: 'TRADE', icon: '⚖', cls: 'btn-gold', title: '거래', desc: '물약 · 무구 거래' },
-      { id: 'TRUCE_ALLY', icon: '⚑', cls: 'btn-emerald', title: '임시 동맹 (25턴)', desc: '불가침 · 시야 공유' },
+      { id: 'TRUCE_ALLY', icon: '⚑', cls: 'btn-emerald', title: '임시 동맹 (25턴)', desc: '불가침 · 시야 공유' }
+    ];
+    if (player.alive && player.heroPower && T.safeInt(player.powerCooldown, 0) <= 0) {
+      var pwrName = player.heroPower.name || '영능';
+      choiceMeta.push({ id: 'POWER_DUEL', icon: '✨', cls: 'btn-crimson', title: pwrName + ' 쓰고 결투', desc: '영능 발동 후 즉시 교전' });
+    }
+    choiceMeta.push(
       { id: 'DUEL', icon: '⚔', cls: 'btn-crimson', title: '결투', desc: '1합: 나 ' + clash.attackerAfter.hp + ' vs 적 ' + clash.defenderAfter.hp + ' · 무구 ' + rGears + ' · 영물 ' + rRelics + '(50%)' },
       { id: 'PASS_BY', icon: '→', cls: 'btn-slate', title: '지나가기', desc: '교전 회피' }
-    ];
+    );
 
     var btnsHtml = '';
     for (var i = 0; i < choiceMeta.length; i++) {
@@ -4338,11 +4349,21 @@
         if (!btn) return;
         var choice = btn.getAttribute('data-enc-choice');
         var T = getTypes();
+        var duelRivalId = ((choice === 'DUEL' || choice === 'POWER_DUEL') && uiState.gameState && uiState.gameState.activeEncounter)
+          ? uiState.gameState.activeEncounter.rivalId
+          : null;
         closeEncounterModal();
-        dispatchAction({
+        var nextAfterEnc = dispatchAction({
           type: T ? T.ACTIONS.RESOLVE_ENCOUNTER : 'RESOLVE_ENCOUNTER',
           choice: choice
         });
+        if (duelRivalId && nextAfterEnc && nextAfterEnc.status === 'PLAYING' && !nextAfterEnc.activeEncounter) {
+          var pNow = getPlayerHero(nextAfterEnc);
+          var rNow = getHeroById(nextAfterEnc, duelRivalId);
+          if (pNow && pNow.alive && rNow && rNow.alive && isRivalLocatableByPlayer(nextAfterEnc, rNow, T)) {
+            startAutoTargetOrder({ kind: 'ENTITY', targetId: rNow.id, isHero: true, label: rNow.name || rNow.fullName });
+          }
+        }
       });
     }
 

@@ -176,6 +176,7 @@
       teleportScrolls: h.teleportScrolls !== undefined ? Math.max(0, Types.safeInt(h.teleportScrolls, 0)) : 1,
       teleportCooldown: Types.safeInt(h.teleportCooldown, 0),
       escapeGraceTurns: Types.safeInt(h.escapeGraceTurns, 0),
+      teleportPendingTurns: Types.safeInt(h.teleportPendingTurns, 0),
       tempBuff: h.tempBuff
         ? {
             id: h.tempBuff.id,
@@ -636,33 +637,7 @@
       });
     }
 
-    for (var m = 0; m < state.monsters.length; m++) {
-      var mon = state.monsters[m];
-      if (mon.hp <= 0) continue;
-      var dM = Types.manhattanDistToEntity(hero.x, hero.y, mon);
-      if (dM < 1 || dM > baseRange) continue;
-      if (hero.isPlayer && mon.category !== 'CENTRAL_RAID' && state.grid[mon.y][mon.x].fog !== Types.FOG_STATES.VISIBLE) continue;
-      var nearTileX = Types.clamp(hero.x, mon.x, mon.x + Math.max(1, Types.safeInt(mon.footprintWidth, 1)) - 1);
-      var nearTileY = Types.clamp(hero.y, mon.y, mon.y + Math.max(1, Types.safeInt(mon.footprintHeight, 1)) - 1);
-      var mLanding = findDashLandingTile(state, hero, nearTileX, nearTileY, baseRange);
-      if (!mLanding) continue;
-      targets.push({
-        id: mon.id,
-        name: mon.name,
-        fullName: mon.name,
-        isHero: false,
-        x: nearTileX,
-        y: nearTileY,
-        dist: dM,
-        isPursuitExtended: false,
-        reason: '2칸 돌격',
-        landingX: mLanding.x,
-        landingY: mLanding.y
-      });
-    }
-
     targets.sort(function (a, b) {
-      if (a.isHero !== b.isHero) return a.isHero ? -1 : 1;
       if (a.isPursuitExtended !== b.isPursuitExtended) return a.isPursuitExtended ? -1 : 1;
       return a.dist - b.dist;
     });
@@ -1718,6 +1693,7 @@
         teleportScrolls: 1,
         teleportCooldown: 0,
         escapeGraceTurns: 0,
+        teleportPendingTurns: 0,
         tempBuff: null,
         shopDiscountBuff: null,
         truces: {},
@@ -2580,7 +2556,7 @@
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
       killerHero.hp = Types.clamp(killerHero.hp + Math.ceil(killerHero.maxHp * 0.3), 1, killerHero.maxHp);
 
-      // Clear any RAID coalition pacts now that Bahamut is slain
+      // Clear any RAID coalition pacts now that Bahamut is slain (keep existing truces intact)
       for (var rh = 0; rh < state.heroes.length; rh++) {
         if (state.heroes[rh].coalitionPact && state.heroes[rh].coalitionPact.targetType === 'RAID') {
           state.heroes[rh].coalitionPact = null;
@@ -3331,11 +3307,16 @@
     }
 
     if (choiceKey === Types.ENCOUNTER_CHOICES.TRUCE_ALLY) {
-      var rejectTruce = rival.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE &&
-        player.notoriety >= 180 &&
-        !Types.previewClash(rival, player).attackerAfter.died;
+      var rivalClashPreview = Types.previewClash(rival, player);
+      var rivalPower = Types.computeHeroCombatPower(rival);
+      var playerPower = Types.computeHeroCombatPower(player);
+      var rejectTruce = !rivalClashPreview.attackerAfter.died && (
+        (rival.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE && (player.notoriety >= 150 || rivalClashPreview.defenderAfter.died)) ||
+        (rivalPower >= playerPower * 1.25 && rng() < 0.65)
+      );
 
       if (rejectTruce) {
+        pushBroadcast(state, Types.BROADCAST_CATEGORIES.BETRAYAL, rival.fullName + '이(가) 동맹 제안을 거부하고 기습을 감행했습니다!', { actorId: rival.id, x: rival.x, y: rival.y });
         resolveClash(state, rival, player, { mode: 'ENCOUNTER_DUEL' }, rng);
       } else {
         player.truces[rival.id] = 26;
@@ -3351,16 +3332,31 @@
       return true;
     }
 
+    if (choiceKey === 'POWER_DUEL') {
+      state.activeEncounter = null;
+      if (player.alive && player.heroPower && Types.safeInt(player.powerCooldown, 0) <= 0) {
+        executeHeroPower(state, player, { targetId: rival.id, targetX: rival.x, targetY: rival.y }, rng);
+      }
+      if (player.alive && rival.alive) {
+        resolveClash(state, player, rival, { mode: 'ENCOUNTER_DUEL' }, rng);
+      }
+      return true;
+    }
+
     if (choiceKey === Types.ENCOUNTER_CHOICES.DUEL) {
       resolveClash(state, player, rival, { mode: 'ENCOUNTER_DUEL' }, rng);
       return true;
     }
 
     if (choiceKey === Types.ENCOUNTER_CHOICES.PASS_BY) {
+      var passClash = Types.previewClash(rival, player);
+      var rivalStronger = Types.computeHeroCombatPower(rival) >= Types.computeHeroCombatPower(player) * 1.1;
+      var ambushChance = rival.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE
+        ? 0.65
+        : (rivalStronger || player.notoriety >= 150 ? 0.55 : 0.25);
       var hostileAmbush = !player.truces[rival.id] &&
-        ((rival.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE && rng() < 0.28) ||
-          (player.notoriety >= 180 && rng() < 0.4)) &&
-        !Types.previewClash(rival, player).attackerAfter.died;
+        !passClash.attackerAfter.died &&
+        (passClash.defenderAfter.died || rng() < ambushChance);
 
       if (hostileAmbush) {
         resolveClash(state, rival, player, { mode: 'ENCOUNTER_DUEL' }, rng);
@@ -4720,13 +4716,21 @@
       }
     }
 
-    // 3. Adjacent Living Hero Immediate Strike (ignores truces; lethal kill priority -> lowest HP!)
+    function isAlliedWithAi(otherHero) {
+      if (!otherHero) return false;
+      if (ai.truces && Types.safeInt(ai.truces[otherHero.id], 0) > 0) return true;
+      if (ai.coalitionPact && ai.coalitionPact.partnerId === otherHero.id && Types.safeInt(ai.coalitionPact.turnsLeft, 0) > 0) return true;
+      return false;
+    }
+
+    // 3. Adjacent Living Hero Immediate Strike (respects active truces & coalition pacts!)
     var bestAdjHero = null;
     var bestAdjLethal = false;
     var bestAdjHp = 99999;
     for (var hi = 0; hi < state.heroes.length; hi++) {
       var th = state.heroes[hi];
       if (!th.alive || th.id === ai.id) continue;
+      if (isAlliedWithAi(th)) continue;
       if (Types.safeInt(th.escapeGraceTurns, 0) > 0) continue;
       if (Types.manhattanDist(ai.x, ai.y, th.x, th.y) !== 1) continue;
       if (state.lastCombatResult &&
@@ -4761,7 +4765,7 @@
         var dCand = dashTargets[dt];
         if (!dCand.isHero) continue;
         var dVictim = getHeroById(state, dCand.id);
-        if (dVictim && dVictim.alive && !Types.previewClash(ai, dVictim).attackerAfter.died) {
+        if (dVictim && dVictim.alive && !isAlliedWithAi(dVictim) && !Types.previewClash(ai, dVictim).attackerAfter.died) {
           if (executeDashPursuit(state, ai, { targetId: dVictim.id }, rng)) return;
         }
       }
@@ -4773,6 +4777,7 @@
     for (var thIdx = 0; thIdx < state.heroes.length; thIdx++) {
       var candTarget = state.heroes[thIdx];
       if (!candTarget.alive || candTarget.id === ai.id) continue;
+      if (isAlliedWithAi(candTarget)) continue;
       if (Types.safeInt(candTarget.escapeGraceTurns, 0) > 0) continue;
       if (Types.previewClash(ai, candTarget).attackerAfter.died) continue;
       var distToCand = Types.manhattanDist(ai.x, ai.y, candTarget.x, candTarget.y);
@@ -4950,13 +4955,27 @@
     if (!state || !hero || !hero.alive) return false;
     if (Types.safeInt(hero.teleportScrolls, 0) <= 0) return false;
     if (Types.safeInt(hero.teleportCooldown, 0) > 0) return false;
+    if (Types.safeInt(hero.teleportPendingTurns, 0) > 0) return false;
 
+    hero.teleportScrolls = Math.max(0, Types.safeInt(hero.teleportScrolls, 0) - 1);
+    hero.teleportPendingTurns = 3; // 1 tick fires at end of this turn -> executes 2 full turns later!
+
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.LEVEL_MILESTONE,
+      hero.fullName + '이(가) 텔레포트 주문서를 영창하기 시작했습니다! (2턴 후 이동)',
+      { actorId: hero.id, x: hero.x, y: hero.y }
+    );
+    return true;
+  }
+
+  function completePendingTeleport(state, hero, rng) {
+    if (!state || !hero || !hero.alive) return false;
     var dest = findSafeTeleportDestination(state, hero, rng);
     if (!dest) return false;
 
     hero.x = dest.x;
     hero.y = dest.y;
-    hero.teleportScrolls = Math.max(0, Types.safeInt(hero.teleportScrolls, 0) - 1);
     hero.teleportCooldown = 3;
     hero.escapeGraceTurns = 3;
 
@@ -5128,6 +5147,17 @@
       }
       if (safeStep && executeHeroMoveOrBump(state, ai, safeStep.dx, safeStep.dy, rng)) {
         return;
+      }
+    }
+
+    // 1b. Always grab an immediately adjacent unoccupied Spirit Relic before using hero power or resting!
+    for (var adjRd = 0; adjRd < Types.CARDINAL_DIRS.length; adjRd++) {
+      var adjRx = ai.x + Types.CARDINAL_DIRS[adjRd].dx;
+      var adjRy = ai.y + Types.CARDINAL_DIRS[adjRd].dy;
+      if (!Types.inBounds(adjRx, adjRy, state.width, state.height)) continue;
+      var adjWorldRelic = getWorldRelicAt(state, adjRx, adjRy);
+      if (adjWorldRelic && !getLivingHeroAt(state, adjRx, adjRy, ai.id) && !getMonsterAt(state, adjRx, adjRy)) {
+        if (executeHeroMoveOrBump(state, ai, Types.CARDINAL_DIRS[adjRd].dx, Types.CARDINAL_DIRS[adjRd].dy, rng)) return;
       }
     }
 
@@ -5476,10 +5506,9 @@
         var isLocallyKnown = !playerIsAlive ||
           Types.chebyshevDist(ai.x, ai.y, x, y) <= localAwareRadius;
 
-        // A. Unclaimed Spirit Relic Altars (FEAT heroes track from farther out after early growth!)
+        // A. Unclaimed Spirit Relic Altars — AI actively contests globally revealed relics just like player Auto-Explore!
         var wr = getWorldRelicAt(state, x, y);
-        var relicSenseRange = aiPrefVic === 'FEAT' ? 18 : 11;
-        if (wr && (!playerIsAlive || (!earlyGrowthActive && Types.manhattanDist(ai.x, ai.y, x, y) <= relicSenseRange) || isLocallyKnown)) {
+        if (wr && (wr.revealedToAll !== false || !playerIsAlive || isLocallyKnown)) {
           return !isUnsafeAiStep(x, y);
         }
 
@@ -6490,6 +6519,17 @@
   }
 
   function tickEndOfWorldTurnSystems(state, rng) {
+    // 0a. Periodic AI rival scaling (+2 ATK, +5 MaxHP every 25 turns) so mid/late-game rivals stay genuinely threatening
+    if (state.turn > 0 && state.turn % 25 === 0 && Array.isArray(state.heroes)) {
+      for (var sIdx = 0; sIdx < state.heroes.length; sIdx++) {
+        var sHero = state.heroes[sIdx];
+        if (!sHero || !sHero.alive || sHero.isPlayer) continue;
+        sHero.permAtkBonus = Math.round(((Number(sHero.permAtkBonus) || 0) + 2) * 10) / 10;
+        sHero.permHpBonus = Types.safeInt(sHero.permHpBonus, 0) + 5;
+        syncHeroStats(sHero, state, { grantMaxHpDelta: true });
+      }
+    }
+
     // 0. Late-game passive level catch-up so trailing survivors rapidly close the level gap
     if (state.lateGamePhase && Array.isArray(state.heroes)) {
       var leaderLv = 1;
@@ -6585,6 +6625,12 @@
       hero.dashCooldown = Math.max(0, Types.safeInt(hero.dashCooldown, 0) - dashCdTick);
       hero.teleportCooldown = Math.max(0, Types.safeInt(hero.teleportCooldown, 0) - 1);
       hero.escapeGraceTurns = Math.max(0, Types.safeInt(hero.escapeGraceTurns, 0) - 1);
+      if (Types.safeInt(hero.teleportPendingTurns, 0) > 0) {
+        hero.teleportPendingTurns -= 1;
+        if (hero.teleportPendingTurns === 0 && hero.alive) {
+          completePendingTeleport(state, hero, rng);
+        }
+      }
 
       if (hero.tempBuff) {
         hero.tempBuff.turnsLeft -= 1;
@@ -7005,6 +7051,7 @@
       h.teleportScrolls = h.teleportScrolls !== undefined ? Math.max(0, Types.safeInt(h.teleportScrolls, 0)) : 1;
       h.teleportCooldown = Math.max(0, Types.safeInt(h.teleportCooldown, 0));
       h.escapeGraceTurns = Math.max(0, Types.safeInt(h.escapeGraceTurns, 0));
+      h.teleportPendingTurns = Math.max(0, Types.safeInt(h.teleportPendingTurns, 0));
       h.coronationTurns = Math.max(0, Types.safeInt(h.coronationTurns, 0));
       h.ascensionTurns = Math.max(0, Types.safeInt(h.ascensionTurns, 0));
       h.dragonSoulTurns = Math.max(0, Types.safeInt(h.dragonSoulTurns, 0));
