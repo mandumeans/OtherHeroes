@@ -149,7 +149,7 @@
       classBaseAtk: h.classBaseAtk,
       classBaseMaxArmor: h.classBaseMaxArmor,
       classBaseMaxHp: h.classBaseMaxHp,
-      permAtkBonus: Types.safeInt(h.permAtkBonus, 0),
+      permAtkBonus: Number.isFinite(Number(h.permAtkBonus)) ? Math.max(0, Number(h.permAtkBonus)) : 0,
       permHpBonus: Types.safeInt(h.permHpBonus, 0),
       atk: h.atk,
       armor: h.armor,
@@ -173,6 +173,9 @@
       heroPower: h.heroPower,
       powerCooldown: h.powerCooldown,
       dashCooldown: Types.safeInt(h.dashCooldown, 0),
+      teleportScrolls: h.teleportScrolls !== undefined ? Math.max(0, Types.safeInt(h.teleportScrolls, 0)) : 1,
+      teleportCooldown: Types.safeInt(h.teleportCooldown, 0),
+      escapeGraceTurns: Types.safeInt(h.escapeGraceTurns, 0),
       tempBuff: h.tempBuff
         ? {
             id: h.tempBuff.id,
@@ -180,7 +183,8 @@
             keywords: Array.isArray(h.tempBuff.keywords) ? h.tempBuff.keywords.slice() : [],
             turnsLeft: h.tempBuff.turnsLeft,
             bonusGoldOnKill: Types.safeInt(h.tempBuff.bonusGoldOnKill, 0),
-            permHpOnKill: Types.safeInt(h.tempBuff.permHpOnKill, 0)
+            permHpOnKill: Types.safeInt(h.tempBuff.permHpOnKill, 0),
+            killHeal: Types.safeInt(h.tempBuff.killHeal, 0)
           }
         : null,
       shopDiscountBuff: h.shopDiscountBuff
@@ -266,6 +270,9 @@
       favorByHero: cloneMapObject(c.favorByHero),
       suzerainId: c.suzerainId || null,
       isRuined: Boolean(c.isRuined),
+      isClosed: Boolean(c.isClosed),
+      isImperialCabinet: Boolean(c.isImperialCabinet),
+      imperialRelicClaimedBy: cloneMapObject(c.imperialRelicClaimedBy),
       ruinedTurnsLeft: Types.safeInt(c.ruinedTurnsLeft, 0),
       shopGearId: c.shopGearId || 'iron_sword',
       quest: c.quest
@@ -295,6 +302,9 @@
       maxTurns: state.maxTurns,
       status: state.status,
       continuedAfterVictory: Boolean(state.continuedAfterVictory),
+      lateGamePhase: Boolean(state.lateGamePhase),
+      imperialCabinetOpened: Boolean(state.imperialCabinetOpened),
+      centralSanctuarySealed: Boolean(state.centralSanctuarySealed),
       width: state.width,
       height: state.height,
       passableTileCount: Types.safeInt(state.passableTileCount, 900),
@@ -358,6 +368,7 @@
           }
         : { status: 'DORMANT', bossId: null, x: null, y: null, turnSpawned: null, slainTurn: null, slayerId: null, slayerName: null, lastEvent: null },
       autoExploreStopReason: state.autoExploreStopReason || null,
+      autoExploreGoal: state.autoExploreGoal || null,
       lastCombatResult: state.lastCombatResult || null,
       winner: state.winner || null,
       postMortemChronicle: state.postMortemChronicle || null
@@ -479,7 +490,7 @@
     var bestDist = 999;
     for (var i = 0; i < state.cityStates.length; i++) {
       var c = state.cityStates[i];
-      if (c.isRuined) continue;
+      if (c.isRuined || c.isClosed) continue;
       var mDist = Types.manhattanDist(hero.x, hero.y, c.x, c.y);
       if (mDist <= 1 && mDist < bestDist) {
         bestDist = mDist;
@@ -491,7 +502,7 @@
     // Fallback diagonal adjacency
     for (var j = 0; j < state.cityStates.length; j++) {
       var c2 = state.cityStates[j];
-      if (c2.isRuined) continue;
+      if (c2.isRuined || c2.isClosed) continue;
       if (Types.chebyshevDist(hero.x, hero.y, c2.x, c2.y) <= 1) {
         return c2;
       }
@@ -595,6 +606,7 @@
       var other = state.heroes[j];
       if (!other.alive || other.id === hero.id) continue;
       if (hero.truces && hero.truces[other.id] > 0) continue;
+      if (Types.safeInt(other.escapeGraceTurns, 0) > 0) continue;
       var dH = Types.manhattanDist(hero.x, hero.y, other.x, other.y);
       var extended = isPursuitExtendedTarget(other);
       var maxDist = extended ? pursuitRange : baseRange;
@@ -729,7 +741,7 @@
   }
 
   function canCompleteCityQuest(state, hero, city) {
-    if (!state || !hero || !city || city.isRuined || !city.quest) return false;
+    if (!state || !hero || !city || city.isRuined || city.isClosed || !city.quest) return false;
     var q = city.quest;
     if (q.type === 'TRIBUTE_GOLD') {
       var cost = getDiscountedPrice(state, hero, city, q.goldCost || 45);
@@ -914,8 +926,8 @@
 
     for (var i = 0; i < state.cityStates.length; i++) {
       var city = state.cityStates[i];
-      if (city.isRuined) {
-        city.suzerainId = null;
+      if (city.isRuined || city.isClosed) {
+        if (city.isRuined) city.suzerainId = null;
         continue;
       }
 
@@ -993,7 +1005,23 @@
     var threshold = Types.CITY_STATE_CONFIG.partUnlockFavorThreshold || 50;
     for (var c = 0; c < state.cityStates.length; c++) {
       var city = state.cityStates[c];
-      if (!city || city.isRuined || !city.relicPart) continue;
+      if (!city || city.isRuined || city.isClosed) continue;
+      if (city.isImperialCabinet) {
+        var impThreshold = (Types.LATE_GAME_CONFIG && Types.LATE_GAME_CONFIG.imperialCabinetRelicFavor) || 50;
+        if (!city.imperialRelicClaimedBy) city.imperialRelicClaimedBy = {};
+        for (var ih = 0; ih < state.heroes.length; ih++) {
+          var iHero = state.heroes[ih];
+          if (!iHero || !iHero.alive) continue;
+          var iFavor = Types.safeInt(city.favorByHero && city.favorByHero[iHero.id], 0);
+          if (iFavor < impThreshold) continue;
+          if (city.imperialRelicClaimedBy[iHero.id]) continue;
+          city.imperialRelicClaimedBy[iHero.id] = true;
+          var fb = (Types.IMPERIAL_CABINET_CITY && Types.IMPERIAL_CABINET_CITY.fallbackBonus) || { atk: 3, maxArmor: 1, maxHp: 8 };
+          awardUnclaimedSpiritRelicOrBonus(state, iHero, '황실 내각 하사', fb);
+        }
+        continue;
+      }
+      if (!city.relicPart) continue;
       for (var h = 0; h < state.heroes.length; h++) {
         var hero = state.heroes[h];
         if (!hero || !hero.alive) continue;
@@ -1021,6 +1049,13 @@
             hero.spiritRelics.push(Types.PENTAGON_RELIC);
           }
           hero.shield = true;
+          // Grant +2 levels on Pentagon completion (clamped to maxLevel)
+          var targetPentLv = Math.min(Types.PROGRESSION.maxLevel, Types.safeInt(hero.level, 1) + 2);
+          while (hero.level < targetPentLv) {
+            var nextNeed = Types.PROGRESSION.xpThresholds[hero.level] || 9999;
+            var needDelta = Math.max(1, nextNeed - Types.safeInt(hero.xp, 0));
+            gainXp(state, hero, needDelta);
+          }
           syncHeroStats(hero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
           if (!silent) {
             pushBroadcast(
@@ -1039,6 +1074,26 @@
     if (!hero || !hero.alive) return;
     var xpDelta = Types.safeInt(amount, 0);
     if (xpDelta <= 0) return;
+
+    // Catch-up XP bonus: +55% per level behind the current living leader (cap +275%), plus 1.5x in lateGamePhase
+    if (state && state.lateGamePhase) {
+      xpDelta = Math.max(1, Math.round(xpDelta * 1.5));
+    }
+    if (state && Array.isArray(state.heroes)) {
+      var maxLevel = hero.level;
+      for (var li = 0; li < state.heroes.length; li++) {
+        var lh = state.heroes[li];
+        if (lh && lh.alive && Types.safeInt(lh.level, 1) > maxLevel) {
+          maxLevel = Types.safeInt(lh.level, 1);
+        }
+      }
+      var levelGap = maxLevel - Types.safeInt(hero.level, 1);
+      if (levelGap >= 1) {
+        var bonusPct = Math.min(275, levelGap * 55);
+        xpDelta = Math.max(1, Math.round(xpDelta * (1 + bonusPct / 100)));
+      }
+    }
+
     hero.xp = Math.max(0, Types.safeInt(hero.xp, 0) + xpDelta);
 
     var newLevel = Types.getLevelForXp(hero.xp);
@@ -1098,7 +1153,10 @@
     if (hero.shopDiscountBuff && hero.shopDiscountBuff.turnsLeft > 0) {
       disc += hero.shopDiscountBuff.ratio || 0;
     }
-    disc = Math.min(0.45, Math.max(0, disc));
+    if (hero.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT) {
+      disc += 0.25;
+    }
+    disc = Math.min(0.65, Math.max(0, disc));
     return Math.max(10, Math.round(Types.safeInt(basePrice, 35) * (1 - disc)));
   }
 
@@ -1236,6 +1294,17 @@
     }
 
     // Global Relic Aura & Imminent Victory Exposure (`spiritRelics.length >= 2`, Pentagon, Dragon Soul, or Ascension)
+    if (state.lateGamePhase) {
+      // Late-game showdown: lift fog across the entire continent so all heroes & objectives are visible!
+      for (var ly = 0; ly < state.height; ly++) {
+        var lRow = state.grid[ly];
+        for (var lx = 0; lx < state.width; lx++) {
+          if (lRow[lx].fog !== Types.FOG_STATES.VISIBLE) {
+            mutateTile(state, lx, ly).fog = Types.FOG_STATES.VISIBLE;
+          }
+        }
+      }
+    }
     for (var h = 0; h < state.heroes.length; h++) {
       var rh = state.heroes[h];
       if (rh.alive && (rh.hasRelicAura || Types.safeInt(rh.ascensionTurns, 0) > 0 || Types.safeInt(rh.dragonSoulTurns, 0) > 0)) {
@@ -1363,12 +1432,28 @@
           tileId = Types.TILE_TYPES.PLAINS;
         }
 
+        // Seal central sanctuary initially; simplify outer arena ring around it into open passable PLAINS
+        var raidCx = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerX, 17) : 17;
+        var raidCy = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerY, 17) : 17;
+        var clearRad = Types.LATE_GAME_CONFIG ? Types.safeInt(Types.LATE_GAME_CONFIG.arenaClearRadius, 6) : 6;
+        var sealRad = Types.LATE_GAME_CONFIG ? Types.safeInt(Types.LATE_GAME_CONFIG.sealRadius, 4) : 4;
+        var centerCheb = Math.max(Math.abs(x - raidCx), Math.abs(y - raidCy));
+        var tileTrace = null;
+        if (centerCheb <= clearRad) {
+          if (centerCheb <= sealRad) {
+            tileId = Types.TILE_TYPES.MOUNTAIN;
+            tileTrace = '봉인된 중앙 성역 — 후반 결전 또는 바하무트 강림 시 개방';
+          } else {
+            tileId = Types.TILE_TYPES.PLAINS;
+          }
+        }
+
         row[x] = {
           x: x,
           y: y,
           tileId: tileId,
           fog: Types.FOG_STATES.UNEXPLORED,
-          trace: null,
+          trace: tileTrace,
           hasTombstone: false,
           springCooldown: 0,
           cityId: null,
@@ -1567,6 +1652,13 @@
     var grid = generateContinentTerrain(terrainSeed);
     var occupied = new Uint8Array(GRID_SIZE);
     var connectivityAnchors = [];
+    var sealRaidCx = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerX, 17) : 17;
+    var sealRaidCy = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerY, 17) : 17;
+    var sealRadius = Types.LATE_GAME_CONFIG ? Types.safeInt(Types.LATE_GAME_CONFIG.sealRadius, 4) : 4;
+    var sealSafeMargin = sealRadius + 1;
+    function isOutsideCentralSeal(x, y) {
+      return Math.max(Math.abs(x - sealRaidCx), Math.abs(y - sealRaidCy)) > sealSafeMargin;
+    }
 
     // 1. Spawn 8 Heroes (1 Player + 7 AI Rivals)
     var heroSpawns = generateHeroSpawns(grid, occupied, rng);
@@ -1623,6 +1715,9 @@
         heroPower: hDef.heroPower,
         powerCooldown: 0,
         dashCooldown: 0,
+        teleportScrolls: 1,
+        teleportCooldown: 0,
+        escapeGraceTurns: 0,
         tempBuff: null,
         shopDiscountBuff: null,
         truces: {},
@@ -1667,11 +1762,13 @@
         rng,
         function (x, y) {
           return x >= 5 && x <= W - 6 && y >= 5 && y <= H - 6 &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, heroSpawns) >= 5 &&
             minDistToPoints(x, y, cityPoints) >= Types.WORLD_CONFIG.minCityDistance;
         },
         function (x, y) {
           return x >= 4 && x <= W - 5 && y >= 4 && y <= H - 5 &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, cityPoints) >= 6;
         }
       );
@@ -1728,12 +1825,14 @@
         rng,
         function (x, y) {
           return x >= 8 && x <= W - 9 && y >= 8 && y <= H - 9 &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, heroSpawns) >= 7 &&
             minDistToPoints(x, y, bossPoints) >= Types.WORLD_CONFIG.minBossDistance &&
             minDistToPoints(x, y, cityPoints) >= 4;
         },
         function (x, y) {
           return x >= 6 && x <= W - 7 && y >= 6 && y <= H - 7 &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, bossPoints) >= 7;
         }
       );
@@ -1760,11 +1859,13 @@
         rng,
         function (x, y) {
           return x >= 9 && x <= W - 10 && y >= 9 && y <= H - 10 &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, heroSpawns) >= 8 &&
             minDistToPoints(x, y, altarPoints) >= 8;
         },
         function (x, y) {
-          return x >= 6 && x <= W - 7 && y >= 6 && y <= H - 7;
+          return x >= 6 && x <= W - 7 && y >= 6 && y <= H - 7 &&
+            isOutsideCentralSeal(x, y);
         }
       );
       occupied[aPt.y * W + aPt.x] = 1;
@@ -1795,12 +1896,14 @@
         rng,
         function (x, y) {
           return x >= 11 && x <= W - 12 && y >= 11 && y <= H - 12 &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, heroSpawns) >= 9 &&
             minDistToPoints(x, y, bossPoints) >= 5 &&
             minDistToPoints(x, y, cityPoints) >= 4;
         },
         function (x, y) {
-          return x >= 8 && x <= W - 9 && y >= 8 && y <= H - 9;
+          return x >= 8 && x <= W - 9 && y >= 8 && y <= H - 9 &&
+            isOutsideCentralSeal(x, y);
         }
       );
       if (vPt) {
@@ -1827,9 +1930,9 @@
         occupied,
         rng,
         function (x, y) {
-          return minDistToPoints(x, y, heroSpawns) >= 3;
+          return isOutsideCentralSeal(x, y) && minDistToPoints(x, y, heroSpawns) >= 3;
         },
-        function () { return true; }
+        function (x, y) { return isOutsideCentralSeal(x, y); }
       );
       if (sPt) {
         occupied[sPt.y * W + sPt.x] = 1;
@@ -1845,10 +1948,10 @@
         occupied,
         rng,
         function (x, y) {
-          return minDistToPoints(x, y, heroSpawns) >= 4;
+          return isOutsideCentralSeal(x, y) && minDistToPoints(x, y, heroSpawns) >= 4;
         },
         function (x, y) {
-          return minDistToPoints(x, y, heroSpawns) >= 2;
+          return isOutsideCentralSeal(x, y) && minDistToPoints(x, y, heroSpawns) >= 2;
         }
       );
       if (campPt) {
@@ -1869,9 +1972,9 @@
         occupied,
         rng,
         function (x, y) {
-          return minDistToPoints(x, y, heroSpawns) >= 3;
+          return isOutsideCentralSeal(x, y) && minDistToPoints(x, y, heroSpawns) >= 3;
         },
-        function () { return true; }
+        function (x, y) { return isOutsideCentralSeal(x, y); }
       );
       if (spPt) {
         occupied[spPt.y * W + spPt.x] = 1;
@@ -1931,10 +2034,13 @@
         function (x, y, cell) {
           return connectedMask[y * W + x] === 1 &&
             Types.isTilePassable(cell.tileId) &&
+            isOutsideCentralSeal(x, y) &&
             minDistToPoints(x, y, heroSpawns) >= minWildDist;
         },
         function (x, y, cell) {
-          return connectedMask[y * W + x] === 1 && Types.isTilePassable(cell.tileId);
+          return connectedMask[y * W + x] === 1 &&
+            Types.isTilePassable(cell.tileId) &&
+            isOutsideCentralSeal(x, y);
         }
       );
       if (wPt) {
@@ -1953,6 +2059,9 @@
       maxTurns: Types.WORLD_CONFIG.maxTurns,
       status: 'PLAYING',
       continuedAfterVictory: false,
+      lateGamePhase: false,
+      imperialCabinetOpened: false,
+      centralSanctuarySealed: true,
       width: W,
       height: H,
       passableTileCount: passableCount,
@@ -1993,6 +2102,7 @@
         lastEvent: null
       },
       autoExploreStopReason: null,
+      autoExploreGoal: null,
       lastCombatResult: null,
       winner: null,
       postMortemChronicle: null
@@ -2043,6 +2153,57 @@
     );
   }
 
+  function awardUnclaimedSpiritRelicOrBonus(state, hero, sourceLabel, fallbackBonus) {
+    if (!state || !hero || !hero.alive) return null;
+    var ownedIds = {};
+    for (var i = 0; i < hero.spiritRelics.length; i++) {
+      ownedIds[hero.spiritRelics[i].id] = true;
+    }
+    var candidate = null;
+    // Prefer relics not currently held by this hero (and if possible not held by anyone)
+    var globallyHeld = {};
+    for (var hi = 0; hi < state.heroes.length; hi++) {
+      var oh = state.heroes[hi];
+      if (!oh || !Array.isArray(oh.spiritRelics)) continue;
+      for (var ri = 0; ri < oh.spiritRelics.length; ri++) {
+        globallyHeld[oh.spiritRelics[ri].id] = true;
+      }
+    }
+    for (var s1 = 0; s1 < Types.SPIRIT_RELICS.length; s1++) {
+      var rel1 = Types.SPIRIT_RELICS[s1];
+      if (!ownedIds[rel1.id] && !globallyHeld[rel1.id]) {
+        candidate = rel1;
+        break;
+      }
+    }
+    if (!candidate) {
+      for (var s2 = 0; s2 < Types.SPIRIT_RELICS.length; s2++) {
+        var rel2 = Types.SPIRIT_RELICS[s2];
+        if (!ownedIds[rel2.id]) {
+          candidate = rel2;
+          break;
+        }
+      }
+    }
+    if (candidate) {
+      awardSpiritRelic(state, hero, candidate.id, sourceLabel);
+      return { type: 'RELIC', relic: candidate };
+    }
+    var fb = fallbackBonus || { atk: 3, maxArmor: 1, maxHp: 8 };
+    hero.permAtkBonus = Types.safeInt(hero.permAtkBonus, 0) + Types.safeInt(fb.atk, 3);
+    hero.permArmorBonus = Types.safeInt(hero.permArmorBonus, 0) + Types.safeInt(fb.maxArmor, 1);
+    hero.permHpBonus = Types.safeInt(hero.permHpBonus, 0) + Types.safeInt(fb.maxHp, 8);
+    syncHeroStats(hero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.SPIRIT_RELIC,
+      '✨ ' + hero.fullName + '이(가) ' + sourceLabel + '으로 고대 유물 대신 영구 축복(공격 +' +
+        Types.safeInt(fb.atk, 3) + ', 방어 +' + Types.safeInt(fb.maxArmor, 1) + ', 체력 +' + Types.safeInt(fb.maxHp, 8) + ')을 받았습니다!',
+      { actorId: hero.id, x: hero.x, y: hero.y }
+    );
+    return { type: 'BONUS', bonus: fb };
+  }
+
   function applyTileEntryEffects(state, hero, rng) {
     if (!hero || !hero.alive) return;
     var x = hero.x;
@@ -2059,7 +2220,7 @@
         if (mCell.tileId === Types.TILE_TYPES.SHRINE) {
           mCell.tileId = Types.TILE_TYPES.RUINS;
         }
-        mCell.trace = 'T' + state.turn + ' - ' + hero.fullName + '이(가) 영물 『' + wr.name + '』을(를) 각성시킴';
+        mCell.trace = state.turn + '턴 · ' + hero.fullName + '이(가) 영물 『' + wr.name + '』을(를) 각성시킴';
         awardSpiritRelic(state, hero, wr.relicId || wr.id, '제단');
         gainXp(state, hero, 35);
         break;
@@ -2086,7 +2247,7 @@
 
       var shrineCell = mutateTile(state, x, y);
       shrineCell.tileId = Types.TILE_TYPES.RUINS;
-      shrineCell.trace = 'T' + state.turn + ' - ' + hero.name + '이(가) 황금 유적을 탐사함';
+      shrineCell.trace = state.turn + '턴 · ' + hero.name + '이(가) 황금 유적을 탐사함';
     }
 
     // 3. Check Healing Spring
@@ -2096,7 +2257,7 @@
         hero.hp = Types.clamp(hero.hp + healAmt, 1, hero.maxHp);
         var spCell = mutateTile(state, x, y);
         spCell.springCooldown = Types.WORLD_CONFIG.healingSpringConfig.cooldownTurns;
-        spCell.trace = 'T' + state.turn + ' - ' + hero.name + '이(가) 치유의 샘물로 회복함';
+        spCell.trace = state.turn + '턴 · ' + hero.name + '이(가) 치유의 샘물로 회복함';
       }
     }
 
@@ -2126,7 +2287,7 @@
 
     var tombCell = mutateTile(state, victim.x, victim.y);
     tombCell.hasTombstone = true;
-    tombCell.trace = 'T' + state.turn + ' - ' + victim.fullName + ' 전사지 (' + killerName + '에게 패배)';
+    tombCell.trace = state.turn + '턴 · ' + victim.fullName + ' 전사지 (' + killerName + '에게 패배)';
 
     // Clear truces involving victim
     victim.truces = {};
@@ -2158,6 +2319,13 @@
           killerHero.permHpBonus = Types.safeInt(killerHero.permHpBonus, 0) + killerTempBuff.permHpOnKill;
           syncHeroStats(killerHero, state, { grantMaxHpDelta: true });
         }
+        if (Types.safeInt(killerTempBuff.killHeal, 0) > 0) {
+          killerHero.hp = Types.clamp(killerHero.hp + Types.safeInt(killerTempBuff.killHeal, 0), 1, killerHero.maxHp);
+        }
+      }
+      if (killerHero.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE) {
+        gainXp(state, killerHero, 20);
+        killerHero.hp = Types.clamp(killerHero.hp + 3, 1, killerHero.maxHp);
       }
 
       // 100% Standard Gear Transfer
@@ -2317,7 +2485,7 @@
       if (campCell.tileId === Types.TILE_TYPES.BANDIT_CAMP) {
         campCell.tileId = Types.TILE_TYPES.RUINS;
       }
-      campCell.trace = 'T' + state.turn + ' - ' + killerHero.name + '이(가) 야만인 야영지를 토벌함';
+      campCell.trace = state.turn + '턴 · ' + killerHero.name + '이(가) 야만인 야영지를 토벌함';
 
       // Nearby city gratitude favor
       var nearestCity = null;
@@ -2345,7 +2513,7 @@
       if (bossCell.tileId === Types.TILE_TYPES.BOSS_DUNGEON) {
         bossCell.tileId = Types.TILE_TYPES.RUINS;
       }
-      bossCell.trace = 'T' + state.turn + ' - ' + killerHero.fullName + '이(가) 고대 적룡을 토벌함!';
+      bossCell.trace = state.turn + '턴 · ' + killerHero.fullName + '이(가) 고대 적룡을 토벌함!';
 
       pushBroadcast(
         state,
@@ -2360,14 +2528,14 @@
       }
     } else if (monster.category === 'VAULT_GUARD') {
       var vaultCell = mutateTile(state, monster.x, monster.y);
-      vaultCell.trace = 'T' + state.turn + ' - ' + killerHero.fullName + '이(가) 제국 비고 수호대장을 격파함!';
+      vaultCell.trace = state.turn + '턴 · ' + killerHero.fullName + '이(가) 제국 비고 수호대장을 격파함!';
       if (monster.spiritRelicId) {
         loot.spiritRelicDropped = monster.spiritRelicId;
         awardSpiritRelic(state, killerHero, monster.spiritRelicId, '제국 비고');
       }
     } else if (monster.category === 'CENTRAL_RAID') {
       var raidCell = mutateTile(state, monster.x, monster.y);
-      raidCell.trace = 'T' + state.turn + ' - ' + killerHero.fullName + '이(가) 심연의 재앙룡 바하무트의 막타를 꽂음!';
+      raidCell.trace = state.turn + '턴 · ' + killerHero.fullName + '이(가) 심연의 재앙룡 바하무트의 막타를 꽂음!';
       if (!state.centralRaid) {
         state.centralRaid = {
           status: 'SLAIN',
@@ -2419,17 +2587,21 @@
         }
       }
 
+      var awarded = awardUnclaimedSpiritRelicOrBonus(state, killerHero, '바하무트 토벌 보상', { atk: 4, maxArmor: 1, maxHp: 8 });
+      var rewardNote = awarded && awarded.type === 'RELIC' && awarded.relic
+        ? (' · 고대 영물 『' + awarded.relic.name + '』 획득!')
+        : ' · 용신의 축복(+4공/+1방/+8체) 획득!';
       pushBroadcast(
         state,
         Types.BROADCAST_CATEGORIES.DRAGON_SOUL,
         '🔥🐉 [용신의 화신 각성!] ' + killerHero.fullName + '이(가) 『심연의 재앙룡 바하무트』의 막타를 꽂아 ' +
-          dsDuration + '턴간 『용신의 화신』으로 각성했습니다! (HP 30% 회복·이속 2배)',
+          dsDuration + '턴간 『용신의 화신』으로 각성했습니다! (HP 30% 회복·이속 2배' + rewardNote + ')',
         { actorId: killerHero.id, x: monster.x, y: monster.y }
       );
       maybeSpawnHiddenVampireBoss(state, rng);
     } else if (monster.category === 'HIDDEN_BOSS') {
       var hbCell = mutateTile(state, monster.x, monster.y);
-      hbCell.trace = 'T' + state.turn + ' - ' + killerHero.fullName + '이(가) 진조 흡혈마제 노스페라투를 토벌함!';
+      hbCell.trace = state.turn + '턴 · ' + killerHero.fullName + '이(가) 진조 흡혈마제 노스페라투를 토벌함!';
       killerHero.bossKills += 1;
       killerHero.hiddenBossKills = Types.safeInt(killerHero.hiddenBossKills, 0) + 1;
       var hbReward = (Types.HIDDEN_BOSS_CONFIG && Types.HIDDEN_BOSS_CONFIG.crimsonSovereignReward) || {};
@@ -2608,16 +2780,31 @@
     if (pwr.effectType === 'SHIELD_AND_HEAL') {
       hero.shield = true;
       hero.hp = Types.clamp(hero.hp + Types.safeInt(pwr.heal, 3), 1, hero.maxHp);
+      if (Types.safeInt(pwr.tempAtk, 0) > 0) {
+        hero.tempBuff = {
+          id: pwr.id,
+          atk: Types.safeInt(pwr.tempAtk, 4),
+          keywords: pwr.tempKeywords ? pwr.tempKeywords.slice() : [],
+          turnsLeft: Types.safeInt(pwr.buffDurationTurns, 3) + 1,
+          bonusGoldOnKill: 0,
+          permHpOnKill: 0,
+          killHeal: 0
+        };
+      }
       syncHeroStats(hero, state);
     } else if (pwr.effectType === 'SELF_COST_BUFF') {
-      hero.hp = Math.max(1, hero.hp - Types.safeInt(pwr.hpCost, 2));
+      var selfCost = Types.safeInt(pwr.hpCost, 0);
+      if (selfCost > 0) {
+        hero.hp = Math.max(1, hero.hp - selfCost);
+      }
       hero.tempBuff = {
         id: pwr.id,
-        atk: Types.safeInt(pwr.tempAtk, 4),
+        atk: Types.safeInt(pwr.tempAtk, 5),
         keywords: pwr.tempKeywords ? pwr.tempKeywords.slice() : [Types.KEYWORDS.PIERCE],
         turnsLeft: Types.safeInt(pwr.buffDurationTurns, 3) + 1,
         bonusGoldOnKill: 0,
-        permHpOnKill: 0
+        permHpOnKill: 0,
+        killHeal: Types.safeInt(pwr.killHeal, 0)
       };
       syncHeroStats(hero, state);
     } else if (pwr.effectType === 'AMBUSH_BUFF') {
@@ -2653,8 +2840,9 @@
         }
       }
       syncHeroStats(hero, state);
-      var scale = typeof pwr.damageScale === 'number' && Number.isFinite(pwr.damageScale) ? pwr.damageScale : 0.7;
-      var scaledAtk = Math.max(3, Math.round(hero.atk * scale));
+      var baseFixed = Types.safeInt(pwr.baseFixedDamage, 3);
+      var perLvDmg = Types.safeInt(pwr.perLevelDamage, 1);
+      var scaledAtk = Math.max(3, baseFixed + Types.safeInt(hero.level, 1) * perLvDmg);
       var rangedKw = [];
       for (var rk = 0; rk < hero.keywords.length; rk++) {
         if (hero.keywords[rk] !== Types.KEYWORDS.LIFESTEAL) {
@@ -2864,7 +3052,9 @@
       var gCost = Types.safeInt(pwr.goldCostForPermAtk, 40);
       if (hero.gold >= gCost) {
         hero.gold = Math.max(0, hero.gold - gCost);
-        hero.permAtkBonus = Types.safeInt(hero.permAtkBonus, 0) + Types.safeInt(pwr.permAtkGain, 1);
+        var curPermAtk = Number.isFinite(Number(hero.permAtkBonus)) ? Number(hero.permAtkBonus) : 0;
+        var gainPermAtk = Number.isFinite(Number(pwr.permAtkGain)) ? Number(pwr.permAtkGain) : 0.5;
+        hero.permAtkBonus = Math.round((curPermAtk + gainPermAtk) * 10) / 10;
       }
       syncHeroStats(hero, state, { grantArmorDelta: true });
       hero.armor = Math.min(hero.maxArmor, hero.armor + 2);
@@ -2876,7 +3066,7 @@
   }
 
   function executeCityInteraction(state, hero, city, subAction, gearId, rng) {
-    if (!hero || !hero.alive || !city || city.isRuined) return false;
+    if (!hero || !hero.alive || !city || city.isRuined || city.isClosed) return false;
     if (Types.chebyshevDist(hero.x, hero.y, city.x, city.y) > 1) return false;
 
     if (subAction === Types.CITY_SUB_ACTIONS.DONATE_GOLD) {
@@ -2991,7 +3181,7 @@
 
         var ruinCell = mutateTile(state, city.x, city.y);
         ruinCell.tileId = Types.TILE_TYPES.RUINED_CITY;
-        ruinCell.trace = 'T' + state.turn + ' - ' + hero.fullName + '이(가) 『' + city.name + '』을(를) 약탈해 불태움!';
+        ruinCell.trace = state.turn + '턴 · ' + hero.fullName + '이(가) 『' + city.name + '』을(를) 약탈해 불태움!';
 
         updateAllSuzerains(state, true);
 
@@ -3027,10 +3217,12 @@
   function maybeTriggerPlayerEncounter(state) {
     var player = getPlayer(state);
     if (!player || !player.alive || state.status !== 'PLAYING' || state.activeEncounter) return false;
+    if (Types.safeInt(player.escapeGraceTurns, 0) > 0) return false;
 
     for (var i = 0; i < state.heroes.length; i++) {
       var rival = state.heroes[i];
       if (!rival.alive || rival.isPlayer) continue;
+      if (Types.safeInt(rival.escapeGraceTurns, 0) > 0) continue;
       if (Types.manhattanDist(player.x, player.y, rival.x, rival.y) <= 1) {
         // Never pop up an encounter modal against an active Truce Ally or Coalition Partner!
         var isAllied = Boolean(
@@ -3432,7 +3624,7 @@
     // Adjacent unvisited City-State or Boss Dungeon (only if not already notified via danger_ or boss_!)
     for (var c = 0; c < state.cityStates.length; c++) {
       var city = state.cityStates[c];
-      if (!city.isRuined && Types.manhattanDist(player.x, player.y, city.x, city.y) === 1) {
+      if (!city.isRuined && !city.isClosed && Types.manhattanDist(player.x, player.y, city.x, city.y) === 1) {
         var cKey = 'city_' + city.id;
         if (!player.autoExploreNotifiedPois[cKey]) {
           player.autoExploreNotifiedPois[cKey] = 1;
@@ -3649,13 +3841,12 @@
       }
     }
 
-    // 1. Healing Spring Check (higher threshold before tackling a known Dragon at Lv.6+)
-    var springHpRatio = (isMidLate && hasKnownSlayableBoss) ? 0.85 : 0.75;
-    var needSpring = player.hp <= Math.floor(player.maxHp * springHpRatio);
+    // 1. Healing Spring Check (only seek Healing Spring when HP drops below 30%)
+    var needSpring = player.hp < Math.ceil(player.maxHp * 0.3);
     if (needSpring) {
       var bestSpringStep = null;
       var bestSpringDist = 99999;
-      var maxSpringDist = (player.hp <= Math.floor(player.maxHp * 0.6)) ? 28 : 12;
+      var maxSpringDist = 28;
       for (var sy = 0; sy < state.height; sy++) {
         for (var sx = 0; sx < state.width; sx++) {
           var sCell = state.grid[sy][sx];
@@ -3670,7 +3861,10 @@
           }
         }
       }
-      if (bestSpringStep) return bestSpringStep;
+      if (bestSpringStep) {
+        bestSpringStep.goalLabel = '회복 이동';
+        return bestSpringStep;
+      }
     }
 
     // 2. Unclaimed Spirit Relics (`state.worldRelics`) — globally revealed (`revealedToAll: true`), NEVER ignore even in UNEXPLORED fog!
@@ -3696,9 +3890,11 @@
 
     // If literally adjacent (`dist === 1`) to a safe Spirit Relic or Slayable Boss, grab/strike immediately without detouring!
     if (bestRelicAnchor && bestRelicAnchor.dist === 1 && firstStepToTile(bestRelicAnchor.x, bestRelicAnchor.y)) {
+      bestRelicAnchor.step.goalLabel = '영물 목표 추적중';
       return bestRelicAnchor.step;
     }
     if (bestBossAnchor && bestBossAnchor.dist === 1 && bestBossAnchor.kind !== 'SCOUT_BOSS') {
+      bestBossAnchor.step.goalLabel = bestBossAnchor.kind === 'WORLD_BOSS' ? '적룡 보스 추적' : '비고 보스 추적';
       return bestBossAnchor.step;
     }
 
@@ -3784,7 +3980,13 @@
       }
 
       if (bestDetourStep) {
+        bestDetourStep.goalLabel = bestDetourStep.goalLabel || '레벨업 사냥';
         return bestDetourStep;
+      }
+      if (macroAnchor.step) {
+        macroAnchor.step.goalLabel = macroAnchor.kind === 'SPIRIT_RELIC'
+          ? '영물 목표 추적중'
+          : (macroAnchor.kind === 'VAULT_GUARD' ? '비고 보스 추적' : '적룡 보스 추적');
       }
       return macroAnchor.step;
     }
@@ -3831,6 +4033,11 @@
       if (monScore > bestGoalScore) {
         bestGoalScore = monScore;
         bestGoalStep = firstStepToTile(mon.x, mon.y);
+        if (bestGoalStep) {
+          bestGoalStep.goalLabel = mon.category === 'WORLD_BOSS'
+            ? '적룡 보스 추적'
+            : (mon.category === 'VAULT_GUARD' ? '비고 보스 추적' : '레벨업 사냥');
+        }
       }
     }
 
@@ -3848,7 +4055,7 @@
             tileScore = (isMidLate ? 205 : 185) - gDist * 5;
           } else {
             var cityHere = getCityAt(state, gx, gy);
-            if (cityHere && !cityHere.isRuined && !player.autoExploreNotifiedPois['city_' + cityHere.id]) {
+            if (cityHere && !cityHere.isRuined && !cityHere.isClosed && !player.autoExploreNotifiedPois['city_' + cityHere.id]) {
               if (player.gold >= 35 || canCompleteCityQuest(state, player, cityHere)) {
                 tileScore = (isMidLate ? 155 : 162) - gDist * 5;
               }
@@ -3875,11 +4082,39 @@
         if (tileScore > bestGoalScore) {
           bestGoalScore = tileScore;
           bestGoalStep = firstStepToTile(gx, gy);
+          if (bestGoalStep) {
+            if (gCell.fog >= Types.FOG_STATES.EXPLORED && gCell.tileId === Types.TILE_TYPES.SHRINE) {
+              bestGoalStep.goalLabel = '유적 탐색';
+            } else if (gCell.fog >= Types.FOG_STATES.EXPLORED && getCityAt(state, gx, gy)) {
+              bestGoalStep.goalLabel = '도시 이동';
+            } else {
+              bestGoalStep.goalLabel = '미탐사 개척';
+            }
+          }
         }
       }
     }
 
     return bestGoalStep;
+  }
+
+  function previewAutoExploreGoal(state) {
+    if (!state || state.status !== 'PLAYING') return null;
+    var player = getPlayer(state);
+    if (!player || !player.alive) return null;
+    if (state.pendingEncounter) return '조우 대기중';
+    if (player.hp <= Math.floor(player.maxHp * Types.WORLD_CONFIG.autoExploreConfig.lowHpStopRatio)) {
+      return '체력 낮음 · 회복 필요';
+    }
+    function isTileUnsafeForPreview(x, y) {
+      var rival = getLivingHeroAt(state, x, y, player.id);
+      if (rival) return true;
+      var mon = getMonsterAt(state, x, y);
+      if (mon) return !canSafelyAutoSlayMonster(player, mon);
+      return false;
+    }
+    var step = selectGreedyAutoExploreStep(state, player, isTileUnsafeForPreview);
+    return step ? (step.goalLabel || '미탐사 개척') : '목표 없음';
   }
 
   function executeAutoExploreStep(state, rng) {
@@ -3907,14 +4142,29 @@
     var step = selectGreedyAutoExploreStep(state, player, isTileUnsafeForAutoExplore);
 
     if (!step) {
+      state.autoExploreGoal = null;
       state.autoExploreStopReason = Types.AUTO_EXPLORE_STOP_REASONS.NO_MORE_TARGETS;
       return false;
     }
+
+    state.autoExploreGoal = step.goalLabel || '미탐사 개척';
 
     var moved = executeHeroMoveOrBump(state, player, step.dx, step.dy, rng);
     if (!moved) {
       state.autoExploreStopReason = Types.AUTO_EXPLORE_STOP_REASONS.NO_MORE_TARGETS;
       return false;
+    }
+
+    // Ranger passive: Windstrider — bonus 1 step (2 tiles/turn) when chasing an unclaimed Spirit Relic
+    if (player.alive && player.heroPower && player.heroPower.relicStridePassive && step.goalLabel === '영물 목표 추적중') {
+      var bonusStep = selectGreedyAutoExploreStep(state, player, isTileUnsafeForAutoExplore);
+      if (bonusStep && bonusStep.goalLabel === '영물 목표 추적중') {
+        var bHero = getLivingHeroAt(state, player.x + bonusStep.dx, player.y + bonusStep.dy, player.id);
+        var bMon = getMonsterAt(state, player.x + bonusStep.dx, player.y + bonusStep.dy);
+        if (!bHero && !bMon) {
+          executeHeroMoveOrBump(state, player, bonusStep.dx, bonusStep.dy, rng);
+        }
+      }
     }
 
     advanceWorldTurn(state, rng);
@@ -3962,7 +4212,7 @@
     hero.y = ny;
 
     if (!hero.isPlayer && rng() < 0.18 && !targetCell.trace) {
-      mutateTile(state, nx, ny).trace = 'T' + state.turn + ' - ' + hero.name + '의 발자국이 남아 있음';
+      mutateTile(state, nx, ny).trace = state.turn + '턴 · ' + hero.name + '의 발자국이 남아 있음';
     }
 
     applyTileEntryEffects(state, hero, rng);
@@ -4477,6 +4727,7 @@
     for (var hi = 0; hi < state.heroes.length; hi++) {
       var th = state.heroes[hi];
       if (!th.alive || th.id === ai.id) continue;
+      if (Types.safeInt(th.escapeGraceTurns, 0) > 0) continue;
       if (Types.manhattanDist(ai.x, ai.y, th.x, th.y) !== 1) continue;
       if (state.lastCombatResult &&
           state.lastCombatResult.turn === state.turn &&
@@ -4522,6 +4773,7 @@
     for (var thIdx = 0; thIdx < state.heroes.length; thIdx++) {
       var candTarget = state.heroes[thIdx];
       if (!candTarget.alive || candTarget.id === ai.id) continue;
+      if (Types.safeInt(candTarget.escapeGraceTurns, 0) > 0) continue;
       if (Types.previewClash(ai, candTarget).attackerAfter.died) continue;
       var distToCand = Types.manhattanDist(ai.x, ai.y, candTarget.x, candTarget.y);
       if (distToCand < minTargetDist) {
@@ -4619,6 +4871,110 @@
     return executeHeroMoveOrBump(state, ai, step.dx, step.dy, rng);
   }
 
+  function isTileInsideCentralSeal(state, x, y) {
+    if (!state || !state.centralSanctuarySealed) return false;
+    var raidCx = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerX, 17) : 17;
+    var raidCy = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerY, 17) : 17;
+    var clearRad = Types.LATE_GAME_CONFIG ? Types.safeInt(Types.LATE_GAME_CONFIG.arenaClearRadius, 6) : 6;
+    return Math.abs(x - raidCx) <= clearRad && Math.abs(y - raidCy) <= clearRad;
+  }
+
+  function findSafeTeleportDestination(state, hero, rng) {
+    var tiers = [
+      { minOrigin: 7, minEnemy: 3 },
+      { minOrigin: 7, minEnemy: 2 },
+      { minOrigin: 5, minEnemy: 2 },
+      { minOrigin: 4, minEnemy: 1 }
+    ];
+    for (var ti = 0; ti < tiers.length; ti++) {
+      var tier = tiers[ti];
+      var preferred = [];
+      var fallback = [];
+      for (var y = 0; y < state.height; y++) {
+        for (var x = 0; x < state.width; x++) {
+          var cell = state.grid[y] && state.grid[y][x];
+          if (!cell || !Types.isTilePassable(cell.tileId)) continue;
+          if (isTileInsideCentralSeal(state, x, y)) continue;
+          if (isTileInRaidTelegraph(state, x, y)) continue;
+          if (Types.manhattanDist(hero.x, hero.y, x, y) < tier.minOrigin) continue;
+          if (getLivingHeroAt(state, x, y, hero.id) || getMonsterAt(state, x, y)) continue;
+
+          var safe = true;
+          for (var hi = 0; hi < state.heroes.length; hi++) {
+            var oh = state.heroes[hi];
+            if (!oh || !oh.alive || oh.id === hero.id) continue;
+            if (Types.manhattanDist(x, y, oh.x, oh.y) < tier.minEnemy) {
+              safe = false;
+              break;
+            }
+          }
+          if (!safe) continue;
+          for (var mi = 0; mi < state.monsters.length; mi++) {
+            var mon = state.monsters[mi];
+            if (!mon || mon.hp <= 0) continue;
+            if (Types.manhattanDistToEntity(x, y, mon) < tier.minEnemy) {
+              safe = false;
+              break;
+            }
+          }
+          if (!safe) continue;
+
+          var city = getCityAt(state, x, y);
+          var isFriendlyCity = Boolean(
+            city && !city.isRuined && !city.isClosed &&
+            (city.suzerainId === hero.id || Types.safeInt(city.favorByHero && city.favorByHero[hero.id], 0) > 0)
+          );
+          if (isFriendlyCity || cell.tileId === Types.TILE_TYPES.PLAINS) {
+            preferred.push({ x: x, y: y, friendly: isFriendlyCity });
+          } else {
+            fallback.push({ x: x, y: y });
+          }
+        }
+      }
+      if (preferred.length > 0) {
+        var friendlyCities = [];
+        for (var fi = 0; fi < preferred.length; fi++) {
+          if (preferred[fi].friendly) friendlyCities.push(preferred[fi]);
+        }
+        var pool = friendlyCities.length > 0 ? friendlyCities : preferred;
+        return pool[Math.floor(rng() * pool.length)];
+      }
+      if (fallback.length > 0) {
+        return fallback[Math.floor(rng() * fallback.length)];
+      }
+    }
+    return null;
+  }
+
+  function executeUseTeleportScroll(state, hero, rng) {
+    if (!state || !hero || !hero.alive) return false;
+    if (Types.safeInt(hero.teleportScrolls, 0) <= 0) return false;
+    if (Types.safeInt(hero.teleportCooldown, 0) > 0) return false;
+
+    var dest = findSafeTeleportDestination(state, hero, rng);
+    if (!dest) return false;
+
+    hero.x = dest.x;
+    hero.y = dest.y;
+    hero.teleportScrolls = Math.max(0, Types.safeInt(hero.teleportScrolls, 0) - 1);
+    hero.teleportCooldown = 3;
+    hero.escapeGraceTurns = 3;
+
+    if (hero.isPlayer) {
+      updatePlayerFog(state);
+    } else if (typeof revealAreaForAi === 'function') {
+      revealAreaForAi(state, hero, hero.visionRadius);
+    }
+
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.LEVEL_MILESTONE,
+      hero.fullName + '이(가) 텔레포트 주문서로 위기에서 탈출했습니다!',
+      { actorId: hero.id, x: hero.x, y: hero.y }
+    );
+    return true;
+  }
+
   function executeSingleAiTurn(state, ai, rng, isSecondDragonAction) {
     if (!ai || !ai.alive || ai.isPlayer || state.status === 'VICTORY') return;
 
@@ -4687,6 +5043,41 @@
       }
     }
 
+    // 1. Emergency Teleport Scroll if critically low HP and threatened within radius 2
+    if (
+      Types.safeInt(ai.teleportScrolls, 0) > 0 &&
+      Types.safeInt(ai.teleportCooldown, 0) <= 0 &&
+      ai.hp <= Math.floor(ai.maxHp * 0.42)
+    ) {
+      var hasImmediateThreat = false;
+      for (var tHi = 0; tHi < state.heroes.length; tHi++) {
+        var threatHero = state.heroes[tHi];
+        if (!threatHero || !threatHero.alive || threatHero.id === ai.id) continue;
+        if (ai.truces && ai.truces[threatHero.id] > 0) continue;
+        if (ai.coalitionPact && ai.coalitionPact.partnerId === threatHero.id) continue;
+        if (Types.manhattanDist(ai.x, ai.y, threatHero.x, threatHero.y) <= 2) {
+          hasImmediateThreat = true;
+          break;
+        }
+      }
+      if (!hasImmediateThreat) {
+        for (var tMi = 0; tMi < state.monsters.length; tMi++) {
+          var threatMon = state.monsters[tMi];
+          if (!threatMon || threatMon.hp <= 0) continue;
+          if (Types.manhattanDistToEntity(ai.x, ai.y, threatMon) <= 2) {
+            var monPrev = Types.previewClash(ai, threatMon);
+            if (monPrev.attackerAfter.died || Types.safeInt(threatMon.tier, 1) >= 3 || threatMon.atk >= ai.atk) {
+              hasImmediateThreat = true;
+              break;
+            }
+          }
+        }
+      }
+      if (hasImmediateThreat && executeUseTeleportScroll(state, ai, rng)) {
+        return;
+      }
+    }
+
     // 1. Emergency Healing: use a potion before HP becomes critical.
     if (!isTileInRaidTelegraph(state, ai.x, ai.y) && ai.hp <= Math.floor(ai.maxHp * 0.5) && ai.potions > 0) {
       ai.potions -= 1;
@@ -4743,8 +5134,27 @@
     // 2. Opportunistic Hero Power Usage
     if (canUseHeroPower(state, ai.id)) {
       var pType = ai.heroPower.effectType;
-      if (pType === 'SHIELD_AND_HEAL' && (!ai.shield || ai.hp <= ai.maxHp - 4)) {
-        if (executeHeroPower(state, ai, {}, rng)) return;
+      if (pType === 'SHIELD_AND_HEAL') {
+        var shieldEnemyNear = false;
+        for (var shh = 0; shh < state.heroes.length; shh++) {
+          var shOther = state.heroes[shh];
+          if (shOther.alive && shOther.id !== ai.id && Types.manhattanDist(ai.x, ai.y, shOther.x, shOther.y) <= 2) {
+            shieldEnemyNear = true;
+            break;
+          }
+        }
+        if (!shieldEnemyNear) {
+          for (var shm = 0; shm < state.monsters.length; shm++) {
+            var shMon = state.monsters[shm];
+            if (shMon.hp > 0 && shMon.tier >= 2 && Types.manhattanDist(ai.x, ai.y, shMon.x, shMon.y) <= 2) {
+              shieldEnemyNear = true;
+              break;
+            }
+          }
+        }
+        if ((shieldEnemyNear && (!ai.shield || !ai.tempBuff)) || ai.hp <= Math.floor(ai.maxHp * 0.65)) {
+          if (executeHeroPower(state, ai, {}, rng)) return;
+        }
       } else if (pType === 'RANGED_ARCANE_STRIKE') {
         if (executeHeroPower(state, ai, {}, rng)) return;
       } else if (pType === 'TRANSMUTE_ELIXIR' && (ai.hp <= ai.maxHp - 6 || ai.gold >= 45)) {
@@ -4838,6 +5248,7 @@
     for (var hi = 0; hi < state.heroes.length; hi++) {
       var targetHero = state.heroes[hi];
       if (!targetHero.alive || targetHero.id === ai.id) continue;
+      if (Types.safeInt(targetHero.escapeGraceTurns, 0) > 0) continue;
       if (Types.manhattanDist(ai.x, ai.y, targetHero.x, targetHero.y) !== 1) continue;
 
       // Enforce 1V1_SINGLE_CLASH_PER_TURN: if targetHero already clashed with ai this turn, do not double-clash
@@ -4932,7 +5343,7 @@
 
     // 4. Adjacent City-State Actions (Quest, Donate, Shop, or Plunder!)
     var adjCity = getAdjacentCity(state, ai);
-    if (adjCity && !adjCity.isRuined) {
+    if (adjCity && !adjCity.isRuined && !adjCity.isClosed) {
       // Plunder consideration for Domination / Aggressive AI (especially to block a rival's Diplomatic Victory!)
       var playerRef = getPlayer(state);
       var pAlive = Boolean(playerRef && playerRef.alive);
@@ -4963,12 +5374,14 @@
         ai.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT ||
         (blockDiploWin && aiPrefVic !== 'DOMINATION');
       var needsRelicPart = Boolean(adjCity.relicPart && !heroHasRelicPart(ai, adjCity.relicPart.id) && Types.safeInt(adjCity.favorByHero[ai.id], 0) < (Types.CITY_STATE_CONFIG.partUnlockFavorThreshold || 50));
-      var donateThresholdGold = (aiPrefVic === 'DIPLOMATIC' || needsRelicPart) ? 35 : 55;
+      var actualDonateCost = getDiscountedPrice(state, ai, adjCity, Types.CITY_STATE_CONFIG.donateGoldCost || 30);
+      var donateThresholdGold = (aiPrefVic === 'DIPLOMATIC' || needsRelicPart) ? actualDonateCost : (actualDonateCost + 20);
       if ((wantDiplomacy || needsRelicPart) && ai.gold >= donateThresholdGold && Types.safeInt(adjCity.favorByHero[ai.id], 0) < (needsRelicPart ? 55 : 90) && rng() < (aiPrefVic === 'DIPLOMATIC' || needsRelicPart ? 0.85 : 0.5)) {
         if (executeCityInteraction(state, ai, adjCity, Types.CITY_SUB_ACTIONS.DONATE_GOLD, null, rng)) return;
       }
 
-      if (ai.equipments.length < 4 && ai.gold >= (aiPrefVic === 'FEAT' || aiPrefVic === 'DOMINATION' ? 80 : 95) && rng() < 0.5) {
+      var actualGearCost = getDiscountedPrice(state, ai, adjCity, Types.CITY_STATE_CONFIG.buyGearCost || 75);
+      if (ai.equipments.length < 6 && ai.gold >= actualGearCost) {
         if (executeCityInteraction(state, ai, adjCity, Types.CITY_SUB_ACTIONS.BUY_GEAR, null, rng)) return;
       }
     }
@@ -5101,7 +5514,7 @@
 
         // D. City-State Diplomacy (Relic Parts & Suzerain) / Quest / Plunder Targets
         var c = getCityAt(state, x, y);
-        if (c && !c.isRuined) {
+        if (c && !c.isRuined && !c.isClosed) {
           var knowsCity = !playerIsAlive || isLocallyKnown || ai.knownCoords.indexOf(y * state.width + x) !== -1;
           var wantsPart = Boolean(c.relicPart && !heroHasRelicPart(ai, c.relicPart.id) && Types.safeInt(c.favorByHero[ai.id], 0) < (Types.CITY_STATE_CONFIG.partUnlockFavorThreshold || 50));
           if ((aiPrefVic === 'DIPLOMATIC' || ai.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT) && knowsCity && wantsPart && ai.gold >= 35) {
@@ -5122,7 +5535,7 @@
 
         // E. Coalition Target / Bounty Hunting / Relic Aura / End-Game Battle Royale Hunting
         var rv = getLivingHeroAt(state, x, y, ai.id);
-        if (rv && !earlyGrowthActive && !(ai.truces && ai.truces[rv.id] > 0)) {
+        if (rv && Types.safeInt(rv.escapeGraceTurns, 0) <= 0 && !earlyGrowthActive && !(ai.truces && ai.truces[rv.id] > 0)) {
           var isCoalitionTarget = Boolean(ai.coalitionPact && ai.coalitionPact.targetType === 'HERO' && ai.coalitionPact.targetId === rv.id);
           var isUrgentLeader = Types.safeInt(rv.ascensionTurns, 0) > 0 || Types.safeInt(rv.relicParts && rv.relicParts.length, 0) >= 4 || rv.pentagonForged;
           var canSpotRival = endGameRoyale || isCoalitionTarget || isUrgentLeader || rv.hasRelicAura || rv.notoriety >= 100 || isLocallyKnown;
@@ -5156,6 +5569,38 @@
     }
 
     if (goalStep && executeHeroMoveOrBump(state, ai, goalStep.dx, goalStep.dy, rng)) {
+      // Diplomat envoy stride: when marching toward an open City-State, take 1 bonus step toward it
+      if (ai.alive && ai.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT && goalStep.goalX !== undefined && goalStep.goalY !== undefined) {
+        var destCity = getCityAt(state, goalStep.goalX, goalStep.goalY);
+        if (destCity && !destCity.isRuined && !destCity.isClosed && Types.manhattanDist(ai.x, ai.y, destCity.x, destCity.y) > 1) {
+          var step2 = findFirstStepTowardPredicate(state, ai, function (x, y) {
+            return x === destCity.x && y === destCity.y;
+          }, isUnsafeAiStep, 24);
+          if (step2) {
+            var next2Hero = getLivingHeroAt(state, ai.x + step2.dx, ai.y + step2.dy, ai.id);
+            var next2Mon = getMonsterAt(state, ai.x + step2.dx, ai.y + step2.dy);
+            if (!next2Hero && !next2Mon) {
+              executeHeroMoveOrBump(state, ai, step2.dx, step2.dy, rng);
+            }
+          }
+        }
+      }
+      // Ranger passive: Windstrider — bonus 1 step (2 tiles/turn) when chasing an unclaimed Spirit Relic
+      if (ai.alive && ai.heroPower && ai.heroPower.relicStridePassive && goalStep.goalX !== undefined && goalStep.goalY !== undefined) {
+        var destRelic = getWorldRelicAt(state, goalStep.goalX, goalStep.goalY);
+        if (destRelic && !destRelic.claimed && !destRelic.collected && Types.manhattanDist(ai.x, ai.y, destRelic.x, destRelic.y) >= 1) {
+          var rStep2 = findFirstStepTowardPredicate(state, ai, function (x, y) {
+            return x === destRelic.x && y === destRelic.y;
+          }, isUnsafeAiStep, 28);
+          if (rStep2) {
+            var rNext2Hero = getLivingHeroAt(state, ai.x + rStep2.dx, ai.y + rStep2.dy, ai.id);
+            var rNext2Mon = getMonsterAt(state, ai.x + rStep2.dx, ai.y + rStep2.dy);
+            if (!rNext2Hero && !rNext2Mon) {
+              executeHeroMoveOrBump(state, ai, rStep2.dx, rStep2.dy, rng);
+            }
+          }
+        }
+      }
       return;
     }
 
@@ -5184,7 +5629,53 @@
   // 13. WORLD TURN ADVANCEMENT, VICTORY & POST-MORTEM CHRONICLE
   // ============================================================================
 
+  function unsealCentralSanctuary(state) {
+    if (!state || !state.centralSanctuarySealed) return false;
+    var raidCx = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerX, 17) : 17;
+    var raidCy = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerY, 17) : 17;
+    var clearRad = Types.LATE_GAME_CONFIG ? Types.safeInt(Types.LATE_GAME_CONFIG.arenaClearRadius, 6) : 6;
+    var sealTrace = '봉인된 중앙 성역 — 후반 결전 또는 바하무트 강림 시 개방';
+
+    for (var y = raidCy - clearRad; y <= raidCy + clearRad; y++) {
+      for (var x = raidCx - clearRad; x <= raidCx + clearRad; x++) {
+        if (!Types.inBounds(x, y, state.width, state.height)) continue;
+        var cell = state.grid[y][x];
+        if (!cell) continue;
+        if (cell.cityId) continue;
+        if (
+          cell.tileId === Types.TILE_TYPES.BOSS_DUNGEON ||
+          cell.tileId === Types.TILE_TYPES.SHRINE ||
+          cell.tileId === Types.TILE_TYPES.HEALING_SPRING
+        ) continue;
+        if (cell.tileId === Types.TILE_TYPES.MOUNTAIN || cell.trace === sealTrace) {
+          var t = mutateTile(state, x, y);
+          t.tileId = Types.TILE_TYPES.PLAINS;
+          if (t.trace === sealTrace) t.trace = null;
+        }
+      }
+    }
+
+    state.centralSanctuarySealed = false;
+
+    var passableCount = 0;
+    for (var py = 0; py < state.height; py++) {
+      for (var px = 0; px < state.width; px++) {
+        if (Types.isTilePassable(state.grid[py][px].tileId)) passableCount++;
+      }
+    }
+    state.passableTileCount = passableCount;
+
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.CENTRAL_RAID,
+      '중앙 성역의 고대 결계가 해제되었습니다! 결전장이 열립니다.',
+      { x: raidCx, y: raidCy }
+    );
+    return true;
+  }
+
   function spawnCentralRaidBoss(state, rng) {
+    unsealCentralSanctuary(state);
     var cfg = Types.CENTRAL_RAID_CONFIG;
     var cx = cfg.centerX !== undefined ? cfg.centerX : 17;
     var cy = cfg.centerY !== undefined ? cfg.centerY : 17;
@@ -5614,9 +6105,113 @@
     }
   }
 
+  function maybeEnterLateGamePhase(state, rng) {
+    if (!state || state.lateGamePhase) return false;
+    var cfg = Types.LATE_GAME_CONFIG || { lateGameTurn: 200, revealAllAliveThreshold: 4, centralRadius: 9 };
+    var aliveCount = 0;
+    for (var i = 0; i < state.heroes.length; i++) {
+      if (state.heroes[i] && state.heroes[i].alive) aliveCount++;
+    }
+    var triggerByTurn = Types.safeInt(state.turn, 1) >= Types.safeInt(cfg.lateGameTurn, 200);
+    var triggerByAlive = aliveCount <= Types.safeInt(cfg.revealAllAliveThreshold, 4);
+    if (!triggerByTurn && !triggerByAlive) return false;
+
+    state.lateGamePhase = true;
+    unsealCentralSanctuary(state);
+
+    // 1. Close outer 5 city-states
+    var closedCount = 0;
+    for (var c = 0; c < state.cityStates.length; c++) {
+      var city = state.cityStates[c];
+      if (!city || city.isImperialCabinet) continue;
+      if (!city.isClosed) {
+        city.isClosed = true;
+        closedCount++;
+      }
+    }
+
+    // 2. Open inland Imperial Cabinet City near central battlefield
+    if (!state.imperialCabinetOpened && Types.IMPERIAL_CABINET_CITY) {
+      var icDef = Types.IMPERIAL_CABINET_CITY;
+      var raidCx = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerX, 17) : 17;
+      var raidCy = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerY, 17) : 17;
+      var targetX = Types.clamp(raidCx + Types.safeInt(icDef.offsetX, -4), 2, state.width - 3);
+      var targetY = Types.clamp(raidCy + Types.safeInt(icDef.offsetY, 3), 2, state.height - 3);
+
+      var chosen = null;
+      var bestDist = 999;
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          var tx = Types.clamp(targetX + dx, 2, state.width - 3);
+          var ty = Types.clamp(targetY + dy, 2, state.height - 3);
+          var cell = state.grid[ty][tx];
+          if (!Types.isTilePassable(cell.tileId) || cell.cityId) continue;
+          if (getMonsterAt(state, tx, ty)) continue;
+          var dist = Math.abs(dx) + Math.abs(dy);
+          if (dist < bestDist) {
+            bestDist = dist;
+            chosen = { x: tx, y: ty };
+          }
+        }
+      }
+      if (!chosen) chosen = { x: targetX, y: targetY };
+
+      var icCell = mutateTile(state, chosen.x, chosen.y);
+      icCell.tileId = icDef.tileId;
+      icCell.cityId = icDef.id;
+      icCell.fog = Types.FOG_STATES.VISIBLE;
+
+      var favorMap = {};
+      for (var f = 0; f < state.heroes.length; f++) {
+        favorMap[state.heroes[f].id] = Types.CITY_STATE_CONFIG.initialFavor;
+      }
+      var icCity = {
+        id: icDef.id,
+        entityType: 'CITY',
+        type: icDef.type,
+        name: icDef.name,
+        tileId: icDef.tileId,
+        originalTileId: icDef.tileId,
+        bannerColor: icDef.bannerColor,
+        suzerainBonus: icDef.suzerainBonus,
+        relicPart: null,
+        x: chosen.x,
+        y: chosen.y,
+        favorByHero: favorMap,
+        suzerainId: null,
+        isRuined: false,
+        isClosed: false,
+        isImperialCabinet: true,
+        imperialRelicClaimedBy: {},
+        ruinedTurnsLeft: 0,
+        shopGearId: rollGearDrop(3, rng).id,
+        quest: null,
+        guard: null
+      };
+      icCity.quest = generateCityQuest(state, icCity, rng);
+      state.cityStates.push(icCity);
+      state.imperialCabinetOpened = true;
+    }
+
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.CENTRAL_RAID,
+      '⚔️ 후반 결전 개시! 전 대륙의 안개가 걷히고 모든 영웅의 위치가 드러납니다.' +
+        (closedCount > 0 ? (' 외곽 ' + closedCount + '개 도시국가가 폐쇄되고 중앙 내륙에 『황실 내각』이 성문을 열었습니다!') : ''),
+      {}
+    );
+    updatePlayerFog(state);
+    return true;
+  }
+
   function respawnWildMonstersIfDue(state, rng) {
     var cfg = Types.WORLD_CONFIG.wildMonsterConfig;
     if (state.turn % cfg.respawnIntervalTurns !== 0) return;
+
+    var lateCfg = Types.LATE_GAME_CONFIG || { centralRadius: 9 };
+    var raidCx = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerX, 17) : 17;
+    var raidCy = Types.CENTRAL_RAID_CONFIG ? Types.safeInt(Types.CENTRAL_RAID_CONFIG.centerY, 17) : 17;
+    var centralRad = Types.safeInt(lateCfg.centralRadius, 9);
 
     var wildCount = 0;
     for (var i = 0; i < state.monsters.length; i++) {
@@ -5630,6 +6225,10 @@
     var candidates = [];
     for (var y = 2; y < state.height - 2; y++) {
       for (var x = 2; x < state.width - 2; x++) {
+        // In late-game phase, stop outer spawns and concentrate wild spawns inside central radius
+        if (state.lateGamePhase && Math.max(Math.abs(x - raidCx), Math.abs(y - raidCy)) > centralRad) {
+          continue;
+        }
         var cell = state.grid[y][x];
         if (
           (cell.tileId === Types.TILE_TYPES.PLAINS ||
@@ -5655,7 +6254,7 @@
 
     shuffleInPlace(candidates, rng);
     var count = Math.min(needed, candidates.length);
-    var orcChance = state.turn >= cfg.midGameScalingTurn ? 0.65 : 0.28;
+    var orcChance = state.lateGamePhase ? 0.9 : (state.turn >= cfg.midGameScalingTurn ? 0.65 : 0.28);
 
     for (var k = 0; k < count; k++) {
       var pt = candidates[k];
@@ -5719,13 +6318,13 @@
       var fateText = '';
       if (entry.isWinner) {
         statusLabel = '최종 패왕 (' + winnerSummary.victoryName + ')';
-        fateText = 'T' + winnerSummary.turn + '에 ' + winnerSummary.victoryName + '을(를) 달성하여 아르카디아 대륙을 제패함.';
+        fateText = winnerSummary.turn + '턴에 ' + winnerSummary.victoryName + '을(를) 달성하여 아르카디아 대륙을 제패함.';
       } else if (h.alive) {
         statusLabel = '최후 생존 (위업 ' + entry.score + '점)';
         fateText = 'Lv.' + h.level + '까지 성장하며 끝까지 살아남았으나 패권 경쟁에서 ' + rankNum + '위에 머묾.';
       } else {
-        statusLabel = 'T' + (h.deathTurn || state.turn) + ' 전사';
-        fateText = 'T' + (h.deathTurn || state.turn) + '에 ' + (h.killerName || '강적') + '에게 패배하여 전사함 (Lv.' + h.level + ').';
+        statusLabel = (h.deathTurn || state.turn) + '턴 전사';
+        fateText = (h.deathTurn || state.turn) + '턴에 ' + (h.killerName || '강적') + '에게 패배하여 전사함 (Lv.' + h.level + ').';
       }
 
       heroFates.push({
@@ -5891,6 +6490,25 @@
   }
 
   function tickEndOfWorldTurnSystems(state, rng) {
+    // 0. Late-game passive level catch-up so trailing survivors rapidly close the level gap
+    if (state.lateGamePhase && Array.isArray(state.heroes)) {
+      var leaderLv = 1;
+      for (var lhi = 0; lhi < state.heroes.length; lhi++) {
+        var lhCheck = state.heroes[lhi];
+        if (lhCheck && lhCheck.alive && Types.safeInt(lhCheck.level, 1) > leaderLv) {
+          leaderLv = Types.safeInt(lhCheck.level, 1);
+        }
+      }
+      for (var thi = 0; thi < state.heroes.length; thi++) {
+        var trailHero = state.heroes[thi];
+        if (!trailHero || !trailHero.alive) continue;
+        var trailGap = leaderLv - Types.safeInt(trailHero.level, 1);
+        if (trailGap >= 1) {
+          gainXp(state, trailHero, trailGap * 14);
+        }
+      }
+    }
+
     // 1. Tick city ruin recovery, guard heal, and quest refresh if stale
     for (var c = 0; c < state.cityStates.length; c++) {
       var city = state.cityStates[c];
@@ -5900,7 +6518,7 @@
           city.isRuined = false;
           var rebuiltCell = mutateTile(state, city.x, city.y);
           rebuiltCell.tileId = city.originalTileId;
-          rebuiltCell.trace = 'T' + state.turn + ' - 『' + city.name + '』이(가) 잿더미에서 재건됨';
+          rebuiltCell.trace = state.turn + '턴 · 『' + city.name + '』이(가) 잿더미에서 재건됨';
           city.guard = createMonsterInstance(state, 'guard_captain', city.x, city.y, {
             id: 'guard_' + city.id,
             name: city.name + ' 수비대장',
@@ -5950,6 +6568,7 @@
     if (state.turn < state.maxTurns) {
       state.turn += 1;
     }
+    maybeEnterLateGamePhase(state, rng);
     if (Types.safeInt(state.playerCoalitionOfferCooldown, 0) > 0) {
       state.playerCoalitionOfferCooldown = Math.max(0, state.playerCoalitionOfferCooldown - 1);
     }
@@ -5964,6 +6583,8 @@
         state.grid[hero.y][hero.x].tileId === Types.TILE_TYPES.RUINS;
       var dashCdTick = 1 + (standingOnRuins ? Types.safeInt(Types.WORLD_CONFIG.dashConfig && Types.WORLD_CONFIG.dashConfig.ruinsCooldownBonus, 1) : 0);
       hero.dashCooldown = Math.max(0, Types.safeInt(hero.dashCooldown, 0) - dashCdTick);
+      hero.teleportCooldown = Math.max(0, Types.safeInt(hero.teleportCooldown, 0) - 1);
+      hero.escapeGraceTurns = Math.max(0, Types.safeInt(hero.escapeGraceTurns, 0) - 1);
 
       if (hero.tempBuff) {
         hero.tempBuff.turnsLeft -= 1;
@@ -6353,6 +6974,7 @@
     }
 
     // 6. Refresh Player Fog, Check Encounter & Propose Coalition Offer
+    maybeEnterLateGamePhase(state, rng);
     updatePlayerFog(state);
     maybeTriggerPlayerEncounter(state);
     maybeProposeCoalitionToPlayer(state);
@@ -6380,6 +7002,9 @@
       h.notoriety = Math.max(0, Types.safeInt(h.notoriety, 0));
       h.powerCooldown = Math.max(0, Types.safeInt(h.powerCooldown, 0));
       h.dashCooldown = Math.max(0, Types.safeInt(h.dashCooldown, 0));
+      h.teleportScrolls = h.teleportScrolls !== undefined ? Math.max(0, Types.safeInt(h.teleportScrolls, 0)) : 1;
+      h.teleportCooldown = Math.max(0, Types.safeInt(h.teleportCooldown, 0));
+      h.escapeGraceTurns = Math.max(0, Types.safeInt(h.escapeGraceTurns, 0));
       h.coronationTurns = Math.max(0, Types.safeInt(h.coronationTurns, 0));
       h.ascensionTurns = Math.max(0, Types.safeInt(h.ascensionTurns, 0));
       h.dragonSoulTurns = Math.max(0, Types.safeInt(h.dragonSoulTurns, 0));
@@ -6632,6 +7257,14 @@
       return finalizeClonedState(state);
     }
 
+    if (action.type === Types.ACTIONS.USE_TELEPORT_SCROLL) {
+      if (executeUseTeleportScroll(state, player, rng)) {
+        advanceWorldTurn(state, rng);
+      }
+      sanitizeState(state);
+      return finalizeClonedState(state);
+    }
+
     if (action.type === Types.ACTIONS.SUMMON_RAID_EARLY) {
       if (state.centralRaid && (state.centralRaid.status === 'DORMANT' || state.centralRaid.status === 'WARNING')) {
         spawnCentralRaidBoss(state, rng);
@@ -6691,6 +7324,8 @@
     canCompleteCityQuest: canCompleteCityQuest,
     getLeaderboard: getLeaderboard,
     findCoalitionThreatTarget: findCoalitionThreatTarget,
-    getCoalitionAssistHero: getCoalitionAssistHero
+    getCoalitionAssistHero: getCoalitionAssistHero,
+    previewAutoExploreGoal: previewAutoExploreGoal,
+    unsealCentralSanctuary: unsealCentralSanctuary
   });
 });

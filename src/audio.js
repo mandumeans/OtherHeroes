@@ -19,27 +19,169 @@
 
   var ctx = null;
   var masterGain = null;
+  var bgmGain = null;
   var noiseBuffer = null;
   var muted = false;
   var bgmEnabled = false;
   var bgmTimer = null;
   var bgmStep = 0;
+  var bgmMood = 'EXPLORE';
+  var bgmTransitionTimer = null;
   var gestureBound = false;
 
-  // D Dorian / Heroic Fantasy 16-bit Overworld BGM sequence (frequencies in Hz)
-  var BGM_MELODY = [
-    293.66, 0, 349.23, 440.00, 392.00, 0, 349.23, 329.63,
-    293.66, 329.63, 349.23, 440.00, 523.25, 0, 440.00, 0,
-    392.00, 0, 440.00, 523.25, 587.33, 0, 523.25, 440.00,
-    392.00, 349.23, 329.63, 293.66, 329.63, 0, 293.66, 0
-  ];
-
-  var BGM_BASS = [
-    146.83, 146.83, 220.00, 220.00, 174.61, 174.61, 196.00, 196.00,
-    146.83, 146.83, 174.61, 174.61, 130.81, 130.81, 220.00, 220.00,
-    196.00, 196.00, 220.00, 220.00, 146.83, 146.83, 174.61, 174.61,
-    196.00, 174.61, 164.81, 146.83, 164.81, 164.81, 146.83, 146.83
-  ];
+  // 4-Mood Dynamic 16-Bit Retro Fantasy BGM Themes (4 channels: melody, harmony, bass, noise percussion)
+  var BGM_THEMES = {
+    EXPLORE: {
+      intervalMs: 225,
+      melodyType: 'triangle',
+      melodyGain: 0.048,
+      harmonyType: 'square',
+      harmonyGain: 0.014,
+      harmonyFilter: 1150,
+      bassType: 'square',
+      bassGain: 0.024,
+      bassFilter: 720,
+      percGain: 0.016,
+      // D Dorian heroic overworld
+      melody: [
+        293.66, 0, 349.23, 440.00, 392.00, 0, 349.23, 329.63,
+        293.66, 329.63, 349.23, 440.00, 523.25, 0, 440.00, 0,
+        392.00, 0, 440.00, 523.25, 587.33, 0, 523.25, 440.00,
+        392.00, 349.23, 329.63, 293.66, 329.63, 0, 293.66, 0
+      ],
+      harmony: [
+        220.00, 0, 0, 261.63, 293.66, 0, 0, 246.94,
+        220.00, 0, 0, 261.63, 329.63, 0, 0, 0,
+        246.94, 0, 0, 329.63, 349.23, 0, 0, 261.63,
+        246.94, 0, 220.00, 0, 246.94, 0, 220.00, 0
+      ],
+      bass: [
+        146.83, 146.83, 220.00, 220.00, 174.61, 174.61, 196.00, 196.00,
+        146.83, 146.83, 174.61, 174.61, 130.81, 130.81, 220.00, 220.00,
+        196.00, 196.00, 220.00, 220.00, 146.83, 146.83, 174.61, 174.61,
+        196.00, 174.61, 164.81, 146.83, 164.81, 164.81, 146.83, 146.83
+      ],
+      perc: [
+        1, 0, 2, 0, 1, 0, 2, 0,
+        1, 0, 2, 0, 1, 2, 2, 0,
+        1, 0, 2, 0, 1, 0, 2, 0,
+        1, 0, 2, 2, 1, 0, 2, 0
+      ]
+    },
+    TENSION: {
+      intervalMs: 185,
+      melodyType: 'square',
+      melodyGain: 0.032,
+      harmonyType: 'triangle',
+      harmonyGain: 0.024,
+      harmonyFilter: 1000,
+      bassType: 'sawtooth',
+      bassGain: 0.026,
+      bassFilter: 620,
+      percGain: 0.026,
+      // D minor urgent late-game war drums
+      melody: [
+        293.66, 0, 311.13, 293.66, 0, 349.23, 329.63, 0,
+        440.00, 0, 415.30, 392.00, 349.23, 0, 329.63, 0,
+        293.66, 0, 349.23, 440.00, 466.16, 0, 440.00, 392.00,
+        349.23, 329.63, 311.13, 293.66, 277.18, 0, 293.66, 0
+      ],
+      harmony: [
+        220.00, 0, 233.08, 0, 220.00, 0, 246.94, 0,
+        261.63, 0, 246.94, 0, 233.08, 0, 220.00, 0,
+        220.00, 0, 261.63, 0, 293.66, 0, 261.63, 0,
+        233.08, 0, 220.00, 0, 207.65, 0, 220.00, 0
+      ],
+      bass: [
+        146.83, 0, 146.83, 146.83, 155.56, 0, 146.83, 0,
+        130.81, 0, 130.81, 130.81, 116.54, 0, 110.00, 0,
+        146.83, 0, 146.83, 174.61, 155.56, 0, 146.83, 0,
+        116.54, 110.00, 116.54, 130.81, 110.00, 0, 146.83, 0
+      ],
+      perc: [
+        1, 2, 1, 2, 1, 0, 1, 2,
+        1, 2, 1, 2, 1, 2, 1, 0,
+        1, 2, 1, 2, 1, 2, 1, 2,
+        1, 1, 2, 1, 2, 2, 1, 0
+      ]
+    },
+    BAHAMUT: {
+      intervalMs: 155,
+      melodyType: 'sawtooth',
+      melodyGain: 0.030,
+      melodyFilter: 1550,
+      harmonyType: 'square',
+      harmonyGain: 0.018,
+      harmonyFilter: 980,
+      bassType: 'sawtooth',
+      bassGain: 0.034,
+      bassFilter: 480,
+      percGain: 0.036,
+      // C Phrygian / Volcanic Apocalypse Boss Theme
+      melody: [
+        261.63, 277.18, 261.63, 0, 392.00, 0, 349.23, 311.13,
+        261.63, 277.18, 311.13, 0, 415.30, 392.00, 0, 0,
+        523.25, 0, 466.16, 415.30, 392.00, 0, 349.23, 0,
+        311.13, 277.18, 261.63, 0, 196.00, 261.63, 0, 0
+      ],
+      harmony: [
+        196.00, 0, 207.65, 0, 233.08, 0, 207.65, 0,
+        196.00, 0, 185.00, 0, 196.00, 0, 207.65, 0,
+        261.63, 0, 233.08, 0, 207.65, 0, 196.00, 0,
+        185.00, 0, 174.61, 0, 130.81, 0, 196.00, 0
+      ],
+      bass: [
+        65.41, 65.41, 65.41, 0, 77.78, 77.78, 65.41, 0,
+        65.41, 65.41, 82.41, 0, 98.00, 82.41, 77.78, 0,
+        65.41, 65.41, 65.41, 98.00, 82.41, 82.41, 77.78, 0,
+        98.00, 77.78, 65.41, 0, 49.00, 65.41, 65.41, 0
+      ],
+      perc: [
+        1, 2, 1, 2, 1, 1, 2, 2,
+        1, 2, 1, 2, 1, 2, 1, 2,
+        1, 2, 1, 2, 1, 1, 2, 2,
+        1, 2, 1, 1, 1, 2, 1, 2
+      ]
+    },
+    NOSFERATU: {
+      intervalMs: 195,
+      melodyType: 'sawtooth',
+      melodyGain: 0.028,
+      melodyFilter: 1180,
+      harmonyType: 'triangle',
+      harmonyGain: 0.028,
+      harmonyFilter: 900,
+      bassType: 'sawtooth',
+      bassGain: 0.028,
+      bassFilter: 460,
+      percGain: 0.022,
+      // D Harmonic Minor Gothic Pipe Organ Blood Moon Theme
+      melody: [
+        293.66, 0, 440.00, 0, 349.23, 0, 415.30, 0,
+        392.00, 349.23, 329.63, 277.18, 293.66, 0, 0, 0,
+        587.33, 0, 523.25, 466.16, 440.00, 0, 415.30, 0,
+        349.23, 329.63, 277.18, 220.00, 293.66, 0, 0, 0
+      ],
+      harmony: [
+        146.83, 0, 220.00, 0, 174.61, 0, 207.65, 0,
+        196.00, 0, 164.81, 0, 146.83, 0, 220.00, 0,
+        293.66, 0, 261.63, 0, 220.00, 0, 207.65, 0,
+        174.61, 0, 138.59, 0, 146.83, 0, 110.00, 0
+      ],
+      bass: [
+        73.42, 0, 0, 73.42, 87.31, 0, 0, 103.83,
+        98.00, 0, 82.41, 0, 73.42, 0, 69.30, 0,
+        73.42, 0, 0, 110.00, 116.54, 0, 103.83, 0,
+        87.31, 0, 69.30, 0, 73.42, 0, 0, 0
+      ],
+      perc: [
+        1, 0, 0, 2, 1, 0, 2, 0,
+        1, 0, 2, 0, 1, 0, 2, 2,
+        1, 0, 0, 2, 1, 0, 2, 0,
+        1, 2, 1, 0, 1, 0, 0, 0
+      ]
+    }
+  };
 
   function isBrowserAudioSupported() {
     return typeof window !== 'undefined' && Boolean(window.AudioContext || window.webkitAudioContext);
@@ -54,6 +196,9 @@
         masterGain = ctx.createGain();
         masterGain.gain.value = muted ? 0 : 0.42;
         masterGain.connect(ctx.destination);
+        bgmGain = ctx.createGain();
+        bgmGain.gain.value = 1.0;
+        bgmGain.connect(masterGain);
         noiseBuffer = createWhiteNoiseBuffer(ctx);
       } catch (err) {
         ctx = null;
@@ -149,7 +294,8 @@
       osc.connect(gainNode);
     }
 
-    gainNode.connect(masterGain);
+    var targetBus = (opts.bus === 'bgm' && bgmGain) ? bgmGain : masterGain;
+    gainNode.connect(targetBus);
     osc.start(now);
     osc.stop(now + duration + 0.015);
   }
@@ -177,7 +323,8 @@
 
     src.connect(filter);
     filter.connect(gainNode);
-    gainNode.connect(masterGain);
+    var targetBus = (opts.bus === 'bgm' && bgmGain) ? bgmGain : masterGain;
+    gainNode.connect(targetBus);
 
     src.start(now);
     src.stop(now + duration + 0.01);
@@ -219,8 +366,77 @@
     playTone({ type: 'square', freq: 1760, freqEnd: 1720, duration: 0.12, delay: 0.03, gain: 0.09 });
   }
 
-  /** 6. Hero Power activation ascending 4-note arpeggio */
-  function playHeroPower() {
+  /** 6. Hero Power activation — class-distinct 16-bit SFX (backward-compatible with no args) */
+  function playHeroPower(heroId) {
+    var key = heroId ? String(heroId).toLowerCase() : '';
+    if (key.indexOf('paladin') !== -1) {
+      // Divine Aegis golden radiant triad chime
+      var pNotes = [523.25, 659.25, 783.99, 1046.50];
+      for (var p = 0; p < pNotes.length; p++) {
+        playTone({ type: 'triangle', freq: pNotes[p], duration: p === 3 ? 0.28 : 0.12, delay: p * 0.04, gain: 0.18 });
+        playTone({ type: 'square', freq: pNotes[p] * 2, duration: 0.09, delay: p * 0.04 + 0.01, gain: 0.05, filterFreq: 3200 });
+      }
+      return;
+    }
+    if (key.indexOf('berserker') !== -1) {
+      // Blood Rage savage roar + heavy drum
+      playTone({ type: 'sawtooth', freq: 185, freqEnd: 82, duration: 0.22, gain: 0.22, filterFreq: 980 });
+      playNoise({ duration: 0.16, delay: 0.02, gain: 0.20, filterType: 'lowpass', filterFreq: 760 });
+      playTone({ type: 'square', freq: 110, freqEnd: 165, duration: 0.16, delay: 0.08, gain: 0.14, filterFreq: 1200 });
+      return;
+    }
+    if (key.indexOf('rogue') !== -1) {
+      // Shadow Ambush crisp blade swoosh + high glint
+      playNoise({ duration: 0.09, gain: 0.18, filterType: 'highpass', filterFreq: 1800 });
+      playTone({ type: 'square', freq: 1174.66, freqEnd: 1760.00, duration: 0.07, delay: 0.03, gain: 0.13, filterFreq: 3400 });
+      playTone({ type: 'triangle', freq: 880, freqEnd: 440, duration: 0.08, delay: 0.07, gain: 0.10 });
+      return;
+    }
+    if (key.indexOf('archmage') !== -1) {
+      // Arcane Bolt crystalline zap sweep
+      playTone({ type: 'sawtooth', freq: 1320, freqEnd: 330, duration: 0.16, gain: 0.16, filterFreq: 2800 });
+      playTone({ type: 'triangle', freq: 880, freqEnd: 1760, duration: 0.14, delay: 0.02, gain: 0.14 });
+      playNoise({ duration: 0.08, delay: 0.05, gain: 0.12, filterType: 'bandpass', filterFreq: 2200 });
+      return;
+    }
+    if (key.indexOf('ranger') !== -1) {
+      // Hawk Eye wind whistle + bowstring ping
+      playTone({ type: 'triangle', freq: 659.25, freqEnd: 1318.51, duration: 0.13, gain: 0.15 });
+      playNoise({ duration: 0.12, delay: 0.02, gain: 0.09, filterType: 'bandpass', filterFreq: 1500, q: 2.0 });
+      playTone({ type: 'square', freq: 1046.50, freqEnd: 783.99, duration: 0.08, delay: 0.11, gain: 0.10, filterFreq: 2400 });
+      return;
+    }
+    if (key.indexOf('diplomat') !== -1) {
+      // Royal Decree court trumpet call
+      var dSeq = [
+        { f: 392.00, d: 0.08, t: 0.00 },
+        { f: 523.25, d: 0.08, t: 0.08 },
+        { f: 659.25, d: 0.12, t: 0.16 },
+        { f: 783.99, d: 0.22, t: 0.27 }
+      ];
+      for (var d = 0; d < dSeq.length; d++) {
+        playTone({ type: 'sawtooth', freq: dSeq[d].f, duration: dSeq[d].d, delay: dSeq[d].t, gain: 0.11, filterFreq: 2000 });
+        playTone({ type: 'triangle', freq: dSeq[d].f * 0.5, duration: dSeq[d].d + 0.02, delay: dSeq[d].t, gain: 0.11 });
+      }
+      return;
+    }
+    if (key.indexOf('dark_knight') !== -1) {
+      // Soul Reap dark descending drain chord
+      playTone({ type: 'sawtooth', freq: 293.66, freqEnd: 146.83, duration: 0.24, gain: 0.16, filterFreq: 950 });
+      playTone({ type: 'square', freq: 207.65, freqEnd: 103.83, duration: 0.26, delay: 0.04, gain: 0.11, filterFreq: 850 });
+      playTone({ type: 'triangle', freq: 440, freqEnd: 220, duration: 0.18, delay: 0.08, gain: 0.12 });
+      return;
+    }
+    if (key.indexOf('alchemist') !== -1) {
+      // Golden Elixir bubbling shimmer
+      var aNotes = [392.00, 493.88, 659.25, 587.33, 880.00];
+      for (var a = 0; a < aNotes.length; a++) {
+        playTone({ type: 'triangle', freq: aNotes[a], freqEnd: aNotes[a] * 1.12, duration: 0.075, delay: a * 0.042, gain: 0.14 });
+      }
+      return;
+    }
+
+    // Default Hero Power ascending 4-note arpeggio
     var notes = [523.25, 659.25, 783.99, 1046.50]; // C5 - E5 - G5 - C6
     for (var i = 0; i < notes.length; i++) {
       playTone({
@@ -443,52 +659,231 @@
     playNoise({ duration: 0.26, delay: 0.18, gain: 0.14, filterType: 'bandpass', filterFreq: 540, q: 1.4 });
   }
 
+  /** 25. Bahamut seismic awakening dragon roar */
+  function playBahamutRoar() {
+    playTone({ type: 'sawtooth', freq: 120, freqEnd: 46, duration: 0.68, gain: 0.24, filterFreq: 620, attack: 0.03 });
+    playTone({ type: 'square', freq: 92, freqEnd: 38, duration: 0.62, delay: 0.05, gain: 0.16, filterFreq: 480 });
+    playNoise({ duration: 0.54, delay: 0.02, gain: 0.22, filterType: 'bandpass', filterFreq: 780, q: 0.9 });
+  }
+
+  /** 26. Blood Moon ominous bell & crimson choir drone */
+  function playBloodMoon() {
+    // Low church bell + dissonant minor second overtone
+    playTone({ type: 'triangle', freq: 146.83, freqEnd: 142.0, duration: 0.85, gain: 0.20, attack: 0.01 });
+    playTone({ type: 'square', freq: 293.66, freqEnd: 288.0, duration: 0.55, delay: 0.01, gain: 0.06, filterFreq: 1100 });
+    playTone({ type: 'sawtooth', freq: 155.56, duration: 0.78, delay: 0.12, gain: 0.10, filterFreq: 720, attack: 0.06 });
+    playNoise({ duration: 0.32, delay: 0.10, gain: 0.10, filterType: 'bandpass', filterFreq: 420, q: 1.8 });
+  }
+
+  /** 27. Sacred Relic crystalline chime shimmer */
+  function playRelicChime() {
+    var chime = [783.99, 1046.50, 1318.51, 1567.98, 2093.00];
+    for (var i = 0; i < chime.length; i++) {
+      playTone({ type: 'triangle', freq: chime[i], duration: i === 4 ? 0.38 : 0.16, delay: i * 0.045, gain: 0.13 });
+      playTone({ type: 'square', freq: chime[i] * 0.5, duration: 0.12, delay: i * 0.045 + 0.01, gain: 0.05, filterFreq: 3200 });
+    }
+  }
+
+  /** Generic named SFX dispatcher for convenience */
+  function playSfx(name, arg) {
+    var map = {
+      step: playStep,
+      autoTick: playAutoTick,
+      bumpHit: playBumpHit,
+      criticalHit: playCriticalHit,
+      shieldBlock: playShieldBlock,
+      heroPower: playHeroPower,
+      heal: playHeal,
+      levelUp: playLevelUp,
+      relicFound: playRelicFound,
+      relicChime: playRelicChime,
+      worldBroadcast: playWorldBroadcast,
+      encounterAlert: playEncounterAlert,
+      cityAlly: playCityAlly,
+      cityPlunder: playCityPlunder,
+      heroDeath: playHeroDeath,
+      chronicleTurn: playChronicleTurn,
+      victoryFanfare: playVictoryFanfare,
+      uiClick: playUiClick,
+      error: playError,
+      dragonBreath: playDragonBreath,
+      dragonCharge: playDragonCharge,
+      coalitionHorn: playCoalitionHorn,
+      pentagonForge: playPentagonForge,
+      bahamutCollapse: playBahamutCollapse,
+      bahamutRoar: playBahamutRoar,
+      vampireAwaken: playVampireAwaken,
+      bloodMoon: playBloodMoon
+    };
+    var fn = map[name];
+    if (typeof fn === 'function') fn(arg);
+  }
+
   // ============================================================================
-  // 16-BIT CONTINENT ADVENTURE LOOP BGM
+  // 16-BIT DYNAMIC 4-CHANNEL BGM ENGINE (EXPLORE / TENSION / BAHAMUT / NOSFERATU)
   // ============================================================================
+
+  function normalizeMood(mood) {
+    var m = String(mood || 'EXPLORE').toUpperCase();
+    if (BGM_THEMES[m]) return m;
+    return 'EXPLORE';
+  }
 
   function stepBgm() {
     if (!bgmEnabled || muted) return;
     var audioCtx = ensureContext();
     if (!audioCtx || audioCtx.state !== 'running') return;
 
-    var idx = bgmStep % BGM_MELODY.length;
-    var mel = BGM_MELODY[idx];
-    var bass = BGM_BASS[idx];
+    var theme = BGM_THEMES[bgmMood] || BGM_THEMES.EXPLORE;
+    var idx = bgmStep % theme.melody.length;
+    var stepDur = theme.intervalMs / 1000;
 
+    // Channel 1: Melody
+    var mel = theme.melody[idx];
     if (mel > 0) {
       playTone({
-        type: 'triangle',
+        bus: 'bgm',
+        type: theme.melodyType,
         freq: mel,
-        duration: 0.19,
-        gain: 0.045,
-        attack: 0.015
+        duration: stepDur * 0.88,
+        gain: theme.melodyGain,
+        attack: 0.012,
+        filterFreq: theme.melodyFilter || 2200
       });
     }
-    if (bass > 0 && idx % 2 === 0) {
+
+    // Channel 2: Harmony / Arpeggio pad
+    var harm = theme.harmony[idx];
+    if (harm > 0) {
       playTone({
-        type: 'square',
-        freq: bass,
-        duration: 0.28,
-        gain: 0.022,
-        filterFreq: 750
+        bus: 'bgm',
+        type: theme.harmonyType,
+        freq: harm,
+        duration: stepDur * 1.15,
+        gain: theme.harmonyGain,
+        attack: 0.015,
+        filterFreq: theme.harmonyFilter || 1100
       });
     }
-    bgmStep = (bgmStep + 1) % BGM_MELODY.length;
+
+    // Channel 3: Bass
+    var bass = theme.bass[idx];
+    if (bass > 0) {
+      playTone({
+        bus: 'bgm',
+        type: theme.bassType,
+        freq: bass,
+        duration: stepDur * 1.2,
+        gain: theme.bassGain,
+        attack: 0.008,
+        filterFreq: theme.bassFilter || 700
+      });
+    }
+
+    // Channel 4: Noise Percussion (1 = retro kick/tom, 2 = crisp hi-hat/snare)
+    var perc = theme.perc[idx];
+    if (perc === 1) {
+      playTone({
+        bus: 'bgm',
+        type: 'triangle',
+        freq: 118,
+        freqEnd: 46,
+        duration: 0.065,
+        gain: theme.percGain * 1.4
+      });
+    } else if (perc === 2) {
+      playNoise({
+        bus: 'bgm',
+        duration: 0.04,
+        gain: theme.percGain,
+        filterType: 'bandpass',
+        filterFreq: 2400,
+        q: 1.5
+      });
+    }
+
+    bgmStep = (bgmStep + 1) % theme.melody.length;
   }
 
-  function startBgm() {
+  function restartBgmInterval() {
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+    if (bgmEnabled && typeof setInterval === 'function' && isBrowserAudioSupported()) {
+      var theme = BGM_THEMES[bgmMood] || BGM_THEMES.EXPLORE;
+      bgmTimer = setInterval(stepBgm, theme.intervalMs);
+    }
+  }
+
+  function setBgmMood(nextMood) {
+    var normalized = normalizeMood(nextMood);
+    if (normalized === bgmMood) return bgmMood;
+
+    var prevMood = bgmMood;
+    bgmMood = normalized;
+
+    if (bgmTransitionTimer) {
+      clearTimeout(bgmTransitionTimer);
+      bgmTransitionTimer = null;
+    }
+
+    // Smooth crossfade-like volume dip & ramp on the dedicated BGM bus
+    if (ctx && bgmGain && bgmEnabled && !muted) {
+      var now = ctx.currentTime;
+      try {
+        bgmGain.gain.cancelScheduledValues(now);
+        bgmGain.gain.setValueAtTime(bgmGain.gain.value, now);
+        bgmGain.gain.linearRampToValueAtTime(0.08, now + 0.16);
+      } catch (e) {
+        // Safe no-op on older implementations
+      }
+      bgmTransitionTimer = setTimeout(function () {
+        bgmTransitionTimer = null;
+        bgmStep = 0;
+        restartBgmInterval();
+        if (ctx && bgmGain) {
+          var t = ctx.currentTime;
+          try {
+            bgmGain.gain.cancelScheduledValues(t);
+            bgmGain.gain.setValueAtTime(0.08, t);
+            bgmGain.gain.linearRampToValueAtTime(1.0, t + 0.28);
+          } catch (err) {
+            bgmGain.gain.value = 1.0;
+          }
+        }
+      }, 170);
+    } else if (prevMood !== normalized) {
+      bgmStep = 0;
+      restartBgmInterval();
+    }
+
+    return bgmMood;
+  }
+
+  function getBgmMood() {
+    return bgmMood;
+  }
+
+  function startBgm(optionalMood) {
+    if (optionalMood) bgmMood = normalizeMood(optionalMood);
     bgmEnabled = true;
     ensureContext();
-    if (bgmTimer) clearInterval(bgmTimer);
-    if (typeof setInterval === 'function' && isBrowserAudioSupported()) {
-      bgmTimer = setInterval(stepBgm, 230);
+    if (ctx && bgmGain) {
+      try {
+        bgmGain.gain.setValueAtTime(1.0, ctx.currentTime);
+      } catch (e) {}
     }
+    restartBgmInterval();
     return bgmEnabled;
   }
 
   function stopBgm() {
     bgmEnabled = false;
+    if (bgmTransitionTimer) {
+      clearTimeout(bgmTransitionTimer);
+      bgmTransitionTimer = null;
+    }
     if (bgmTimer) {
       clearInterval(bgmTimer);
       bgmTimer = null;
@@ -552,7 +947,13 @@
     playCoalitionHorn: playCoalitionHorn,
     playPentagonForge: playPentagonForge,
     playBahamutCollapse: playBahamutCollapse,
+    playBahamutRoar: playBahamutRoar,
     playVampireAwaken: playVampireAwaken,
+    playBloodMoon: playBloodMoon,
+    playRelicChime: playRelicChime,
+    playSfx: playSfx,
+    setBgmMood: setBgmMood,
+    getBgmMood: getBgmMood,
     startBgm: startBgm,
     stopBgm: stopBgm,
     toggleBgm: toggleBgm,

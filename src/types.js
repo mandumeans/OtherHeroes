@@ -304,7 +304,7 @@
       combatRole: COMBAT_ROLES.GUARDIAN,
       baseAtk: 4,
       baseMaxArmor: 2,
-      baseMaxHp: 22,
+      baseMaxHp: 25,
       startGold: 30,
       visionRadius: 4,
       aiPersonality: AI_PERSONALITIES.DIPLOMAT,
@@ -316,7 +316,10 @@
         effectType: 'SHIELD_AND_HEAL',
         heal: 3,
         grantShield: true,
-        description: '자신에게 보호막(1회 피해 무효)을 부여하고 체력을 +3 회복합니다.'
+        tempAtk: 2,
+        tempKeywords: Object.freeze([KEYWORDS.PIERCE]),
+        buffDurationTurns: 3,
+        description: '자신에게 보호막(1회 피해 무효)을 부여하고 체력 +3 회복, 다음 교전 공격력 +2 및 관통을 얻습니다.'
       }),
       quote: '약탈자가 아니라면 검을 거두시오. 질서를 지키는 자에겐 언제든 길을 열어두겠소.'
     }),
@@ -329,8 +332,8 @@
       spriteFrame: SPRITE_FRAMES.HERO_BERSERKER,
       combatRole: COMBAT_ROLES.MARTIAL,
       baseAtk: 5,
-      baseMaxArmor: 1,
-      baseMaxHp: 22,
+      baseMaxArmor: 2,
+      baseMaxHp: 26,
       startGold: 20,
       visionRadius: 4,
       aiPersonality: AI_PERSONALITIES.AGGRESSIVE,
@@ -340,11 +343,12 @@
         name: '피의 격노',
         cooldown: 3,
         effectType: 'SELF_COST_BUFF',
-        hpCost: 2,
-        tempAtk: 4,
+        hpCost: 1,
+        tempAtk: 5,
+        killHeal: 5,
         tempKeywords: Object.freeze([KEYWORDS.PIERCE]),
         buffDurationTurns: 3,
-        description: '체력을 2 소모(최소 1 유지)하고 다음 1회 교전에서 공격력 +4 및 관통을 얻습니다.'
+        description: '체력을 1 소모(최소 1 유지)하고 다음 1회 교전에서 공격력 +5 및 관통을 얻으며, 적 처치 시 체력을 +5 회복합니다.'
       }),
       quote: '하! 네놈 가방에서 영물 냄새가 진동하는군. 비켜라, 아니면 여기서 끝장을 보던가!'
     }),
@@ -356,9 +360,9 @@
       className: '그림자 도적',
       spriteFrame: SPRITE_FRAMES.HERO_ROGUE,
       combatRole: COMBAT_ROLES.AGILE,
-      baseAtk: 5,
+      baseAtk: 6,
       baseMaxArmor: 1,
-      baseMaxHp: 18,
+      baseMaxHp: 21,
       startGold: 45,
       visionRadius: 4,
       aiPersonality: AI_PERSONALITIES.OPPORTUNIST,
@@ -366,7 +370,7 @@
       heroPower: Object.freeze({
         id: 'shadow_ambush',
         name: '기습 일격',
-        cooldown: 4,
+        cooldown: 3,
         effectType: 'AMBUSH_BUFF',
         tempAtk: 2,
         tempKeywords: Object.freeze([KEYWORDS.FIRST_STRIKE]),
@@ -397,10 +401,10 @@
         cooldown: 5,
         effectType: 'RANGED_ARCANE_STRIKE',
         range: 3,
-        damageScale: 0.7,
-        bonusDamage: 0,
+        baseFixedDamage: 3,
+        perLevelDamage: 1,
         ignoreArmor: 1,
-        description: '거리 3칸 내 적 1명에게 반격 없이 즉시 (내 공격력의 70%, 최소 3, 방어력 1 무시) 원거리 마법 피해를 입힙니다.'
+        description: '거리 3칸 내 적 1명에게 반격 없이 즉시 (3 + 레벨) 고정 마법 피해(방어력 1 무시)를 입힙니다.'
       }),
       quote: '별들의 궤적이 이미 아르카디아의 주인을 가리키고 있어요. 제 연구를 방해하지 마세요.'
     }),
@@ -414,7 +418,7 @@
       combatRole: COMBAT_ROLES.AGILE,
       baseAtk: 4,
       baseMaxArmor: 1,
-      baseMaxHp: 20,
+      baseMaxHp: 22,
       startGold: 30,
       visionRadius: 5,
       aiPersonality: AI_PERSONALITIES.EXPLORER,
@@ -425,10 +429,11 @@
         cooldown: 4,
         effectType: 'REVEAL_AND_SNIPE',
         revealRadius: 8,
-        tempAtk: 2,
+        tempAtk: 3,
         tempKeywords: Object.freeze([KEYWORDS.FIRST_STRIKE]),
         buffDurationTurns: 3,
-        description: '반경 8칸 안개를 영구 제거하고 최근접 영물/보물 위치를 탐지하며, 다음 교전 선제타격 및 공격력 +2를 얻습니다.'
+        relicStridePassive: true,
+        description: '반경 8칸 안개를 영구 제거하고 최근접 영물/보물 위치를 탐지하며, 다음 교전 선제타격·공격력 +3을 얻습니다. [패시브] 영물 추적 시 이동속도 +1(2칸 이동).'
       }),
       quote: '북쪽 화산 지대는 내가 이미 훑어봤소. 지도를 나눌 뜻이 있다면 얘기를 들어보지.'
     }),
@@ -468,9 +473,9 @@
       className: '암흑기사',
       spriteFrame: SPRITE_FRAMES.HERO_DARK_KNIGHT,
       combatRole: COMBAT_ROLES.MARTIAL,
-      baseAtk: 4,
+      baseAtk: 5,
       baseMaxArmor: 2,
-      baseMaxHp: 21,
+      baseMaxHp: 23,
       startGold: 25,
       visionRadius: 4,
       aiPersonality: AI_PERSONALITIES.AGGRESSIVE,
@@ -510,8 +515,8 @@
         effectType: 'TRANSMUTE_ELIXIR',
         heal: 5,
         goldCostForPermAtk: 40,
-        permAtkGain: 1,
-        description: '즉시 체력을 +5 회복하고 방어도 +2를 회복합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +1을 얻습니다.'
+        permAtkGain: 0.5,
+        description: '즉시 체력을 +5 회복하고 방어도 +2를 회복합니다. 보유 골드가 40G 이상이면 40G를 연성해 영구 공격력 +0.5(2회당 +1)를 얻습니다.'
       }),
       quote: '특제 회복약? 영구 근력 비약? 금화만 충분하다면 등가교환은 언제든 환영이라네!'
     })
@@ -615,7 +620,7 @@
       maxHp: 6,
       keywords: Object.freeze([KEYWORDS.DIVINE_SHIELD]),
       shieldRefreshTurns: 8,
-      description: '[T130 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 보호막(8턴마다 재충전) 부여.'
+      description: '[130턴 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 보호막(8턴마다 재충전) 부여.'
     }),
     Object.freeze({
       id: 'relic_crimson_grail',
@@ -628,7 +633,7 @@
       maxArmor: 2,
       maxHp: 6,
       keywords: Object.freeze([KEYWORDS.LIFESTEAL]),
-      description: '[T50 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 흡혈 부여.'
+      description: '[50턴 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 흡혈 부여.'
     }),
     Object.freeze({
       id: 'relic_void_spear',
@@ -641,7 +646,7 @@
       maxArmor: 1,
       maxHp: 2,
       keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE]),
-      description: '[T90 강림] 공격력 +5, 최대 방어도 +1, 최대체력 +2, 관통 및 선제타격 부여.'
+      description: '[90턴 강림] 공격력 +5, 최대 방어도 +1, 최대체력 +2, 관통 및 선제타격 부여.'
     }),
     Object.freeze({
       id: 'relic_sovereign_diadem',
@@ -664,12 +669,12 @@
     descentTurn: 0,
     spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
     extFrame: SPRITE_EXT_FRAMES.RELIC_PENTAGON,
-    atk: 7,
-    maxArmor: 3,
-    maxHp: 18,
+    atk: 12,
+    maxArmor: 5,
+    maxHp: 28,
     keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.DIVINE_SHIELD, KEYWORDS.LIFESTEAL]),
     shieldRefreshTurns: 5,
-    description: '[5대 도시국가 합체 신화 영물] 공격력 +7, 최대 방어도 +3, 최대체력 +18, 선제타격·보호막(5턴 재생)·흡혈 부여.'
+    description: '[5대 도시국가 합체 신화 영물] 공격력 +12, 최대 방어도 +5, 최대체력 +28, 완성 시 +2레벨업, 선제타격·보호막(5턴 재생)·흡혈 부여.'
   });
 
   var SPIRIT_RELIC_BY_ID = (function () {
@@ -816,10 +821,10 @@
     minFavor: 0,
     maxFavor: 100,
     suzerainThreshold: 40,
-    partUnlockFavorThreshold: 50,
-    donateGoldCost: 35,
+    partUnlockFavorThreshold: 40,
+    donateGoldCost: 30,
     donateFavorGain: 18,
-    donateXpGain: 10,
+    donateXpGain: 20,
     buyGearCost: 75,
     ruinedRecoveryTurns: 25,
     plunderRewardGold: 150,
@@ -1050,6 +1055,39 @@
     })
   });
 
+  var LATE_GAME_CONFIG = Object.freeze({
+    lateGameTurn: 200,
+    revealAllAliveThreshold: 4,
+    centralRadius: 9,
+    arenaClearRadius: 6,
+    sealRadius: 4,
+    imperialCabinetRelicFavor: 50
+  });
+
+  var IMPERIAL_CABINET_CITY = Object.freeze({
+    id: 'imperial_cabinet',
+    type: 'IMPERIAL',
+    name: '황실 내각',
+    tileId: TILE_TYPES.CITY_FAITH,
+    bannerColor: '#f59e0b',
+    offsetX: -4,
+    offsetY: 3,
+    isImperialCabinet: true,
+    relicFavorThreshold: 50,
+    suzerainBonus: Object.freeze({
+      atk: 2,
+      maxArmor: 1,
+      maxHp: 6,
+      description: '후반 결전 특전: 공격력 +2, 최대 방어도 +1, 최대 체력 +6'
+    }),
+    fallbackBonus: Object.freeze({
+      atk: 3,
+      maxArmor: 1,
+      maxHp: 8,
+      description: '황실 내각 하사품: 영구 공격력 +3, 최대 방어도 +1, 최대 체력 +8'
+    })
+  });
+
   // ============================================================================
   // 7. ACTIONS, ENCOUNTERS, BROADCASTS & VICTORY CONDITIONS
   // ============================================================================
@@ -1061,6 +1099,7 @@
     AUTO_EXPLORE_STEP: 'AUTO_EXPLORE_STEP',
     USE_HERO_POWER: 'USE_HERO_POWER',
     USE_POTION: 'USE_POTION',
+    USE_TELEPORT_SCROLL: 'USE_TELEPORT_SCROLL',
     REST: 'REST',
     INTERACT_CITY: 'INTERACT_CITY',
     RESOLVE_ENCOUNTER: 'RESOLVE_ENCOUNTER',
@@ -1498,6 +1537,9 @@
       0,
       armorCap
     );
+    if (hero && hero.heroPower && hero.heroPower.shieldBashPassive && totalMaxArmor > 0) {
+      totalAtk += Math.floor(totalMaxArmor * 0.3);
+    }
     var totalMaxHp = Math.max(1, leveledHp + gear.maxHpBonus + relics.maxHpBonus + parts.maxHpBonus + dragonHp + safeInt(suz.maxHp, 0) + permHp);
 
     var kwMap = {};
@@ -2206,6 +2248,8 @@
     COALITION_CONFIG: COALITION_CONFIG,
     CENTRAL_RAID_CONFIG: CENTRAL_RAID_CONFIG,
     HIDDEN_BOSS_CONFIG: HIDDEN_BOSS_CONFIG,
+    LATE_GAME_CONFIG: LATE_GAME_CONFIG,
+    IMPERIAL_CABINET_CITY: IMPERIAL_CABINET_CITY,
     ACTIONS: ACTIONS,
     AUTO_EXPLORE_STOP_REASONS: AUTO_EXPLORE_STOP_REASONS,
     ENCOUNTER_CHOICES: ENCOUNTER_CHOICES,
