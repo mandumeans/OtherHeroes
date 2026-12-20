@@ -85,6 +85,7 @@
     chronicleFilter: 'ALL',
     chronicleDrawerOpen: false,
     mobileTab: 'map',
+    mobileTopExpanded: false,
     intelSubTab: 'ranks',
     endingSubTab: 'summary',
     mobilePinnedTooltip: null,
@@ -336,6 +337,26 @@
       for (var i = 0; i < btns.length; i++) {
         btns[i].classList.toggle('active', btns[i].getAttribute('data-intel-sub') === key);
       }
+    }
+  }
+
+  function setMobileTopExpanded(expanded) {
+    var nextExpanded = Boolean(expanded);
+    uiState.mobileTopExpanded = nextExpanded;
+    var shellEl = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('.app-shell') : null;
+    if (shellEl) {
+      shellEl.classList.toggle('mobile-top-expanded', nextExpanded);
+    }
+    var expandBtn = byId('btn-mobile-top-expand');
+    if (expandBtn) {
+      expandBtn.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
+      expandBtn.setAttribute('aria-label', nextExpanded ? '상단 정보 접기' : '상단 정보 펼치기');
+      expandBtn.textContent = nextExpanded ? '▴' : '▾';
+    }
+    var sceneApi = getSceneApi();
+    var game = sceneApi && sceneApi.getWorldScene && sceneApi.getWorldScene() ? sceneApi.getWorldScene().game : null;
+    if (game && game.scale && typeof game.scale.refresh === 'function') {
+      setTimeout(function () { game.scale.refresh(); }, 30);
     }
   }
 
@@ -4033,6 +4054,15 @@
     if (mobileHeroCardBtn) {
       mobileHeroCardBtn.addEventListener('click', function () {
         setMobileTab(uiState.mobileTab === 'hero' ? 'map' : 'hero');
+        var Audio = getAudio();
+        if (Audio) Audio.playUiClick();
+      });
+    }
+
+    var mobileTopExpandBtn = byId('btn-mobile-top-expand');
+    if (mobileTopExpandBtn) {
+      mobileTopExpandBtn.addEventListener('click', function () {
+        setMobileTopExpanded(!uiState.mobileTopExpanded);
         var Audio = getAudio();
         if (Audio) Audio.playUiClick();
       });

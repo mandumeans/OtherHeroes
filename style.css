@@ -508,6 +508,7 @@ input:focus-visible {
 }
 
 .mobile-hero-hud,
+.mhh-expand-btn,
 .mobile-tab-bar,
 .mobile-sheet-header,
 .top-mute-btn,
@@ -3242,13 +3243,19 @@ body.death-hit-flash::after {
     padding: max(5px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) var(--mobile-dock-h) max(6px, env(safe-area-inset-left, 0px));
   }
 
-  /* 1. Compact Top Broadcast Bar */
+  /* 1. Compact Top Broadcast Bar (Collapsed by default on mobile) */
   .broadcast-bar {
+    display: none;
     flex: none;
     gap: 6px;
     min-height: 42px;
     padding: 4px 7px;
     border-radius: 7px;
+    margin-bottom: 4px;
+  }
+
+  .app-shell.mobile-top-expanded .broadcast-bar {
+    display: flex;
   }
 
   .brand {
@@ -3339,10 +3346,11 @@ body.death-hit-flash::after {
     display: none;
   }
 
-  /* Swipeable Victory Tracker Strip */
+  /* Swipeable Victory Tracker Strip (Collapsed by default on mobile) */
   .victory-tracker-bar {
+    order: 1;
     flex: none;
-    display: block;
+    display: none;
     width: 100%;
     max-width: 100%;
     min-width: 0;
@@ -3355,6 +3363,10 @@ body.death-hit-flash::after {
     white-space: nowrap;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
+  }
+
+  .app-shell.mobile-top-expanded .victory-tracker-bar {
+    display: block;
   }
 
   .victory-tracker-bar::-webkit-scrollbar {
@@ -3381,19 +3393,48 @@ body.death-hit-flash::after {
     min-width: 100%;
   }
 
-  /* Always-Visible Mobile Hero Summary Strip (ATK / HP / ARMOR + Portrait) */
+  /* Always-Visible Mobile Hero Summary Strip (ATK / HP / ARMOR + Portrait + Expand Toggle) */
   .mobile-hero-hud {
+    order: 0;
     flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 5px;
     margin-bottom: 5px;
-    padding: 4px 7px;
+    padding: 4px 6px;
     border: 1px solid rgba(212, 175, 55, 0.32);
     border-radius: 7px;
     background: linear-gradient(90deg, #1f1a2d 0%, #262038 100%);
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  .mhh-expand-btn {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid rgba(212, 175, 55, 0.42);
+    border-radius: 5px;
+    background: linear-gradient(180deg, #2d273f 0%, #211c2f 100%);
+    color: var(--gold-bright);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+
+  .mhh-expand-btn:active {
+    transform: scale(0.95);
+  }
+
+  .app-shell.mobile-top-expanded .mhh-expand-btn {
+    border-color: var(--gold-bright);
+    background: linear-gradient(180deg, #4b3d21 0%, #352b18 100%);
+    color: #fff4ca;
   }
 
   .mhh-hero-btn {
@@ -3484,6 +3525,7 @@ body.death-hit-flash::after {
 
   /* Full-Height Interactive Map Frame */
   .map-viewport-wrap {
+    order: 2;
     flex: 1;
     width: 100%;
     max-width: 100%;
@@ -3525,6 +3567,7 @@ body.death-hit-flash::after {
   }
 
   .map-footer {
+    order: 3;
     flex: none;
     min-height: 22px;
     gap: 4px;
