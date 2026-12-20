@@ -9,9 +9,9 @@ description: "Other Heroes(그 외의 영웅들) Gemini Pro 쿼터 절약형 정
 
 | 역할 | 에이전트 | 모델 ID (`agy models` 검증) | 주 산출물 |
 | :--- | :--- | :--- | :--- |
-| 총괄 PM · 수석 기획 | `@coordinator` | `gemini-4-carbon-low` | `game-spec.json`, `src/types.js`, 소규모 Fast-Track 직접 수정, 최종 승인 |
-| 풀스택 게임 빌더 | `@builder` | `gemini-4-hydrogen-medium` | `src/engine.js`, `src/test-engine.js`, `src/audio.js`, `src/scene.js`, `src/ui.js`, `style.css`, `index.html`, *(온디맨드)* `src/assets-bundle.js` |
-| 적대적 QA 감사 | `@qa-adversary` | `gemini-4-hydrogen-low` | `tests/qa-simulation.js`, `tests/mqs-audit.js` |
+| 총괄 PM · 수석 기획 | `@coordinator` | `gemini-4-neon-low` | `game-spec.json`, `src/types.js`, 소규모 Fast-Track 직접 수정, 최종 승인 |
+| 풀스택 게임 빌더 | `@builder` | `gemini-helium-medium` | `src/engine.js`, `src/test-engine.js`, `src/audio.js`, `src/scene.js`, `src/ui.js`, `style.css`, `index.html`, *(온디맨드)* `src/assets-bundle.js` |
+| 적대적 QA 감사 | `@qa-adversary` | `gemini-helium-low` | `tests/qa-simulation.js`, `tests/mqs-audit.js` |
 
 ---
 

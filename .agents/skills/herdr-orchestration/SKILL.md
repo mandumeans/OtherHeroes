@@ -20,9 +20,9 @@ description: "Herdr(0.9.5+, HERDR_ENV=1) 환경에서 Other Heroes Gemini Pro �
 
 | 에이전트 패널명 | 역할 | 실행 명령 템플릿 |
 | :--- | :--- | :--- |
-| *(현재 메인 패널)* | `@coordinator` | `run-harness.cmd` (`--model gemini-4-carbon-low --dangerously-skip-permissions`) |
-| `builder` | `@builder` | `herdr agent start builder --kind agy --pane <PANE_ID> -- --model gemini-4-hydrogen-medium --dangerously-skip-permissions` |
-| `qa` | `@qa-adversary` | `herdr agent start qa --kind agy --pane <PANE_ID> -- --model gemini-4-hydrogen-low --dangerously-skip-permissions` |
+| *(현재 메인 패널)* | `@coordinator` | `run-harness.cmd` (`--model gemini-4-neon-low --dangerously-skip-permissions`) |
+| `builder` | `@builder` | `herdr agent start builder --kind agy --pane <PANE_ID> -- --model gemini-helium-medium --dangerously-skip-permissions` |
+| `qa` | `@qa-adversary` | `herdr agent start qa --kind agy --pane <PANE_ID> -- --model gemini-helium-low --dangerously-skip-permissions` |
 
 *(주의: 에이전트 이름은 `[a-z][a-z0-9_-]{0,31}` 규칙을 따르며 세션 내 고유해야 합니다.)*
 
@@ -36,7 +36,7 @@ description: "Herdr(0.9.5+, HERDR_ENV=1) 환경에서 Other Heroes Gemini Pro �
    ```powershell
    herdr pane split --current --direction right --cwd "$PWD" --no-focus
    # 반환 JSON의 .result.pane.pane_id를 기록 (예: w1:p2)
-   herdr agent start builder --kind agy --pane <w1:p2> -- --model gemini-4-hydrogen-medium --dangerously-skip-permissions
+   herdr agent start builder --kind agy --pane <w1:p2> -- --model gemini-helium-medium --dangerously-skip-permissions
    ```
 3. **압축 프롬프트 전달 & 완료 대기**:
    ```powershell

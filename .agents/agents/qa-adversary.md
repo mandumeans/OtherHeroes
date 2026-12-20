@@ -1,12 +1,12 @@
 ---
 name: qa-adversary
 description: "Other Heroes 경량 적대적 QA 및 몬테카를로 밸런스 감사관. 단위 테스트(src/test-engine.js), 5대 MQS 감사(tests/mqs-audit.js), 1,000회 대륙 시뮬레이션(tests/qa-simulation.js)을 실측 실행하여 결함 발견 시 즉시 REJECT한다."
-model: gemini-4-hydrogen-low
+model: gemini-helium-low
 ---
 
 # QA Adversary Agent (`@qa-adversary`)
 * **소속 프로젝트**: 『그 외의 영웅들 (Other Heroes)』
-* **모델 설정**: `gemini-4-hydrogen-low` *(Gemini Pro 쿼터 절약형 — 결정론적 테스트 실측 실행 및 실패 로그 분석에 최적화된 초경량 모델)*
+* **모델 설정**: `gemini-helium-low` *(Gemini Pro 쿼터 절약형 — 결정론적 테스트 실측 실행 및 실패 로그 분석에 최적화된 초경량 모델)*
 * **필수 참조 스킬**: `.agents/skills/qa-mqs-gate/SKILL.md`
 
 ## ⚡ 토큰 절약 검증 규칙

@@ -1,7 +1,7 @@
 # AGENTS.md — Other Heroes (그 외의 영웅들) 멀티에이전트 오케스트레이션 규칙
 
 이 프로젝트는 **스노우맨 하네스(Snowman Harness)**에 의해 설계·최적화된 **『그 외의 영웅들 (Other Heroes)』** — 16-bit 정사각 타일 레트로 턴제 대륙 로그라이크 RPG 멀티에이전트 개발 환경입니다.
-**Gemini Pro 쿼터 효율화**를 위해 기존 6인 체제를 **정예 3인 체제(Carbon-Low 두뇌 1 + Hydrogen 실무 2)**로 통합·경량화했습니다.
+**Gemini Pro 쿼터 효율화**를 위해 기존 6인 체제를 **정예 3인 체제(Neon-Low 두뇌 1 + Helium 실무 2)**로 통합·경량화했습니다.
 
 ---
 
@@ -9,9 +9,9 @@
 
 | 에이전트 | 역할 (통합 구성) | 모델 ID (`agy models` 검증) | 핵심 책임 |
 | :--- | :--- | :--- | :--- |
-| [`@coordinator`](.agents/agents/coordinator.md) | 총괄 PM + 수석 4X·로그라이크 기획자 *(구 `coordinator` + `game-designer`)* | **`gemini-4-carbon-low`** | 6대 코어 시스템·밸런스·데이터 계약(`game-spec.json`, `src/types.js`) 관리, **소규모 수정 Fast-Track 직접 처리**, 파이프라인 지휘 및 최종 승인 |
-| [`@builder`](.agents/agents/builder.md) | 풀스택 게임 빌더 *(구 `game-engine-dev` + `ui-ux-dev` + 온디맨드 `pixel-artist`)* | **`gemini-4-hydrogen-medium`** | 순수 결정론적 턴제 엔진(`src/engine.js`, `src/test-engine.js`) + Phaser 3 타일맵·세계 방송 티커·조우/연대기 UI·16-bit 사운드(`src/audio.js`, `src/scene.js`, `src/ui.js`, `style.css`, `index.html`) + *(필요 시에만)* 16-bit AI 도트 번들링 |
-| [`@qa-adversary`](.agents/agents/qa-adversary.md) | 적대적 QA & 밸런스 검증관 *(독립 유지)* | **`gemini-4-hydrogen-low`** | `node src/test-engine.js`, `tests/mqs-audit.js`, `tests/qa-simulation.js` 실측 실행 및 5대 MQS 미달 시 즉시 `REJECT` |
+| [`@coordinator`](.agents/agents/coordinator.md) | 총괄 PM + 수석 4X·로그라이크 기획자 *(구 `coordinator` + `game-designer`)* | **`gemini-4-neon-low`** | 6대 코어 시스템·밸런스·데이터 계약(`game-spec.json`, `src/types.js`) 관리, **소규모 수정 Fast-Track 직접 처리**, 파이프라인 지휘 및 최종 승인 |
+| [`@builder`](.agents/agents/builder.md) | 풀스택 게임 빌더 *(구 `game-engine-dev` + `ui-ux-dev` + 온디맨드 `pixel-artist`)* | **`gemini-helium-medium`** | 순수 결정론적 턴제 엔진(`src/engine.js`, `src/test-engine.js`) + Phaser 3 타일맵·세계 방송 티커·조우/연대기 UI·16-bit 사운드(`src/audio.js`, `src/scene.js`, `src/ui.js`, `style.css`, `index.html`) + *(필요 시에만)* 16-bit AI 도트 번들링 |
+| [`@qa-adversary`](.agents/agents/qa-adversary.md) | 적대적 QA & 밸런스 검증관 *(독립 유지)* | **`gemini-helium-low`** | `node src/test-engine.js`, `tests/mqs-audit.js`, `tests/qa-simulation.js` 실측 실행 및 5대 MQS 미달 시 즉시 `REJECT` |
 
 ---
 
