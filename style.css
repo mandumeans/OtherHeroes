@@ -463,7 +463,7 @@ input:focus-visible {
 
 .map-frame canvas {
   display: block;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .map-float-controls {

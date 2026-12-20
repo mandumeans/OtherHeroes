@@ -887,7 +887,7 @@
           if (self.dragState.down && pointer.isDown) {
             var dx = pointer.x - self.dragState.startX;
             var dy = pointer.y - self.dragState.startY;
-            var dragThreshold = isTouchPointer ? 11 : 7;
+            var dragThreshold = isTouchPointer ? 20 : 8;
             if (Math.abs(dx) > dragThreshold || Math.abs(dy) > dragThreshold) {
               self.dragState.moved = true;
               self.clearLongPressTimer();
@@ -948,7 +948,7 @@
           self.dragState.moved = false;
           self.dragState.longPressFired = false;
           if (wasDragged || wasLongPress) return;
-          if (pointer.button && pointer.button !== 0) return;
+          if (!pointer.wasTouch && pointer.button && pointer.button !== 0) return;
 
           var worldPt = cam.getWorldPoint(pointer.x, pointer.y);
           var gx = Math.floor(worldPt.x / TILE_SIZE);
@@ -3165,12 +3165,13 @@
       width: Math.max(320, initW),
       height: Math.max(320, initH),
       backgroundColor: '#0c0a14',
-      pixelArt: true,
-      roundPixels: true,
+      pixelArt: false,
+      antialias: true,
+      roundPixels: false,
       render: {
-        antialias: false,
-        pixelArt: true,
-        roundPixels: true
+        antialias: true,
+        pixelArt: false,
+        roundPixels: false
       },
       scale: {
         mode: Phaser.Scale.RESIZE,
