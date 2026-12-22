@@ -459,11 +459,15 @@ input:focus-visible {
   background: var(--bg-deep);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
   overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 .map-frame canvas {
   display: block;
   image-rendering: auto;
+  touch-action: none;
 }
 
 .map-float-controls {
@@ -1187,6 +1191,15 @@ input:focus-visible {
   color: var(--muted);
 }
 
+.action-button .act-ico {
+  display: inline-block;
+  font-style: normal;
+  font-size: 17px;
+  line-height: 1;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
 .power-button {
   grid-column: span 2;
   display: grid;
@@ -1200,6 +1213,20 @@ input:focus-visible {
 .power-button #hero-power-title {
   font-weight: 800;
   color: #fbe5a2;
+}
+
+.power-button #hero-power-title::before {
+  content: "✨ ";
+  font-size: 17px;
+  line-height: 1;
+  vertical-align: -2px;
+}
+
+.dash-button #dash-pursuit-title::before {
+  content: "⚡ ";
+  font-size: 17px;
+  line-height: 1;
+  vertical-align: -2px;
 }
 
 .power-button small {
@@ -3807,7 +3834,7 @@ body.death-hit-flash::after {
     font-size: 9.5px;
   }
 
-  /* 4. Fixed Single-Row 6-Action Thumb Bar + 4-Tab Bottom Navigation */
+  /* 4. Fixed Single-Row 6-Icon Thumb Bar + 4-Tab Bottom Navigation */
   .action-grid {
     position: fixed;
     z-index: 25;
@@ -3816,7 +3843,7 @@ body.death-hit-flash::after {
     bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
+    gap: 5px;
     margin: 0;
     padding: 6px max(6px, env(safe-area-inset-right, 0px)) 6px max(6px, env(safe-area-inset-left, 0px));
     border-top: 1px solid rgba(212, 175, 55, 0.42);
@@ -3825,7 +3852,8 @@ body.death-hit-flash::after {
     backdrop-filter: blur(10px);
   }
 
-  .action-grid .center-cam-button {
+  .action-grid .center-cam-button,
+  .action-grid #btn-city-visit {
     display: none !important;
   }
 
@@ -3837,13 +3865,13 @@ body.death-hit-flash::after {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
     min-height: 48px;
-    padding: 4px 2px;
+    padding: 3px 2px;
     border-radius: 7px;
-    font-size: 10.5px;
-    line-height: 1.15;
+    font-size: 9px;
+    line-height: 1.1;
     text-align: center;
     overflow-wrap: break-word;
     touch-action: manipulation;
@@ -3851,8 +3879,8 @@ body.death-hit-flash::after {
 
   .action-grid .action-button small {
     display: block;
-    font-size: 9px;
-    line-height: 1.1;
+    font-size: 8px;
+    line-height: 1.05;
     color: #c2b8d1;
     max-width: 100%;
     overflow: hidden;
@@ -3867,45 +3895,71 @@ body.death-hit-flash::after {
 
   .action-grid .power-button #hero-power-title,
   .action-grid .dash-button #dash-pursuit-title {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
     overflow: hidden;
     font-size: 0;
     white-space: nowrap;
   }
 
   .action-grid .power-button #hero-power-title::before {
-    content: "✨ 영능";
-    font-size: 10.5px;
-    font-weight: 800;
+    content: "✨";
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .action-grid .power-button #hero-power-title::after {
+    content: "영능";
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 1.05;
+    color: #e6ddc6;
   }
 
   .action-grid .dash-button #dash-pursuit-title::before {
-    content: "⚡ 돌격";
-    font-size: 10.5px;
-    font-weight: 800;
+    content: "⚡";
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .action-grid .dash-button #dash-pursuit-title::after {
+    content: "질주";
+    font-size: 8px;
+    font-weight: 700;
+    line-height: 1.05;
+    color: #e6ddc6;
   }
 
   .action-grid .power-cd-pill {
+    position: absolute;
+    top: 2px;
+    right: 2px;
     grid-column: auto;
     grid-row: auto;
-    padding: 1px 5px;
-    font-size: 8.5px;
+    padding: 0 3px;
+    font-size: 7px;
+    line-height: 1.25;
   }
 
   .action-grid .auto-button {
     display: flex;
+    order: 10;
     border-color: #397c5c;
   }
 
-  /* Strip desktop `[Q]`, `[.]`, `[E]`, `[O]` key hints visually on compact buttons */
+  /* Icon-first compact mobile action buttons */
   .action-grid #btn-use-potion > span,
   .action-grid #btn-rest > span,
-  .action-grid #btn-city-visit > span,
-  .action-grid #btn-auto-explore > span {
+  .action-grid #btn-auto-explore > span,
+  .action-grid #btn-teleport-scroll > span {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 10.5px;
+    font-size: 22px;
+    line-height: 1;
   }
 
   /* Bottom 4-Tab App Bar */
@@ -3985,23 +4039,25 @@ body.death-hit-flash::after {
     box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.85);
   }
 
-  /* Toasts sit cleanly above the bottom dock without blocking modals */
+  /* Toasts float near the upper map area so they never cover bottom action/modal buttons */
   .toast-container {
-    top: auto;
-    bottom: calc(var(--mobile-dock-h) + 8px);
+    top: calc(env(safe-area-inset-top, 0px) + 86px);
+    bottom: auto;
     left: 50%;
-    width: min(92vw, 420px);
-    gap: 0;
+    width: min(88vw, 380px);
+    gap: 4px;
+    pointer-events: none;
   }
 
   .retro-toast {
     max-width: 100%;
-    padding: 8px 12px;
+    padding: 7px 12px;
     border-radius: 6px;
-    background: rgba(24, 20, 35, 0.94);
+    background: rgba(24, 20, 35, 0.92);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
     font-size: 11.5px;
     line-height: 1.35;
+    pointer-events: none;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -4799,4 +4855,228 @@ body.blood-moon-active::after {
     radial-gradient(ellipse at 50% 45%, rgba(136, 19, 55, 0) 42%, rgba(159, 18, 57, 0.28) 76%, rgba(88, 7, 29, 0.62) 100%);
   box-shadow: inset 0 0 85px rgba(190, 18, 60, 0.42);
   animation: bloodMoonPulse 3.6s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   FIRST-PLAY SPOTLIGHT COACHMARK TUTORIAL
+   ========================================================================== */
+
+.tutorial-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(9, 7, 15, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.tutorial-overlay.has-spotlight {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.tutorial-spotlight {
+  display: none;
+  position: fixed;
+  z-index: 91;
+  border-radius: 10px;
+  border: 2px solid var(--gold-bright);
+  box-shadow: 0 0 0 9999px rgba(9, 7, 15, 0.74), 0 0 22px rgba(246, 220, 122, 0.55);
+  pointer-events: none;
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+
+.tutorial-overlay.has-spotlight .tutorial-spotlight {
+  display: block;
+}
+
+.tutorial-card {
+  position: relative;
+  z-index: 92;
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(76dvh, 540px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--gold);
+  border-radius: 12px;
+  background: linear-gradient(165deg, #241f36 0%, #171324 100%);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 236, 173, 0.18);
+  color: var(--cream);
+}
+
+.tutorial-overlay.tutorial-dock-top {
+  align-items: flex-end;
+  padding-bottom: calc(var(--mobile-dock-h, 114px) + 14px);
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tutorial-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 175, 55, 0.5);
+  background: rgba(212, 175, 55, 0.16);
+  color: var(--gold-bright);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tutorial-card h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #fff2c2;
+  line-height: 1.3;
+}
+
+.tutorial-body {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #e6deef;
+}
+
+.tutorial-lead {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(90, 169, 230, 0.35);
+  background: rgba(29, 49, 71, 0.45);
+  color: #d7eeff;
+  font-size: 12px;
+}
+
+.tutorial-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.tutorial-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 175, 55, 0.16);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.tutorial-ico {
+  flex: none;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.tutorial-list strong {
+  color: #fbe6a2;
+}
+
+.tutorial-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.tutorial-ok-btn {
+  width: 100%;
+  min-height: 42px;
+  font-size: 13.5px;
+}
+
+/* ==========================================================================
+   ADAPTIVE DIFFICULTY SELECTOR (HERO SELECT MODAL)
+   ========================================================================== */
+
+.difficulty-select-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  background: rgba(18, 15, 29, 0.72);
+}
+
+.diff-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold-bright);
+  white-space: nowrap;
+}
+
+.diff-btn-group {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 190px;
+}
+
+.diff-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #473f5c;
+  border-radius: 6px;
+  background: #231e33;
+  color: #cfc6da;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.diff-btn.active {
+  border-color: var(--gold-bright);
+  background: linear-gradient(180deg, #52421e 0%, #362a13 100%);
+  color: #fff4c9;
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.25);
+}
+
+.diff-btn.locked {
+  opacity: 0.5;
+  border-color: #352f46;
+  background: #1a1626;
+  color: #8b829c;
+}
+
+.diff-rec-tag {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(72, 199, 142, 0.22);
+  border: 1px solid rgba(72, 199, 142, 0.5);
+  color: #86efac;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.diff-desc {
+  width: 100%;
+  font-size: 11px;
+  color: var(--muted);
 }

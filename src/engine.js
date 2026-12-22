@@ -297,6 +297,7 @@
     }
     return {
       seed: state.seed,
+      difficulty: state.difficulty || 'NORMAL',
       rngState: Types.safeInt(state.rngState, 0x6d2b79f5) >>> 0,
       nextEntitySeq: Types.safeInt(state.nextEntitySeq, 1000),
       turn: state.turn,
@@ -370,6 +371,7 @@
         : { status: 'DORMANT', bossId: null, x: null, y: null, turnSpawned: null, slainTurn: null, slayerId: null, slayerName: null, lastEvent: null },
       autoExploreStopReason: state.autoExploreStopReason || null,
       autoExploreGoal: state.autoExploreGoal || null,
+      lastAutoPos: state.lastAutoPos ? { x: state.lastAutoPos.x, y: state.lastAutoPos.y } : null,
       lastCombatResult: state.lastCombatResult || null,
       winner: state.winner || null,
       postMortemChronicle: state.postMortemChronicle || null
@@ -1327,9 +1329,22 @@
   // 7. PROCEDURAL 36x36 CONTINENT GENERATOR + 100% BFS CONNECTIVITY
   // ============================================================================
 
+  var DIFFICULTY_PRESETS = {
+    EASY: { id: 'EASY', label: '쉬움', rivalAtkDelta: -1, rivalHpScale: 0.85, monsterAtkScale: 0.85, monsterHpScale: 0.85 },
+    NORMAL: { id: 'NORMAL', label: '보통', rivalAtkDelta: 0, rivalHpScale: 1.0, monsterAtkScale: 1.0, monsterHpScale: 1.0 },
+    HARD: { id: 'HARD', label: '어려움', rivalAtkDelta: 1, rivalHpScale: 1.15, monsterAtkScale: 1.15, monsterHpScale: 1.15 }
+  };
+
+  function getDifficultyPreset(diffId) {
+    return DIFFICULTY_PRESETS[diffId] || DIFFICULTY_PRESETS.NORMAL;
+  }
+
   function createMonsterInstance(state, templateKey, x, y, extra) {
     var tpl = Types.MONSTER_TEMPLATES[templateKey];
     state.nextEntitySeq = Types.safeInt(state.nextEntitySeq, 1000) + 1;
+    var diff = getDifficultyPreset(state && state.difficulty);
+    var scaledAtk = Math.max(1, Math.round(tpl.atk * diff.monsterAtkScale));
+    var scaledMaxHp = Math.max(4, Math.round(tpl.maxHp * diff.monsterHpScale));
     var hasShield = Array.isArray(tpl.keywords) && tpl.keywords.indexOf(Types.KEYWORDS.DIVINE_SHIELD) !== -1;
     return {
       id: (extra && extra.id) || (templateKey + '_' + state.nextEntitySeq),
@@ -1346,11 +1361,11 @@
       anchoredAtCenter: Boolean((extra && extra.anchoredAtCenter) || tpl.anchoredAtCenter),
       x: x,
       y: y,
-      atk: tpl.atk,
+      atk: scaledAtk,
       armor: tpl.maxArmor,
       maxArmor: tpl.maxArmor,
-      hp: tpl.maxHp,
-      maxHp: tpl.maxHp,
+      hp: scaledMaxHp,
+      maxHp: scaledMaxHp,
       shield: hasShield,
       keywords: tpl.keywords.slice(),
       goldReward: (extra && extra.goldReward !== undefined) ? extra.goldReward : tpl.goldReward,
@@ -1611,9 +1626,12 @@
     var seedNum = typeof opts.seed === 'number' && Number.isFinite(opts.seed)
       ? Math.trunc(opts.seed)
       : (typeof opts.seed === 'string' ? hashSeedInt(opts.seed) : 1);
+    var difficultyId = (opts.difficulty === 'EASY' || opts.difficulty === 'HARD') ? opts.difficulty : 'NORMAL';
+    var diffPreset = getDifficultyPreset(difficultyId);
     var seedStateHolder = {
       rngState: hashSeedInt(seedNum),
-      nextEntitySeq: 1000
+      nextEntitySeq: 1000,
+      difficulty: difficultyId
     };
     var rng = createTurnRng(seedStateHolder, externalRng);
 
@@ -1643,6 +1661,8 @@
       var sp = heroSpawns[hIdx];
       connectivityAnchors.push(sp);
       var isPlayer = hDef.id === playerClassId;
+      var scaledHeroAtk = isPlayer ? hDef.baseAtk : Math.max(2, hDef.baseAtk + diffPreset.rivalAtkDelta);
+      var scaledHeroMaxHp = isPlayer ? hDef.baseMaxHp : Math.max(12, Math.round(hDef.baseMaxHp * diffPreset.rivalHpScale));
 
       var heroObj = {
         id: hDef.id,
@@ -1666,16 +1686,16 @@
         spawnY: sp.y,
         level: 1,
         xp: 0,
-        classBaseAtk: hDef.baseAtk,
+        classBaseAtk: scaledHeroAtk,
         classBaseMaxArmor: hDef.baseMaxArmor,
-        classBaseMaxHp: hDef.baseMaxHp,
+        classBaseMaxHp: scaledHeroMaxHp,
         permAtkBonus: 0,
         permHpBonus: 0,
-        atk: hDef.baseAtk,
+        atk: scaledHeroAtk,
         armor: hDef.baseMaxArmor,
         maxArmor: hDef.baseMaxArmor,
-        hp: hDef.baseMaxHp,
-        maxHp: hDef.baseMaxHp,
+        hp: scaledHeroMaxHp,
+        maxHp: scaledHeroMaxHp,
         shield: false,
         innateKeywords: [],
         keywords: [],
@@ -2029,6 +2049,7 @@
 
     var initialState = {
       seed: seedNum,
+      difficulty: difficultyId,
       rngState: seedStateHolder.rngState,
       nextEntitySeq: seedStateHolder.nextEntitySeq,
       turn: 1,
@@ -3990,6 +4011,10 @@
     // 4. General Greedy Utility Scoring (when no active Spirit Relic or known Dragon anchor is available)
     var bestGoalStep = null;
     var bestGoalScore = -999999;
+    var lastPos = state.lastAutoPos || null;
+    function isBacktrackStep(step) {
+      return Boolean(lastPos && step && step.x === lastPos.x && step.y === lastPos.y);
+    }
     var centerX = Math.floor(state.width / 2);
     var centerY = Math.floor(state.height / 2);
 
@@ -4027,9 +4052,11 @@
       }
 
       if (monScore > bestGoalScore) {
-        bestGoalScore = monScore;
-        bestGoalStep = firstStepToTile(mon.x, mon.y);
-        if (bestGoalStep) {
+        var monStep = firstStepToTile(mon.x, mon.y);
+        var effMonScore = (monDist > 1 && isBacktrackStep(monStep)) ? (monScore - 28) : monScore;
+        if (monStep && effMonScore > bestGoalScore) {
+          bestGoalScore = effMonScore;
+          bestGoalStep = monStep;
           bestGoalStep.goalLabel = mon.category === 'WORLD_BOSS'
             ? '적룡 보스 추적'
             : (mon.category === 'VAULT_GUARD' ? '비고 보스 추적' : '레벨업 사냥');
@@ -4076,9 +4103,11 @@
         }
 
         if (tileScore > bestGoalScore) {
-          bestGoalScore = tileScore;
-          bestGoalStep = firstStepToTile(gx, gy);
-          if (bestGoalStep) {
+          var candStep = firstStepToTile(gx, gy);
+          var effTileScore = (gDist > 1 && isBacktrackStep(candStep)) ? (tileScore - 28) : tileScore;
+          if (candStep && effTileScore > bestGoalScore) {
+            bestGoalScore = effTileScore;
+            bestGoalStep = candStep;
             if (gCell.fog >= Types.FOG_STATES.EXPLORED && gCell.tileId === Types.TILE_TYPES.SHRINE) {
               bestGoalStep.goalLabel = '유적 탐색';
             } else if (gCell.fog >= Types.FOG_STATES.EXPLORED && getCityAt(state, gx, gy)) {
@@ -4143,6 +4172,7 @@
       return false;
     }
 
+    state.lastAutoPos = { x: player.x, y: player.y };
     state.autoExploreGoal = step.goalLabel || '미탐사 개척';
 
     var moved = executeHeroMoveOrBump(state, player, step.dx, step.dy, rng);

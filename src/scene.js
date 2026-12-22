@@ -799,11 +799,41 @@
         var self = this;
         var cam = this.cameras.main;
 
+        function resetAllTouchStates() {
+          self.clearLongPressTimer();
+          self.pinchState.active = false;
+          self.dragState.down = false;
+          self.dragState.pointerId = undefined;
+          self.dragState.moved = false;
+          self.dragState.longPressFired = false;
+          if (self.input && self.input.pointer1) self.input.pointer1.isDown = false;
+          if (self.input && self.input.pointer2) self.input.pointer2.isDown = false;
+        }
+
+        if (typeof window !== 'undefined' && !self._touchSafetyBound) {
+          self._touchSafetyBound = true;
+          window.addEventListener('touchcancel', resetAllTouchStates, { passive: true });
+          window.addEventListener('blur', resetAllTouchStates, { passive: true });
+        }
+
         this.input.on('pointerdown', function (pointer) {
+          if (cam.panEffect && cam.panEffect.isRunning) {
+            cam.panEffect.reset();
+          }
           var p1 = self.input.pointer1;
           var p2 = self.input.pointer2;
+          var nativeTouches = (pointer && pointer.event && pointer.event.touches)
+            ? pointer.event.touches.length
+            : -1;
 
-          if (p1 && p2 && p1.isDown && p2.isDown) {
+          // Guard against Phaser ghost-stuck pointer.isDown on mobile browsers
+          if (nativeTouches === 1) {
+            self.pinchState.active = false;
+            if (p1 && p1 !== pointer) p1.isDown = false;
+            if (p2 && p2 !== pointer) p2.isDown = false;
+          }
+
+          if (p1 && p2 && p1.isDown && p2.isDown && (nativeTouches < 0 || nativeTouches >= 2)) {
             self.clearLongPressTimer();
             self.pinchState.active = true;
             self.pinchState.startDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
@@ -814,6 +844,7 @@
 
           self.pinchState.active = false;
           self.dragState.down = true;
+          self.dragState.pointerId = pointer.id;
           self.dragState.moved = false;
           self.dragState.longPressFired = false;
           self.dragState.startX = pointer.x;
@@ -855,8 +886,24 @@
         this.input.on('pointermove', function (pointer) {
           var p1 = self.input.pointer1;
           var p2 = self.input.pointer2;
+          var nativeTouches = (pointer && pointer.event && pointer.event.touches)
+            ? pointer.event.touches.length
+            : -1;
 
-          if (p1 && p2 && p1.isDown && p2.isDown) {
+          if (nativeTouches === 1 && self.pinchState.active) {
+            self.pinchState.active = false;
+            if (p1 && p1 !== pointer) p1.isDown = false;
+            if (p2 && p2 !== pointer) p2.isDown = false;
+            self.dragState.down = true;
+            self.dragState.pointerId = pointer.id;
+            self.dragState.moved = true;
+            self.dragState.startX = pointer.x;
+            self.dragState.startY = pointer.y;
+            self.dragState.camX = cam.scrollX;
+            self.dragState.camY = cam.scrollY;
+          }
+
+          if (p1 && p2 && p1.isDown && p2.isDown && (nativeTouches < 0 || nativeTouches >= 2)) {
             self.clearLongPressTimer();
             var curDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
             if (!self.pinchState.active || self.pinchState.startDist < 12) {
@@ -884,13 +931,18 @@
 
           var isTouchPointer = self.isTouchLikePointer(pointer);
 
-          if (self.dragState.down && pointer.isDown) {
+          if (self.dragState.down && pointer.isDown && (self.dragState.pointerId === undefined || self.dragState.pointerId === pointer.id)) {
             var dx = pointer.x - self.dragState.startX;
             var dy = pointer.y - self.dragState.startY;
-            var dragThreshold = isTouchPointer ? 20 : 8;
-            if (Math.abs(dx) > dragThreshold || Math.abs(dy) > dragThreshold) {
+            var dragThreshold = isTouchPointer ? 10 : 8;
+            if (!self.dragState.moved && (Math.abs(dx) > dragThreshold || Math.abs(dy) > dragThreshold)) {
               self.dragState.moved = true;
+              self.dragState.startX = pointer.x;
+              self.dragState.startY = pointer.y;
+              self.dragState.camX = cam.scrollX;
+              self.dragState.camY = cam.scrollY;
               self.clearLongPressTimer();
+              return;
             }
             if (self.dragState.moved) {
               cam.scrollX = self.dragState.camX - dx / cam.zoom;
@@ -934,17 +986,32 @@
           var p2 = self.input.pointer2;
 
           if (self.pinchState.active) {
-            if ((!p1 || !p1.isDown) && (!p2 || !p2.isDown)) {
-              self.pinchState.active = false;
+            var rem = (p1 && p1.isDown && p1.id !== pointer.id) ? p1 : ((p2 && p2.isDown && p2.id !== pointer.id) ? p2 : null);
+            self.pinchState.active = false;
+            if (rem) {
+              self.dragState.down = true;
+              self.dragState.pointerId = rem.id;
+              self.dragState.moved = true;
+              self.dragState.startX = rem.x;
+              self.dragState.startY = rem.y;
+              self.dragState.camX = cam.scrollX;
+              self.dragState.camY = cam.scrollY;
+            } else {
               self.dragState.down = false;
+              self.dragState.pointerId = undefined;
               self.dragState.moved = false;
             }
+            return;
+          }
+
+          if (self.dragState.pointerId !== undefined && self.dragState.pointerId !== pointer.id) {
             return;
           }
 
           var wasDragged = self.dragState.moved;
           var wasLongPress = self.dragState.longPressFired;
           self.dragState.down = false;
+          self.dragState.pointerId = undefined;
           self.dragState.moved = false;
           self.dragState.longPressFired = false;
           if (wasDragged || wasLongPress) return;
@@ -971,6 +1038,16 @@
           self.clearLongPressTimer();
           self.pinchState.active = false;
           self.dragState.down = false;
+          self.dragState.pointerId = undefined;
+          self.dragState.moved = false;
+          self.dragState.longPressFired = false;
+        });
+
+        this.input.on('gameout', function () {
+          self.clearLongPressTimer();
+          self.pinchState.active = false;
+          self.dragState.down = false;
+          self.dragState.pointerId = undefined;
           self.dragState.moved = false;
           self.dragState.longPressFired = false;
         });

@@ -1165,7 +1165,7 @@
 
   var PREFERRED_VICTORY_LABELS = Object.freeze({
     DOMINATION: '⚔️ 전투·패권 특화',
-    DIPLOMATIC: '🌟 오성 펜타곤·외교 빌드',
+    DIPLOMATIC: '🏛️ 도시국가 외교 빌드',
     FEAT: '👑 영물·보스 사냥 빌드',
     SCORE: '⏱️ 연대기 특화'
   });
@@ -1332,18 +1332,8 @@
    * @param {string|null|undefined} defenderRole
    * @returns {{ hasAdvantage: boolean, isDisadvantaged: boolean, bonusAtk: number, ignoreArmor: number }}
    */
-  function getAffinityAdvantage(attackerRole, defenderRole) {
-    if (!attackerRole || !defenderRole || !CLASS_AFFINITY[attackerRole] || !CLASS_AFFINITY[defenderRole]) {
-      return { hasAdvantage: false, isDisadvantaged: false, bonusAtk: 0, ignoreArmor: 0 };
-    }
-    var hasAdv = CLASS_AFFINITY[attackerRole] === defenderRole;
-    var isDisadv = CLASS_AFFINITY[defenderRole] === attackerRole;
-    return {
-      hasAdvantage: hasAdv,
-      isDisadvantaged: isDisadv,
-      bonusAtk: hasAdv ? AFFINITY_BONUS.bonusAtk : 0,
-      ignoreArmor: hasAdv ? AFFINITY_BONUS.ignoreArmor : 0
-    };
+  function getAffinityAdvantage(_attackerRole, _defenderRole) {
+    return { hasAdvantage: false, isDisadvantaged: false, bonusAtk: 0, ignoreArmor: 0 };
   }
 
   /**

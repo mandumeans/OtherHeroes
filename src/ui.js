@@ -431,10 +431,16 @@
     uiState.rng = T.createSeededRng(parsedSeed + ':dispatch');
     uiState.activeCityModalId = null;
     uiState.endingShownForTurnStatus = null;
+    uiState.terminalCinematicActive = false;
+    uiState.lowHpHealPrompted = false;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('blood-moon-active');
+    }
 
     var initialState = Engine.createInitialState({
       seed: parsedSeed,
-      playerClassId: heroId
+      playerClassId: heroId,
+      difficulty: uiState.selectedDifficulty || getRecommendedDifficulty()
     });
 
     uiState.gameState = initialState;
@@ -448,6 +454,14 @@
     closeEncounterModal();
     closeEndingModal();
     hideHoverTooltip();
+    var termOv = byId('terminal-cinematic-overlay');
+    if (termOv) termOv.classList.add('hidden');
+    var coalMod = byId('coalition-modal');
+    if (coalMod) coalMod.classList.add('hidden');
+    var vicWarnMod = byId('victory-warning-modal');
+    if (vicWarnMod) vicWarnMod.classList.add('hidden');
+    var chronDr = byId('chronicle-drawer');
+    if (chronDr) chronDr.classList.add('hidden');
 
     if (Audio) {
       Audio.unlock();
@@ -789,6 +803,7 @@
       stopAutoExplore();
       stopAutoTargetOrder();
       if (Audio && !meta.terminalCombat) Audio.playVictoryFanfare();
+      promoteDifficultyOnVictory(nextState.difficulty || uiState.selectedDifficulty || 'EASY');
       return;
     }
 
@@ -942,12 +957,76 @@
     }
   }
 
+  function findNearestHealDestination(state, player) {
+    var T = getTypes();
+    if (!T || !state || !player || !state.grid) return null;
+    var best = null;
+    var bestDist = 99999;
+
+    // 1. Check explored active Healing Springs
+    for (var y = 0; y < state.height; y++) {
+      for (var x = 0; x < state.width; x++) {
+        var cell = state.grid[y][x];
+        if (
+          cell &&
+          cell.fog >= T.FOG_STATES.EXPLORED &&
+          cell.tileId === T.TILE_TYPES.HEALING_SPRING &&
+          T.safeInt(cell.springCooldown, 0) <= 0
+        ) {
+          var d = Math.abs(x - player.x) + Math.abs(y - player.y);
+          if (d > 0 && d < bestDist) {
+            bestDist = d;
+            best = { kind: 'TILE', tx: x, ty: y, label: '치유의 샘' };
+          }
+        }
+      }
+    }
+
+    // 2. Check explored open City-States
+    if (Array.isArray(state.cityStates)) {
+      for (var i = 0; i < state.cityStates.length; i++) {
+        var c = state.cityStates[i];
+        if (!c || c.isRuined || c.isClosed) continue;
+        var cCell = state.grid[c.y] && state.grid[c.y][c.x];
+        if (!cCell || cCell.fog < T.FOG_STATES.EXPLORED) continue;
+        var cd = Math.abs(c.x - player.x) + Math.abs(c.y - player.y);
+        if (cd > 0 && cd < bestDist) {
+          bestDist = cd;
+          best = { kind: 'CITY', cityId: c.id, tx: c.x, ty: c.y, label: c.name || '도시국가' };
+        }
+      }
+    }
+
+    return best;
+  }
+
   function startAutoExplore() {
     var T = getTypes();
     var state = uiState.gameState;
     var player = getPlayerHero(state);
     if (!T || !state || state.status !== 'PLAYING' || !player || !player.alive) return;
     if (state.activeEncounter) return;
+
+    var lowRatio = (T.WORLD_CONFIG && T.WORLD_CONFIG.autoExploreConfig && T.WORLD_CONFIG.autoExploreConfig.lowHpStopRatio) || 0.4;
+    var isLowHp = player.hp <= Math.floor(player.maxHp * lowRatio);
+    if (isLowHp) {
+      if (uiState.lowHpHealPrompted) {
+        uiState.lowHpHealPrompted = false;
+        var healTarget = findNearestHealDestination(state, player);
+        if (healTarget) {
+          showToast('💚 가까운 ' + healTarget.label + '으로 회복 이동합니다.', 'tone-emerald');
+          startAutoTargetOrder(healTarget);
+          return;
+        }
+        showToast('주변에 밝혀진 샘·도시가 없어 휴식합니다.', 'tone-gold');
+        dispatchAction({ type: T.ACTIONS.REST });
+        return;
+      }
+      uiState.lowHpHealPrompted = true;
+      showToast('체력이 낮습니다! 한 번 더 누르면 가까운 샘·도시로 회복 이동합니다.', 'tone-crimson');
+      return;
+    }
+    uiState.lowHpHealPrompted = false;
 
     stopAutoTargetOrder();
     setTargetingPowerMode(false);
@@ -988,6 +1067,11 @@
 
     var nextP = getPlayerHero(next);
     if (next.autoExploreStopReason) {
+      if (next.autoExploreStopReason === T.AUTO_EXPLORE_STOP_REASONS.LOW_HP) {
+        uiState.lowHpHealPrompted = true;
+        stopAutoExplore('체력이 낮습니다! 한 번 더 누르면 가까운 샘·도시로 회복 이동합니다.');
+        return false;
+      }
       var reasonMsg = STOP_REASON_KO[next.autoExploreStopReason] || ('자동탐험 정지: ' + next.autoExploreStopReason);
       stopAutoExplore(reasonMsg);
       return false;
@@ -1202,6 +1286,7 @@
     if (wasActive && optionalToastMsg) {
       showToast(optionalToastMsg, tone || 'tone-gold');
     }
+    renderActionButtons();
   }
 
   function isRivalLocatableByPlayer(state, rival, T) {
@@ -2126,12 +2211,11 @@
     if (nameEl) nameEl.textContent = player.fullName || player.name;
 
     var roleLabel = T.COMBAT_ROLE_LABELS[player.combatRole] || player.combatRole;
-    var strongTarget = T.COMBAT_ROLE_LABELS[T.CLASS_AFFINITY[player.combatRole]] || '';
     var vicFocusLabel = (T.PREFERRED_VICTORY_LABELS && T.PREFERRED_VICTORY_LABELS[player.preferredVictory]) || '';
     var classRoleEl = byId('player-class-role');
     if (classRoleEl) {
       classRoleEl.textContent = player.className + ' · ' + roleLabel;
-      classRoleEl.title = player.className + ' · [' + roleLabel + '▸' + strongTarget + ']' + (vicFocusLabel ? ' · ' + vicFocusLabel : '');
+      classRoleEl.title = player.className + ' · ' + roleLabel + (vicFocusLabel ? ' · ' + vicFocusLabel : '');
     }
 
     var lvl = T.clamp(player.level, 1, 10);
@@ -2349,8 +2433,9 @@
     if (potBtn) {
       var pots = T.safeInt(player.potions, 0);
       potBtn.innerHTML = isMob
-        ? ('<span>물약</span><small>+12♥ (' + pots + '/3)</small>')
-        : ('<span>물약 [Q]</span><small>+12♥ (' + pots + '/3)</small>');
+        ? ('<span>🧪</span><small>물약 ' + pots + '/3</small>')
+        : ('<span><i class="act-ico" aria-hidden="true">🧪</i>물약 [Q]</span><small>+12♥ (' + pots + '/3)</small>');
+      potBtn.setAttribute('aria-label', '물약 사용 (' + pots + '/3)');
       potBtn.disabled = !player.alive || s.status !== 'PLAYING' || pots <= 0 || player.hp >= player.maxHp;
     }
 
@@ -2360,12 +2445,21 @@
       var tpCd = T.safeInt(player.teleportCooldown, 0);
       var tpPending = T.safeInt(player.teleportPendingTurns, 0);
       var escapeGrace = T.safeInt(player.escapeGraceTurns, 0);
-      var tpSubText = tpPending > 0
-        ? ('영창 ' + tpPending + '턴')
-        : (escapeGrace > 0
-            ? ('도주 ' + escapeGrace + '턴 · ' + tpScrolls + '/1')
-            : (tpCd > 0 ? ('대기 ' + tpCd + '턴 · ' + tpScrolls + '/1') : (tpScrolls + '/1')));
-      tpBtn.innerHTML = '<span>📜 텔레포트</span><small>' + escapeHtml(tpSubText) + '</small>';
+      var tpSubText = isMob
+        ? (tpPending > 0
+            ? ('영창' + tpPending)
+            : (escapeGrace > 0
+                ? ('도주' + escapeGrace)
+                : (tpCd > 0 ? ('대기' + tpCd) : ('텔포 ' + tpScrolls + '/1'))))
+        : (tpPending > 0
+            ? ('영창 ' + tpPending + '턴')
+            : (escapeGrace > 0
+                ? ('도주 ' + escapeGrace + '턴 · ' + tpScrolls + '/1')
+                : (tpCd > 0 ? ('대기 ' + tpCd + '턴 · ' + tpScrolls + '/1') : (tpScrolls + '/1'))));
+      tpBtn.innerHTML = isMob
+        ? ('<span>📜</span><small>' + escapeHtml(tpSubText) + '</small>')
+        : ('<span><i class="act-ico" aria-hidden="true">📜</i>텔레포트</span><small>' + escapeHtml(tpSubText) + '</small>');
+      tpBtn.setAttribute('aria-label', '텔레포트 (' + tpSubText + ')');
       tpBtn.title = '사용 후 2턴 뒤 안전한 곳으로 순간이동합니다. (초기 1개 지급, 상점 구매 불가)';
       tpBtn.disabled = !player.alive || s.status !== 'PLAYING' || tpScrolls <= 0 || tpCd > 0 || tpPending > 0;
     }
@@ -2394,12 +2488,13 @@
 
       if (isMob) {
         autoBtn.innerHTML = (uiState.isAutoExploring || uiState.autoTargetOrder)
-          ? ('<span>정지</span><small>' + escapeHtml(activeGoalText) + '</small>')
-          : ('<span>자동탐험</span>' + (previewGoal ? ('<small>' + escapeHtml(previewGoal) + '</small>') : ''));
+          ? '<span>⏹️</span><small>정지</small>'
+          : '<span>🧭</span><small>자동</small>';
+        autoBtn.setAttribute('aria-label', (uiState.isAutoExploring || uiState.autoTargetOrder) ? '자동탐험 정지' : '자동탐험');
       } else {
         autoBtn.innerHTML = (uiState.isAutoExploring || uiState.autoTargetOrder)
-          ? ('<span>탐험 정지 [O]</span><small>' + escapeHtml(activeGoalText) + '</small>')
-          : ('<span>자동탐험 [O]</span>' + (previewGoal ? ('<small>' + escapeHtml(previewGoal) + '</small>') : ''));
+          ? ('<span><i class="act-ico" aria-hidden="true">⏹️</i>탐험 정지 [O]</span><small>' + escapeHtml(activeGoalText) + '</small>')
+          : ('<span><i class="act-ico" aria-hidden="true">🧭</i>자동탐험 [O]</span>' + (previewGoal ? ('<small>' + escapeHtml(previewGoal) + '</small>') : ''));
       }
       autoBtn.classList.toggle('btn-active-pulse', Boolean(uiState.isAutoExploring || uiState.autoTargetOrder));
       autoBtn.disabled = !player.alive || s.status !== 'PLAYING';
@@ -2410,8 +2505,9 @@
       var tMeta = cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
       var restHealUi = T.safeInt(tMeta.restHeal, 2) + 1;
       restBtn.innerHTML = isMob
-        ? ('<span>휴식</span><small>+' + restHealUi + '♥</small>')
-        : ('<span>휴식 [.]</span><small>+' + restHealUi + '♥</small>');
+        ? ('<span>🏕️</span><small>휴식 +' + restHealUi + '</small>')
+        : ('<span><i class="act-ico" aria-hidden="true">🏕️</i>휴식 [.]</span><small>+' + restHealUi + '♥</small>');
+      restBtn.setAttribute('aria-label', '휴식 (+' + restHealUi + ' 체력)');
       restBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
 
@@ -2422,13 +2518,13 @@
         var shortN = (adjCity.name || '').split(' ').pop();
         cityBtn.innerHTML = isMob
           ? ('<span>' + escapeHtml(shortN) + '</span><small>외교·약탈</small>')
-          : ('<span>' + escapeHtml(shortN) + ' [E]</span><small>외교·약탈</small>');
+          : ('<span><i class="act-ico" aria-hidden="true">🏛️</i>' + escapeHtml(shortN) + ' [E]</span><small>외교·약탈</small>');
         cityBtn.disabled = false;
         cityBtn.classList.add('btn-city-ready');
       } else {
         cityBtn.innerHTML = isMob
           ? '<span>도시</span><small>인접 시</small>'
-          : '<span>도시 [E]</span><small>인접 시</small>';
+          : '<span><i class="act-ico" aria-hidden="true">🏛️</i>도시 [E]</span><small>인접 시</small>';
         cityBtn.disabled = true;
         cityBtn.classList.remove('btn-city-ready');
       }
@@ -2754,7 +2850,7 @@
       var roleText = T.COMBAT_ROLE_LABELS[h.combatRole] || '';
       var truceTurns = !isMe && player && player.truces ? T.safeInt(player.truces[h.id], 0) : 0;
       var ascMax = (T.VICTORY_CONFIG && T.VICTORY_CONFIG.FEAT && T.VICTORY_CONFIG.FEAT.ascensionTurnsRequired) || 6;
-      var prefShort = h.preferredVictory === 'DIPLOMATIC' ? '🌟펜타곤' : (h.preferredVictory === 'FEAT' ? '👑영물' : '⚔️패권');
+      var prefShort = h.preferredVictory === 'DIPLOMATIC' ? '🏛️도시외교' : (h.preferredVictory === 'FEAT' ? '👑영물' : '⚔️패권');
       var prefCls = 'vic-focus-' + String(h.preferredVictory || 'DOMINATION').toLowerCase();
       var partCnt = Array.isArray(h.relicParts) ? h.relicParts.length : 0;
       var EngForLb = getEngine();
@@ -2906,15 +3002,6 @@
       var cp = tipData.combatPreview;
       var clash = cp.clash;
       var affBadge = '';
-      if (cp.isRival) {
-        if (cp.hasAdvantage) {
-          affBadge = '<div class="aff-pill aff-win">상성 우위 (' + escapeHtml(cp.playerRoleLabel) + ' &gt; ' + escapeHtml(cp.targetRoleLabel) + '): 공격 +2 · 방어 2 무시</div>';
-        } else if (cp.isDisadvantaged) {
-          affBadge = '<div class="aff-pill aff-lose">상성 열세 (' + escapeHtml(cp.targetRoleLabel) + ' &gt; ' + escapeHtml(cp.playerRoleLabel) + '): 적 공격 +2 · 내 방어 2 무시</div>';
-        } else {
-          affBadge = '<div class="aff-pill aff-even">상성 동등 (' + escapeHtml(cp.playerRoleLabel) + ' vs ' + escapeHtml(cp.targetRoleLabel) + ')</div>';
-        }
-      }
 
       var verdict = '';
       if (clash.defenderAfter.died && clash.attackerAfter.hpLost === 0) {
@@ -3073,14 +3160,118 @@
   // MODAL 1 — HERO SELECTION & SEED START OVERLAY
   // ============================================================================
 
+  var DIFFICULTY_META = {
+    EASY: { label: '쉬움', desc: '첫 플레이 추천 · 적 능력치 완화' },
+    NORMAL: { label: '보통', desc: '표준 대륙 밸런스' },
+    HARD: { label: '어려움', desc: '강화된 라이벌과 몬스터' }
+  };
+
+  function isDifficultyUnlocked(diffId) {
+    if (diffId === 'EASY') return true;
+    try {
+      if (!window.localStorage) return false;
+      if (window.localStorage.getItem('other_heroes_secret_unlock_' + diffId) === '1') return true;
+      if (diffId === 'NORMAL') {
+        return window.localStorage.getItem('other_heroes_played_once_v1') === '1' ||
+          window.localStorage.getItem('other_heroes_won_once_v1') === '1';
+      }
+      if (diffId === 'HARD') {
+        return window.localStorage.getItem('other_heroes_won_once_v1') === '1';
+      }
+    } catch (_err) { /* ignore */ }
+    return false;
+  }
+
+  function markPlayedOnceForDifficulty() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem('other_heroes_played_once_v1', '1');
+      }
+    } catch (_err) { /* ignore */ }
+  }
+
+  function unlockDifficultySecretly(diffId) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem('other_heroes_secret_unlock_' + diffId, '1');
+      }
+    } catch (_err) { /* ignore */ }
+  }
+
+  function getRecommendedDifficulty() {
+    try {
+      var saved = window.localStorage && window.localStorage.getItem('other_heroes_rec_diff_v1');
+      if ((saved === 'EASY' || saved === 'NORMAL' || saved === 'HARD') && isDifficultyUnlocked(saved)) {
+        return saved;
+      }
+    } catch (_err) { /* ignore */ }
+    return 'EASY';
+  }
+
+  function setRecommendedDifficulty(diffId) {
+    try {
+      if (window.localStorage && (diffId === 'EASY' || diffId === 'NORMAL' || diffId === 'HARD')) {
+        window.localStorage.setItem('other_heroes_rec_diff_v1', diffId);
+      }
+    } catch (_err) { /* ignore */ }
+  }
+
+  function promoteDifficultyOnVictory(playedDiff) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem('other_heroes_won_once_v1', '1');
+        window.localStorage.setItem('other_heroes_played_once_v1', '1');
+      }
+    } catch (_err) { /* ignore */ }
+    var curRec = getRecommendedDifficulty();
+    if (playedDiff === 'EASY' && curRec === 'EASY') {
+      setRecommendedDifficulty('NORMAL');
+      showToast('🏆 쉬움 우승! 다음 판부터 [보통] 난이도가 자동 추천됩니다.', 'tone-gold');
+    } else if (playedDiff === 'NORMAL' && curRec === 'NORMAL') {
+      setRecommendedDifficulty('HARD');
+      showToast('🏆 보통 우승! 다음 판부터 [어려움] 난이도가 자동 추천됩니다.', 'tone-gold');
+    }
+  }
+
+  function renderDifficultySelector() {
+    var row = byId('difficulty-select-row');
+    var descEl = byId('difficulty-desc');
+    if (!row) return;
+    var rec = getRecommendedDifficulty();
+    if (!uiState.selectedDifficulty || !isDifficultyUnlocked(uiState.selectedDifficulty)) {
+      uiState.selectedDifficulty = rec;
+    }
+    var cur = uiState.selectedDifficulty;
+    var btns = row.querySelectorAll('.diff-btn[data-difficulty]');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var d = b.getAttribute('data-difficulty');
+      var meta = DIFFICULTY_META[d] || DIFFICULTY_META.EASY;
+      var unlocked = isDifficultyUnlocked(d);
+      var isRec = unlocked && d === rec;
+      var isSel = unlocked && d === cur;
+      b.classList.toggle('active', isSel);
+      b.classList.toggle('locked', !unlocked);
+      b.setAttribute('aria-checked', isSel ? 'true' : 'false');
+      b.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
+      b.innerHTML = (unlocked ? '' : '🔒 ') + escapeHtml(meta.label) + (isRec ? '<span class="diff-rec-tag">추천</span>' : '');
+    }
+    if (descEl) {
+      var curMeta = DIFFICULTY_META[cur] || DIFFICULTY_META.EASY;
+      descEl.textContent = curMeta.desc;
+    }
+  }
+
   function openHeroSelectModal() {
     stopAutoExplore();
     stopAutoTargetOrder();
     var modal = byId('hero-select-modal');
     if (!modal) return;
+    uiState.selectedDifficulty = getRecommendedDifficulty();
     renderHeroSelectGrid();
+    renderDifficultySelector();
     var seedInput = byId('seed-input');
-    if (seedInput && !seedInput.value) {
+    if (seedInput) {
       seedInput.value = String(Math.floor(100000 + Math.random() * 899999));
     }
     modal.classList.remove('hidden');
@@ -3104,7 +3295,6 @@
       if (selected) selectedHero = h;
       var pStyle = getAtlasSpriteStyle('spritesheet_clean', h.spriteFrame, 64);
       var roleName = T.COMBAT_ROLE_LABELS[h.combatRole] || h.combatRole;
-      var beatsRole = T.COMBAT_ROLE_LABELS[T.CLASS_AFFINITY[h.combatRole]] || '';
       var vicFocusText = (T.PREFERRED_VICTORY_LABELS && T.PREFERRED_VICTORY_LABELS[h.preferredVictory]) || '⚔️ 전투·패권 특화';
       var vicFocusCls = 'vic-focus-' + String(h.preferredVictory || 'DOMINATION').toLowerCase();
 
@@ -3115,7 +3305,7 @@
             '<div class="hpc-title-box">' +
               '<div class="hpc-title">' + escapeHtml(h.title) + '</div>' +
               '<div class="hpc-name">' + escapeHtml(h.name) + ' <small>(' + escapeHtml(h.className) + ')</small></div>' +
-              '<span class="hpc-role-tag">계통: ' + escapeHtml(roleName) + ' (▸' + escapeHtml(beatsRole) + ' 우위)</span> ' +
+              '<span class="hpc-role-tag">계통: ' + escapeHtml(roleName) + '</span> ' +
               '<span class="hpc-vic-tag ' + vicFocusCls + '">' + escapeHtml(vicFocusText) + '</span>' +
             '</div>' +
           '</div>' +
@@ -3139,7 +3329,6 @@
     if (previewEl && selectedHero) {
       var selStyle = getAtlasSpriteStyle('spritesheet_clean', selectedHero.spriteFrame, 52);
       var selRole = T.COMBAT_ROLE_LABELS[selectedHero.combatRole] || selectedHero.combatRole;
-      var selBeats = T.COMBAT_ROLE_LABELS[T.CLASS_AFFINITY[selectedHero.combatRole]] || '';
       var selVicText = (T.PREFERRED_VICTORY_LABELS && T.PREFERRED_VICTORY_LABELS[selectedHero.preferredVictory]) || '⚔️ 전투·패권 특화';
       var selVicCls = 'vic-focus-' + String(selectedHero.preferredVictory || 'DOMINATION').toLowerCase();
       previewEl.innerHTML =
@@ -3148,7 +3337,7 @@
           '<div class="hmp-title">' +
             '<div><strong>' + escapeHtml(selectedHero.fullName) + '</strong> <small>(' + escapeHtml(selectedHero.className) + ')</small></div>' +
             '<div class="hmp-tags">' +
-              '<span class="hpc-role-tag">' + escapeHtml(selRole) + '▸' + escapeHtml(selBeats) + '</span> ' +
+              '<span class="hpc-role-tag">' + escapeHtml(selRole) + '</span> ' +
               '<span class="hpc-vic-tag ' + selVicCls + '">' + escapeHtml(selVicText) + '</span>' +
             '</div>' +
           '</div>' +
@@ -3197,6 +3386,7 @@
     if (modal) modal.classList.remove('hidden');
     var Audio = getAudio();
     if (Audio) Audio.playUiClick();
+    maybeShowTutorial('city');
   }
 
   function closeCityModal() {
@@ -3460,13 +3650,6 @@
     var truceLeft = player.truces ? T.safeInt(player.truces[rival.id], 0) : 0;
 
     var affBanner = '';
-    if (affinity.hasAdvantage) {
-      affBanner = '<div class="enc-aff-banner aff-win">상성 우위 (' + escapeHtml(myRole) + ' &gt; ' + escapeHtml(rvRole) + ') · 공 +2 · 방어 2 무시</div>';
-    } else if (affinity.isDisadvantaged) {
-      affBanner = '<div class="enc-aff-banner aff-lose">상성 열세 (' + escapeHtml(rvRole) + ' &gt; ' + escapeHtml(myRole) + ') · 적 공 +2 · 방어 2 무시</div>';
-    } else {
-      affBanner = '<div class="enc-aff-banner aff-even">상성 동등 (' + escapeHtml(myRole) + ' vs ' + escapeHtml(rvRole) + ')</div>';
-    }
 
     var choiceMeta = [
       { id: 'SHARE_MAP', icon: '🗺', cls: 'btn-blue', title: '지도 교환', desc: '안개 지도 공유' },
@@ -3530,6 +3713,7 @@
       '</footer>';
 
     modal.classList.remove('hidden');
+    maybeShowTutorial('encounter');
   }
 
   function closeEncounterModal() {
@@ -3812,6 +3996,7 @@
     }
 
     modal.classList.remove('hidden');
+    maybeShowTutorial('encounter');
   }
 
   function scheduleChronicleReveal() {
@@ -4334,12 +4519,165 @@
       });
     }
 
+  function hasSeenTutorial(key) {
+    try {
+      return window.localStorage && window.localStorage.getItem('other_heroes_tut_v1_' + key) === '1';
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  function markTutorialSeen(key) {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem('other_heroes_tut_v1_' + key, '1');
+      }
+    } catch (_err) { /* ignore storage restrictions */ }
+  }
+
+  function closeTutorialOverlay() {
+    var overlay = byId('tutorial-overlay');
+    if (overlay) {
+      overlay.classList.add('hidden');
+      overlay.classList.remove('has-spotlight', 'tutorial-dock-top');
+    }
+    var Audio = getAudio();
+    if (Audio) Audio.playUiClick();
+  }
+
+  function maybeShowTutorial(key) {
+    if (!key || hasSeenTutorial(key)) return;
+    var overlay = byId('tutorial-overlay');
+    var spot = byId('tutorial-spotlight');
+    var badge = byId('tutorial-badge');
+    var title = byId('tutorial-title');
+    var body = byId('tutorial-body');
+    if (!overlay || !badge || !title || !body) return;
+
+    var isMob = isMobileViewport();
+    var targetEl = null;
+    var dockAboveBar = false;
+
+    if (key === 'map') {
+      badge.textContent = '1/3 · 첫 출정 가이드';
+      title.textContent = '지도 조작 & 버튼 사용법';
+      body.innerHTML =
+        '<p class="tutorial-lead">' +
+          (isMob
+            ? '지도를 <strong>탭</strong>하면 이동·전투·도시 입장! 타일을 <strong>길게 누르면</strong> 승패 예측을 미리 볼 수 있어요.'
+            : '지도를 <strong>클릭</strong>하면 이동·전투·도시 입장! 타일에 <strong>마우스를 올리면</strong> 승패 예측을 볼 수 있어요.') +
+        '</p>' +
+        '<ul class="tutorial-list">' +
+          '<li><span class="tutorial-ico">✨</span><div><strong>영능</strong> — 영웅 고유 스킬을 발동합니다.</div></li>' +
+          '<li><span class="tutorial-ico">⚡</span><div><strong>질주</strong> — 2칸 빠르게 이동하거나 3칸 내 적을 추격합니다.</div></li>' +
+          '<li><span class="tutorial-ico">🧪</span><div><strong>물약</strong> — 턴 소모 없이 즉시 체력을 +12 회복합니다.</div></li>' +
+          '<li><span class="tutorial-ico">🏕️</span><div><strong>휴식</strong> — 1턴 쉬고 지형에 따라 체력을 회복합니다.</div></li>' +
+          '<li><span class="tutorial-ico">📜</span><div><strong>텔포</strong> — 2턴 뒤 안전한 곳으로 탈출합니다. (1회용)</div></li>' +
+          '<li><span class="tutorial-ico">🧭</span><div><strong>자동</strong> — 미탐사 지역으로 자동 이동합니다. (다시 누르면 정지)</div></li>' +
+        '</ul>';
+      targetEl = byId('action-grid');
+      dockAboveBar = isMob;
+    } else if (key === 'city') {
+      badge.textContent = '2/3 · 도시국가 가이드';
+      title.textContent = '도시국가 이용 방법';
+      body.innerHTML =
+        '<p class="tutorial-lead">도시국가와 <strong>동맹(종주국)</strong>을 맺거나, 과감히 <strong>약탈</strong>해 성장할 수 있어요.</p>' +
+        '<ul class="tutorial-list">' +
+          '<li><span class="tutorial-ico">🤝</span><div><strong>외교 · 퀘스트</strong> — 우호도를 올려 <strong>종주국</strong>이 되면 대륙 전역에 영구 혜택을 받습니다. (5곳 달성 시 승리!)</div></li>' +
+          '<li><span class="tutorial-ico">🛒</span><div><strong>상점 · 치유</strong> — 골드로 물약과 전투 무구를 구매하거나 체력을 회복합니다.</div></li>' +
+          '<li><span class="tutorial-ico">🔥</span><div><strong>약탈</strong> — 막대한 골드와 전리품을 얻지만 <strong>현상금(악명)</strong>이 올라 다른 영웅들의 표적이 됩니다.</div></li>' +
+        '</ul>';
+      targetEl = null;
+    } else if (key === 'encounter') {
+      badge.textContent = '3/3 · 라이벌 조우 가이드';
+      title.textContent = '다른 영웅과 마주쳤을 때';
+      body.innerHTML =
+        '<p class="tutorial-lead">대륙의 AI 영웅들도 각자 승리를 노립니다. 상황에 맞는 외교·전투를 선택하세요.</p>' +
+        '<ul class="tutorial-list">' +
+          '<li><span class="tutorial-ico">🗺️</span><div><strong>지도 교환</strong> — 서로 밝혀낸 대륙 시야를 공유합니다.</div></li>' +
+          '<li><span class="tutorial-ico">🤝</span><div><strong>거래 · 임시 동맹</strong> — 물품을 거래하거나 잠시 적대하지 않고 협력합니다.</div></li>' +
+          '<li><span class="tutorial-ico">⚔️</span><div><strong>결투 · 약탈</strong> — 1:1 승부로 상대를 제압하고 골드와 영물을 빼앗습니다.</div></li>' +
+          '<li><span class="tutorial-ico">🚶</span><div><strong>지나가기</strong> — 충돌 없이 안전하게 헤어집니다.</div></li>' +
+        '</ul>';
+      targetEl = null;
+    } else {
+      return;
+    }
+
+    markTutorialSeen(key);
+    overlay.classList.toggle('tutorial-dock-top', dockAboveBar);
+
+    if (spot && targetEl) {
+      var rect = targetEl.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        spot.style.top = Math.max(2, rect.top - 4) + 'px';
+        spot.style.left = Math.max(2, rect.left - 4) + 'px';
+        spot.style.width = (rect.width + 8) + 'px';
+        spot.style.height = (rect.height + 8) + 'px';
+        overlay.classList.add('has-spotlight');
+      } else {
+        overlay.classList.remove('has-spotlight');
+      }
+    } else {
+      overlay.classList.remove('has-spotlight');
+    }
+
+    overlay.classList.remove('hidden');
+  }
+
     var startExpBtn = byId('btn-start-expedition');
     if (startExpBtn) {
       startExpBtn.addEventListener('click', function () {
         var seedInput = byId('seed-input');
         var seedVal = seedInput ? seedInput.value : '';
+        markPlayedOnceForDifficulty();
         startNewContinent(uiState.selectedHeroClassId, seedVal);
+        maybeShowTutorial('map');
+      });
+    }
+
+    var diffRow = byId('difficulty-select-row');
+    var secretDiffTapKey = '';
+    var secretDiffTapCount = 0;
+    if (diffRow) {
+      diffRow.addEventListener('click', function (e) {
+        var btn = e.target.closest('.diff-btn[data-difficulty]');
+        if (!btn) return;
+        var diffId = btn.getAttribute('data-difficulty') || 'EASY';
+        var Audio = getAudio();
+        if (!isDifficultyUnlocked(diffId)) {
+          if (secretDiffTapKey === diffId) {
+            secretDiffTapCount += 1;
+          } else {
+            secretDiffTapKey = diffId;
+            secretDiffTapCount = 1;
+          }
+          if (secretDiffTapCount >= 5) {
+            secretDiffTapKey = '';
+            secretDiffTapCount = 0;
+            unlockDifficultySecretly(diffId);
+            uiState.selectedDifficulty = diffId;
+            renderDifficultySelector();
+            if (Audio) Audio.playUiClick();
+          }
+          return;
+        }
+        secretDiffTapKey = '';
+        secretDiffTapCount = 0;
+        uiState.selectedDifficulty = diffId;
+        renderDifficultySelector();
+        if (Audio) Audio.playUiClick();
+      });
+    }
+
+    var tutOkBtn = byId('btn-tutorial-ok');
+    var tutCloseBtn = byId('btn-tutorial-close');
+    var tutOverlay = byId('tutorial-overlay');
+    if (tutOkBtn) tutOkBtn.addEventListener('click', closeTutorialOverlay);
+    if (tutCloseBtn) tutCloseBtn.addEventListener('click', closeTutorialOverlay);
+    if (tutOverlay) {
+      tutOverlay.addEventListener('click', function (e) {
+        if (e.target === tutOverlay) closeTutorialOverlay();
       });
     }
 
