@@ -565,11 +565,11 @@
       source: 'BOSS_DUNGEON',
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
-      atk: 5,
+      atk: 6,
       maxArmor: 1,
-      maxHp: 4,
+      maxHp: 6,
       keywords: Object.freeze([KEYWORDS.PIERCE]),
-      description: '공격력 +5, 최대 방어도 +1, 최대체력 +4, 관통 부여.'
+      description: '공격력 +6, 최대 방어도 +1, 최대체력 +6, 관통 부여.'
     }),
     Object.freeze({
       id: 'relic_aegis_crown',
@@ -577,12 +577,12 @@
       source: 'BOSS_DUNGEON',
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
-      atk: 3,
+      atk: 4,
       maxArmor: 3,
-      maxHp: 6,
+      maxHp: 8,
       keywords: Object.freeze([KEYWORDS.DIVINE_SHIELD]),
       shieldRefreshTurns: 6,
-      description: '공격력 +3, 최대 방어도 +3, 최대체력 +6, 보호막(6턴마다 재충전) 부여.'
+      description: '공격력 +4, 최대 방어도 +3, 최대체력 +8, 보호막(6턴마다 재충전) 부여.'
     }),
     Object.freeze({
       id: 'relic_abyss_reaver',
@@ -590,11 +590,11 @@
       source: 'BOSS_DUNGEON',
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
-      atk: 4,
+      atk: 5,
       maxArmor: 2,
-      maxHp: 4,
+      maxHp: 6,
       keywords: Object.freeze([KEYWORDS.LIFESTEAL]),
-      description: '공격력 +4, 최대 방어도 +2, 최대체력 +4, 흡혈 부여.'
+      description: '공격력 +5, 최대 방어도 +2, 최대체력 +6, 흡혈 부여.'
     }),
     Object.freeze({
       id: 'relic_storm_blade',
@@ -602,11 +602,11 @@
       source: 'INITIAL_ALTAR',
       descentTurn: 1,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
-      atk: 4,
+      atk: 2,
       maxArmor: 1,
       maxHp: 2,
       keywords: Object.freeze([KEYWORDS.FIRST_STRIKE]),
-      description: '공격력 +4, 최대 방어도 +1, 최대체력 +2, 선제타격 부여.'
+      description: '[초반 제단] 공격력 +2, 최대 방어도 +1, 최대체력 +2, 선제타격 부여.'
     }),
     Object.freeze({
       id: 'relic_titan_regalia',
@@ -615,12 +615,12 @@
       descentTurn: 130,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
       extFrame: SPRITE_EXT_FRAMES.RELIC_TITAN_ORB,
-      atk: 3,
-      maxArmor: 2,
-      maxHp: 6,
+      atk: 6,
+      maxArmor: 3,
+      maxHp: 12,
       keywords: Object.freeze([KEYWORDS.DIVINE_SHIELD]),
       shieldRefreshTurns: 8,
-      description: '[130턴 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 보호막(8턴마다 재충전) 부여.'
+      description: '[130턴 강림] 공격력 +6, 최대 방어도 +3, 최대체력 +12, 보호막(8턴마다 재충전) 부여.'
     }),
     Object.freeze({
       id: 'relic_crimson_grail',
@@ -629,11 +629,11 @@
       descentTurn: 50,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
       extFrame: SPRITE_EXT_FRAMES.RELIC_CRIMSON_GRAIL,
-      atk: 3,
+      atk: 4,
       maxArmor: 2,
-      maxHp: 6,
+      maxHp: 8,
       keywords: Object.freeze([KEYWORDS.LIFESTEAL]),
-      description: '[50턴 강림] 공격력 +3, 최대 방어도 +2, 최대체력 +6, 흡혈 부여.'
+      description: '[50턴 강림] 공격력 +4, 최대 방어도 +2, 최대체력 +8, 흡혈 부여.'
     }),
     Object.freeze({
       id: 'relic_void_spear',
@@ -642,11 +642,11 @@
       descentTurn: 90,
       spriteFrame: SPRITE_FRAMES.RELIC_SWORD,
       extFrame: SPRITE_EXT_FRAMES.RELIC_VOID_SPEAR,
-      atk: 5,
-      maxArmor: 1,
-      maxHp: 2,
+      atk: 7,
+      maxArmor: 2,
+      maxHp: 6,
       keywords: Object.freeze([KEYWORDS.PIERCE, KEYWORDS.FIRST_STRIKE]),
-      description: '[90턴 강림] 공격력 +5, 최대 방어도 +1, 최대체력 +2, 관통 및 선제타격 부여.'
+      description: '[90턴 강림] 공격력 +7, 최대 방어도 +2, 최대체력 +6, 관통 및 선제타격 부여.'
     }),
     Object.freeze({
       id: 'relic_sovereign_diadem',
@@ -654,11 +654,11 @@
       source: 'VAULT_GUARD',
       descentTurn: 0,
       spriteFrame: SPRITE_FRAMES.RELIC_CROWN,
-      atk: 4,
+      atk: 6,
       maxArmor: 2,
-      maxHp: 8,
+      maxHp: 10,
       keywords: Object.freeze([KEYWORDS.FIRST_STRIKE, KEYWORDS.LIFESTEAL]),
-      description: '[제국 비고 수호] 공격력 +4, 최대 방어도 +2, 최대체력 +8, 선제타격 및 흡혈 부여.'
+      description: '[제국 비고 수호] 공격력 +6, 최대 방어도 +2, 최대체력 +10, 선제타격 및 흡혈 부여.'
     })
   ]);
 
@@ -1342,6 +1342,12 @@
    * @param {Array<Object|string>} equipments
    * @returns {{ atkBonus: number, maxArmorBonus: number, maxHpBonus: number, equippedGear: Object|null }}
    */
+  function applyLogDiminishing(raw, linearThreshold, logFactor) {
+    var v = Math.max(0, safeInt(raw, 0));
+    if (v <= linearThreshold) return v;
+    return linearThreshold + Math.floor(Math.log2(1 + (v - linearThreshold)) * logFactor);
+  }
+
   function computeEquipmentBonuses(equipments) {
     if (!Array.isArray(equipments) || equipments.length === 0) {
       return { atkBonus: 0, maxArmorBonus: 0, maxHpBonus: 0, equippedGear: null };
@@ -1366,9 +1372,9 @@
     }
 
     return {
-      atkBonus: clamp(rawAtk, 0, COMBAT_RULES.gearBonusCaps.atk),
-      maxArmorBonus: clamp(rawArmor, 0, COMBAT_RULES.gearBonusCaps.maxArmor),
-      maxHpBonus: clamp(rawHp, 0, COMBAT_RULES.gearBonusCaps.maxHp),
+      atkBonus: applyLogDiminishing(rawAtk, 6, 2.5),
+      maxArmorBonus: applyLogDiminishing(rawArmor, 3, 1.2),
+      maxHpBonus: applyLogDiminishing(rawHp, 12, 5.0),
       equippedGear: bestGear
     };
   }

@@ -3643,13 +3643,6 @@
             '<small>+12♥ (' + player.potions + '/3)</small>' +
           '</button>' +
           (function () {
-            var curGear = T.computeEquipmentBonuses(player.equipments);
-            var gCaps = T.COMBAT_RULES.gearBonusCaps;
-            var gearMaxed = (
-              curGear.atkBonus >= gCaps.atk &&
-              curGear.maxArmorBonus >= gCaps.maxArmor &&
-              curGear.maxHpBonus >= gCaps.maxHp
-            );
             var shopGear = city.shopGearId && T.GEAR_BY_ID[city.shopGearId];
             var statParts = [];
             if (shopGear) {
@@ -3657,12 +3650,9 @@
               if (shopGear.maxArmor) statParts.push('방+' + shopGear.maxArmor);
               if (shopGear.maxHp) statParts.push('체+' + shopGear.maxHp);
             }
-            var gearLabel = gearMaxed ? '장비 상한 달성' : ('장비 (' + gearCost + 'G)');
-            var gearSub = gearMaxed
-              ? ('최대 공+' + gCaps.atk + ' 방+' + gCaps.maxArmor + ' 체+' + gCaps.maxHp)
-              : (shopGear ? (shopGear.name + ' · ' + statParts.join(' ')) : '누적 무구');
-            return '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + ((player.gold < gearCost || gearMaxed) ? 'disabled' : '') + '>' +
-              '<strong>' + gearLabel + '</strong>' +
+            var gearSub = shopGear ? (shopGear.name + ' · ' + statParts.join(' ')) : '누적 무구';
+            return '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
+              '<strong>장비 (' + gearCost + 'G)</strong>' +
               '<small>' + gearSub + '</small>' +
             '</button>';
           })() +

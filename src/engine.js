@@ -3156,15 +3156,6 @@
     }
 
     if (subAction === Types.CITY_SUB_ACTIONS.BUY_GEAR) {
-      var curGearBonuses = Types.computeEquipmentBonuses(hero.equipments);
-      var caps = Types.COMBAT_RULES.gearBonusCaps;
-      if (
-        curGearBonuses.atkBonus >= caps.atk &&
-        curGearBonuses.maxArmorBonus >= caps.maxArmor &&
-        curGearBonuses.maxHpBonus >= caps.maxHp
-      ) {
-        return false;
-      }
       var chosenGear = (gearId && Types.GEAR_BY_ID[gearId]) || Types.GEAR_BY_ID[city.shopGearId] || rollGearDrop(2, rng);
       var baseCost = gearId && Types.GEAR_BY_ID[gearId]
         ? chosenGear.price
