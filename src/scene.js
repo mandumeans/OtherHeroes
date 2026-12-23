@@ -3237,7 +3237,7 @@
     var initH = (parentEl && parentEl.clientHeight) ? parentEl.clientHeight : 700;
 
     var config = {
-      type: Phaser.AUTO,
+      type: Phaser.CANVAS,
       parent: containerId,
       width: Math.max(320, initW),
       height: Math.max(320, initH),
