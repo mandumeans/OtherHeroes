@@ -1071,6 +1071,13 @@
       }
     }
 
+    if (hero.isPlayer && state && state.difficulty) {
+      var diffXpScale = getDifficultyPreset(state.difficulty).playerXpScale || 1.0;
+      if (diffXpScale !== 1.0) {
+        xpDelta = Math.max(1, Math.round(xpDelta * diffXpScale));
+      }
+    }
+
     hero.xp = Math.max(0, Types.safeInt(hero.xp, 0) + xpDelta);
 
     var newLevel = Types.getLevelForXp(hero.xp);
@@ -1330,9 +1337,48 @@
   // ============================================================================
 
   var DIFFICULTY_PRESETS = {
-    EASY: { id: 'EASY', label: '쉬움', rivalAtkDelta: -1, rivalHpScale: 0.85, monsterAtkScale: 0.85, monsterHpScale: 0.85 },
-    NORMAL: { id: 'NORMAL', label: '보통', rivalAtkDelta: 0, rivalHpScale: 1.0, monsterAtkScale: 1.0, monsterHpScale: 1.0 },
-    HARD: { id: 'HARD', label: '어려움', rivalAtkDelta: 1, rivalHpScale: 1.15, monsterAtkScale: 1.15, monsterHpScale: 1.15 }
+    EASY: {
+      id: 'EASY',
+      label: '쉬움',
+      rivalAtkDelta: -2,
+      rivalHpScale: 0.72,
+      monsterAtkScale: 0.7,
+      monsterHpScale: 0.72,
+      monsterArmorDelta: -1,
+      playerAtkDelta: 1,
+      playerHpBonus: 6,
+      playerBonusGold: 40,
+      playerBonusPotions: 2,
+      playerXpScale: 1.25
+    },
+    NORMAL: {
+      id: 'NORMAL',
+      label: '보통',
+      rivalAtkDelta: 0,
+      rivalHpScale: 1.0,
+      monsterAtkScale: 1.0,
+      monsterHpScale: 1.0,
+      monsterArmorDelta: 0,
+      playerAtkDelta: 0,
+      playerHpBonus: 0,
+      playerBonusGold: 0,
+      playerBonusPotions: 0,
+      playerXpScale: 1.0
+    },
+    HARD: {
+      id: 'HARD',
+      label: '어려움',
+      rivalAtkDelta: 1,
+      rivalHpScale: 1.15,
+      monsterAtkScale: 1.15,
+      monsterHpScale: 1.15,
+      monsterArmorDelta: 0,
+      playerAtkDelta: 0,
+      playerHpBonus: 0,
+      playerBonusGold: 0,
+      playerBonusPotions: 0,
+      playerXpScale: 1.0
+    }
   };
 
   function getDifficultyPreset(diffId) {
@@ -1345,6 +1391,7 @@
     var diff = getDifficultyPreset(state && state.difficulty);
     var scaledAtk = Math.max(1, Math.round(tpl.atk * diff.monsterAtkScale));
     var scaledMaxHp = Math.max(4, Math.round(tpl.maxHp * diff.monsterHpScale));
+    var scaledMaxArmor = Math.max(0, Types.safeInt(tpl.maxArmor, 0) + Types.safeInt(diff.monsterArmorDelta, 0));
     var hasShield = Array.isArray(tpl.keywords) && tpl.keywords.indexOf(Types.KEYWORDS.DIVINE_SHIELD) !== -1;
     return {
       id: (extra && extra.id) || (templateKey + '_' + state.nextEntitySeq),
@@ -1362,8 +1409,8 @@
       x: x,
       y: y,
       atk: scaledAtk,
-      armor: tpl.maxArmor,
-      maxArmor: tpl.maxArmor,
+      armor: scaledMaxArmor,
+      maxArmor: scaledMaxArmor,
       hp: scaledMaxHp,
       maxHp: scaledMaxHp,
       shield: hasShield,
@@ -1661,8 +1708,18 @@
       var sp = heroSpawns[hIdx];
       connectivityAnchors.push(sp);
       var isPlayer = hDef.id === playerClassId;
-      var scaledHeroAtk = isPlayer ? hDef.baseAtk : Math.max(2, hDef.baseAtk + diffPreset.rivalAtkDelta);
-      var scaledHeroMaxHp = isPlayer ? hDef.baseMaxHp : Math.max(12, Math.round(hDef.baseMaxHp * diffPreset.rivalHpScale));
+      var scaledHeroAtk = isPlayer
+        ? Math.max(2, hDef.baseAtk + Types.safeInt(diffPreset.playerAtkDelta, 0))
+        : Math.max(2, hDef.baseAtk + diffPreset.rivalAtkDelta);
+      var scaledHeroMaxHp = isPlayer
+        ? Math.max(12, hDef.baseMaxHp + Types.safeInt(diffPreset.playerHpBonus, 0))
+        : Math.max(12, Math.round(hDef.baseMaxHp * diffPreset.rivalHpScale));
+      var startGold = isPlayer
+        ? hDef.startGold + Types.safeInt(diffPreset.playerBonusGold, 0)
+        : hDef.startGold;
+      var startPotions = isPlayer
+        ? Math.min(Types.PROGRESSION.potions.maxPotions, Types.PROGRESSION.potions.startPotions + Types.safeInt(diffPreset.playerBonusPotions, 0))
+        : Types.PROGRESSION.potions.startPotions;
 
       var heroObj = {
         id: hDef.id,
@@ -1700,8 +1757,8 @@
         innateKeywords: [],
         keywords: [],
         visionRadius: hDef.visionRadius,
-        gold: hDef.startGold,
-        potions: Types.PROGRESSION.potions.startPotions,
+        gold: startGold,
+        potions: startPotions,
         notoriety: 0,
         equipments: [],
         equippedGear: null,
@@ -2249,9 +2306,10 @@
 
     // 3. Check Healing Spring
     if (cell.tileId === Types.TILE_TYPES.HEALING_SPRING && Types.safeInt(cell.springCooldown, 0) <= 0) {
-      if (hero.hp < hero.maxHp) {
-        var healAmt = Math.max(3, Math.ceil(hero.maxHp * Types.WORLD_CONFIG.healingSpringConfig.healMaxHpPercent));
+      if (hero.hp < hero.maxHp || hero.armor < hero.maxArmor) {
+        var healAmt = Math.max(5, Math.ceil(hero.maxHp * Types.WORLD_CONFIG.healingSpringConfig.healMaxHpPercent));
         hero.hp = Types.clamp(hero.hp + healAmt, 1, hero.maxHp);
+        hero.armor = hero.maxArmor;
         var spCell = mutateTile(state, x, y);
         spCell.springCooldown = Types.WORLD_CONFIG.healingSpringConfig.cooldownTurns;
         spCell.trace = state.turn + '턴 · ' + hero.name + '이(가) 치유의 샘물로 회복함';
@@ -2262,9 +2320,10 @@
     var city = getCityAt(state, x, y);
     if (city && !city.isRuined) {
       if (city.suzerainId === hero.id) {
-        hero.hp = Types.clamp(hero.hp + Math.ceil(hero.maxHp * 0.3), 1, hero.maxHp);
+        hero.hp = Types.clamp(hero.hp + Math.ceil(hero.maxHp * 0.5), 1, hero.maxHp);
+        hero.armor = hero.maxArmor;
       } else if (Types.safeInt(city.favorByHero[hero.id], 0) >= 25) {
-        hero.hp = Types.clamp(hero.hp + 2, 1, hero.maxHp);
+        hero.hp = Types.clamp(hero.hp + 5, 1, hero.maxHp);
       }
     }
 
@@ -3097,6 +3156,15 @@
     }
 
     if (subAction === Types.CITY_SUB_ACTIONS.BUY_GEAR) {
+      var curGearBonuses = Types.computeEquipmentBonuses(hero.equipments);
+      var caps = Types.COMBAT_RULES.gearBonusCaps;
+      if (
+        curGearBonuses.atkBonus >= caps.atk &&
+        curGearBonuses.maxArmorBonus >= caps.maxArmor &&
+        curGearBonuses.maxHpBonus >= caps.maxHp
+      ) {
+        return false;
+      }
       var chosenGear = (gearId && Types.GEAR_BY_ID[gearId]) || Types.GEAR_BY_ID[city.shopGearId] || rollGearDrop(2, rng);
       var baseCost = gearId && Types.GEAR_BY_ID[gearId]
         ? chosenGear.price
@@ -3595,22 +3663,8 @@
       }
     }
 
-    // Check visible dangerous monsters within close range — stop ONLY ONCE per monster ID!
-    for (var m = 0; m < state.monsters.length; m++) {
-      var mon = state.monsters[m];
-      if (mon.hp <= 0) continue;
-      if (
-        state.grid[mon.y][mon.x].fog === Types.FOG_STATES.VISIBLE &&
-        Types.chebyshevDist(player.x, player.y, mon.x, mon.y) <= 3 &&
-        isEnemyDangerousToPlayer(player, mon)
-      ) {
-        var mKey = 'danger_' + mon.id;
-        if (!player.autoExploreNotifiedPois[mKey]) {
-          markVisibleDangerousMonstersNotified(state, player);
-          return Types.AUTO_EXPLORE_STOP_REASONS.DANGEROUS_ENEMY_SPOTTED;
-        }
-      }
-    }
+    // Dangerous monsters are already avoided by auto-explore pathfinding; mark as seen without interrupting flow!
+    markVisibleDangerousMonstersNotified(state, player);
 
     return null;
   }
@@ -3649,22 +3703,10 @@
         }
       }
     }
-    for (var m = 0; m < state.monsters.length; m++) {
-      var mon = state.monsters[m];
-      if (mon.hp > 0 && mon.category === 'WORLD_BOSS' && Types.manhattanDist(player.x, player.y, mon.x, mon.y) <= 2) {
-        if (!canSafelyAutoSlayMonster(player, mon)) {
-          var bKey = 'boss_' + mon.id;
-          var dBossKey = 'danger_' + mon.id;
-          if (!player.autoExploreNotifiedPois[bKey] && !player.autoExploreNotifiedPois[dBossKey]) {
-            player.autoExploreNotifiedPois[bKey] = 1;
-            player.autoExploreNotifiedPois[dBossKey] = 1;
-            return Types.AUTO_EXPLORE_STOP_REASONS.ADJACENT_CITY_OR_BOSS;
-          }
-        }
-      }
-    }
+    // Boss dungeons & dangerous monsters are avoided automatically by pathfinding — do not break auto-explore flow!
+    markVisibleDangerousMonstersNotified(state, player);
 
-    // Newly spotted Rival (once per sighting) or Dangerous Enemy (once per monster permanently!)
+    // Newly spotted Rival (once per sighting)
     for (var h = 0; h < state.heroes.length; h++) {
       var rv = state.heroes[h];
       if (!rv.alive || rv.isPlayer) continue;
@@ -3677,22 +3719,6 @@
         if (!player.autoExploreNotifiedPois[rvKey]) {
           markVisibleRivalsNotified(state, player);
           return Types.AUTO_EXPLORE_STOP_REASONS.RIVAL_SPOTTED;
-        }
-      }
-    }
-
-    for (var m2 = 0; m2 < state.monsters.length; m2++) {
-      var mon2 = state.monsters[m2];
-      if (mon2.hp <= 0) continue;
-      if (
-        state.grid[mon2.y][mon2.x].fog === Types.FOG_STATES.VISIBLE &&
-        Types.chebyshevDist(player.x, player.y, mon2.x, mon2.y) <= 3 &&
-        isEnemyDangerousToPlayer(player, mon2)
-      ) {
-        var dKey = 'danger_' + mon2.id;
-        if (!player.autoExploreNotifiedPois[dKey]) {
-          markVisibleDangerousMonstersNotified(state, player);
-          return Types.AUTO_EXPLORE_STOP_REASONS.DANGEROUS_ENEMY_SPOTTED;
         }
       }
     }
@@ -4170,6 +4196,52 @@
       state.autoExploreGoal = null;
       state.autoExploreStopReason = Types.AUTO_EXPLORE_STOP_REASONS.NO_MORE_TARGETS;
       return false;
+    }
+
+    // Hero Power Timing Assist: pause right before bumping a monster (or within ranged strike range) when combat Hero Power is ready
+    if (player.heroPower && Types.safeInt(player.powerCooldown, 0) <= 0) {
+      var hpType = player.heroPower.effectType;
+      var isPreCombatBuff = (
+        hpType === 'AMBUSH_BUFF' ||
+        hpType === 'SELF_COST_BUFF' ||
+        hpType === 'LIFESTEAL_AND_GROW' ||
+        hpType === 'SHIELD_AND_HEAL' ||
+        hpType === 'REVEAL_AND_SNIPE'
+      );
+      var nextTileMon = getMonsterAt(state, player.x + step.dx, player.y + step.dy);
+      if (isPreCombatBuff && nextTileMon && nextTileMon.hp > 0 && !player.tempBuff) {
+        var canUsePower = true;
+        if (hpType === 'SELF_COST_BUFF' && player.hp <= 2) canUsePower = false;
+        if (hpType === 'SHIELD_AND_HEAL' && player.shield) canUsePower = false;
+        var hpMonKey = 'hero_power_mon_' + nextTileMon.id;
+        if (canUsePower && !player.autoExploreNotifiedPois[hpMonKey]) {
+          player.autoExploreNotifiedPois[hpMonKey] = 1;
+          state.autoExploreGoal = nextTileMon.name + ' 앞 · 영능 대기';
+          state.autoExploreStopReason = Types.AUTO_EXPLORE_STOP_REASONS.HERO_POWER_READY;
+          return false;
+        }
+      } else if (hpType === 'RANGED_ARCANE_STRIKE') {
+        var rRange = Types.safeInt(player.heroPower.range, 3);
+        var rangedTarget = null;
+        for (var rm = 0; rm < state.monsters.length; rm++) {
+          var candMon = state.monsters[rm];
+          if (!candMon || candMon.hp <= 0) continue;
+          if (
+            state.grid[candMon.y][candMon.x].fog === Types.FOG_STATES.VISIBLE &&
+            Types.manhattanDistToEntity(player.x, player.y, candMon) <= rRange &&
+            !player.autoExploreNotifiedPois['hero_power_mon_' + candMon.id]
+          ) {
+            rangedTarget = candMon;
+            break;
+          }
+        }
+        if (rangedTarget) {
+          player.autoExploreNotifiedPois['hero_power_mon_' + rangedTarget.id] = 1;
+          state.autoExploreGoal = rangedTarget.name + ' 사거리 · 영능 대기';
+          state.autoExploreStopReason = Types.AUTO_EXPLORE_STOP_REASONS.HERO_POWER_READY;
+          return false;
+        }
+      }
     }
 
     state.lastAutoPos = { x: player.x, y: player.y };

@@ -24,7 +24,8 @@
     ENCOUNTER_TRIGGERED: '라이벌 조우',
     ADJACENT_CITY_OR_BOSS: '도시·보스 던전 인접',
     SPIRIT_RELIC_ADJACENT: '영물 제단 인접',
-    LOW_HP: '체력 40% 이하 — 탐험 중지',
+    HERO_POWER_READY: '영웅 능력 사용 타이밍 — [Space]로 발동하세요',
+    LOW_HP: '체력 28% 이하 — 탐험 중지',
     NO_MORE_TARGETS: '미탐사 지형 없음'
   };
 
@@ -871,6 +872,49 @@
       if (Audio) Audio.playEncounterAlert();
     }
 
+    // Auto-open City-State Modal when stepping onto a town/city tile
+    if (
+      nextPlayer &&
+      prevPlayer &&
+      nextPlayer.alive &&
+      !nextState.activeEncounter &&
+      (nextPlayer.x !== prevPlayer.x || nextPlayer.y !== prevPlayer.y) &&
+      Array.isArray(nextState.cityStates)
+    ) {
+      for (var ec = 0; ec < nextState.cityStates.length; ec++) {
+        var enteredCity = nextState.cityStates[ec];
+        if (
+          enteredCity &&
+          !enteredCity.isRuined &&
+          !enteredCity.isClosed &&
+          enteredCity.x === nextPlayer.x &&
+          enteredCity.y === nextPlayer.y
+        ) {
+          stopAutoExplore();
+          stopAutoTargetOrder();
+          openCityModal(enteredCity.id);
+          break;
+        }
+      }
+    }
+
+    // Low HP Recovery Guide Popup (triggers once when dropping <= 35% HP, resets when recovered >= 50%)
+    if (nextPlayer && nextPlayer.alive && nextState.status === 'PLAYING') {
+      var hpRatioNow = nextPlayer.hp / Math.max(1, nextPlayer.maxHp);
+      if (hpRatioNow >= 0.5) {
+        uiState.lowHpPopupShown = false;
+      } else if (
+        hpRatioNow <= 0.35 &&
+        !uiState.lowHpPopupShown &&
+        !nextState.activeEncounter &&
+        !isAnyBlockingModalOpen()
+      ) {
+        uiState.lowHpPopupShown = true;
+        stopAutoExplore();
+        openLowHpModal(nextState);
+      }
+    }
+
     // World Broadcast Fanfare & Auto-Explore Safety Pause for major continental warnings
     var nextBroadcasts = Array.isArray(nextState.broadcasts) ? nextState.broadcasts : [];
     if (nextBroadcasts.length > meta.prevBroadcastLen) {
@@ -885,19 +929,8 @@
             Audio.playWorldBroadcast();
             playedWarningFanfare = true;
           }
-          var isRivalWarning = nextPlayer && bItem.actorId && bItem.actorId !== nextPlayer.id;
-          if (isRivalWarning && (bMsg.indexOf('임박') !== -1 || bMsg.indexOf('개시') !== -1)) {
-            if (uiState.isAutoExploring) {
-              stopAutoExplore(bMsg);
-            } else {
-              showToast(bMsg, 'tone-crimson');
-            }
-          } else {
-            showToast(bMsg, 'tone-crimson');
-          }
+          showToast(bMsg, 'tone-crimson');
         } else if (bCat === 'DRAGON_SOUL') {
-          stopAutoExplore();
-          stopAutoTargetOrder();
           showToast('⚠️ ' + bMsg, 'tone-crimson');
           var isSlainThisTurn = Boolean(
             nextState.centralRaid &&
@@ -1070,6 +1103,11 @@
       if (next.autoExploreStopReason === T.AUTO_EXPLORE_STOP_REASONS.LOW_HP) {
         uiState.lowHpHealPrompted = true;
         stopAutoExplore('체력이 낮습니다! 한 번 더 누르면 가까운 샘·도시로 회복 이동합니다.');
+        return false;
+      }
+      if (next.autoExploreStopReason === T.AUTO_EXPLORE_STOP_REASONS.HERO_POWER_READY) {
+        var hpName = (nextP && nextP.heroPower && nextP.heroPower.name) ? nextP.heroPower.name : '영웅 능력';
+        stopAutoExplore('⚡ [' + hpName + '] 사용 가능! [Space]로 발동 후 공격하거나 [O]로 계속 진행하세요.');
         return false;
       }
       var reasonMsg = STOP_REASON_KO[next.autoExploreStopReason] || ('자동탐험 정지: ' + next.autoExploreStopReason);
@@ -1755,13 +1793,52 @@
     var encModal = byId('encounter-modal');
     var endModal = byId('ending-modal');
     var victoryWarningModal = byId('victory-warning-modal');
+    var lowHpModal = byId('low-hp-modal');
     return Boolean(
       (heroModal && !heroModal.classList.contains('hidden')) ||
       (cityModal && !cityModal.classList.contains('hidden')) ||
       (encModal && !encModal.classList.contains('hidden')) ||
       (endModal && !endModal.classList.contains('hidden')) ||
-      (victoryWarningModal && !victoryWarningModal.classList.contains('hidden'))
+      (victoryWarningModal && !victoryWarningModal.classList.contains('hidden')) ||
+      (lowHpModal && !lowHpModal.classList.contains('hidden'))
     );
+  }
+
+  function openLowHpModal(state) {
+    var s = state || uiState.gameState;
+    var player = getPlayerHero(s);
+    var modal = byId('low-hp-modal');
+    var body = byId('low-hp-modal-body');
+    if (!modal || !body || !player) return;
+
+    var potions = Math.max(0, player.potions || 0);
+    var healTarget = findNearestHealDestination(s, player);
+    var healMoveBtn = byId('btn-low-hp-heal-move');
+    var potionBtn = byId('btn-low-hp-potion');
+
+    body.innerHTML =
+      '<p style="margin:0 0 10px;line-height:1.55;">현재 체력이 <strong>❤️ ' + player.hp + ' / ' + player.maxHp + '</strong>로 위험합니다! 무리하게 전투하면 영구 탈락할 수 있습니다.</p>' +
+      '<ul style="margin:0;padding-left:18px;line-height:1.65;font-size:0.93em;">' +
+        '<li><strong>🧪 회복 물약 [Q]</strong>: 즉시 체력 회복 (보유: ' + potions + '개)</li>' +
+        '<li><strong>⛲ 치유의 샘 / 도시국가</strong>: 샘 진입 시 체력 65% + 방어도 풀회복' + (healTarget ? ' (가장 가까운 곳: ' + healTarget.label + ')' : '') + '</li>' +
+        '<li><strong>⛺ 제자리 휴식 [R]</strong>: 1턴 야영하여 안전하게 체력 회복</li>' +
+      '</ul>';
+
+    if (potionBtn) {
+      potionBtn.disabled = potions <= 0;
+      potionBtn.textContent = potions > 0 ? ('🧪 물약 마시기 [Q] (' + potions + ')') : '🧪 물약 없음';
+    }
+    if (healMoveBtn) {
+      healMoveBtn.disabled = !healTarget;
+      healMoveBtn.textContent = healTarget ? ('⛲ ' + healTarget.label + ' 이동') : '⛲ 탐사된 샘·도시 없음';
+    }
+
+    modal.classList.remove('hidden');
+  }
+
+  function closeLowHpModal() {
+    var modal = byId('low-hp-modal');
+    if (modal) modal.classList.add('hidden');
   }
 
   function bindKeyboardShortcuts() {
@@ -3161,7 +3238,7 @@
   // ============================================================================
 
   var DIFFICULTY_META = {
-    EASY: { label: '쉬움', desc: '첫 플레이 추천 · 적 능력치 완화' },
+    EASY: { label: '쉬움', desc: '첫 플레이 추천 · 적 대폭 약화 + 영웅 스탯·포션·경험치 보너스' },
     NORMAL: { label: '보통', desc: '표준 대륙 밸런스' },
     HARD: { label: '어려움', desc: '강화된 라이벌과 몬스터' }
   };
@@ -3548,10 +3625,30 @@
             '<strong>물약 (' + potionCost + 'G)</strong>' +
             '<small>+12♥ (' + player.potions + '/3)</small>' +
           '</button>' +
-          '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
-            '<strong>장비 (' + gearCost + 'G)</strong>' +
-            '<small>누적 무구</small>' +
-          '</button>' +
+          (function () {
+            var curGear = T.computeEquipmentBonuses(player.equipments);
+            var gCaps = T.COMBAT_RULES.gearBonusCaps;
+            var gearMaxed = (
+              curGear.atkBonus >= gCaps.atk &&
+              curGear.maxArmorBonus >= gCaps.maxArmor &&
+              curGear.maxHpBonus >= gCaps.maxHp
+            );
+            var shopGear = city.shopGearId && T.GEAR_BY_ID[city.shopGearId];
+            var statParts = [];
+            if (shopGear) {
+              if (shopGear.atk) statParts.push('공+' + shopGear.atk);
+              if (shopGear.maxArmor) statParts.push('방+' + shopGear.maxArmor);
+              if (shopGear.maxHp) statParts.push('체+' + shopGear.maxHp);
+            }
+            var gearLabel = gearMaxed ? '장비 상한 달성' : ('장비 (' + gearCost + 'G)');
+            var gearSub = gearMaxed
+              ? ('최대 공+' + gCaps.atk + ' 방+' + gCaps.maxArmor + ' 체+' + gCaps.maxHp)
+              : (shopGear ? (shopGear.name + ' · ' + statParts.join(' ')) : '누적 무구');
+            return '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + ((player.gold < gearCost || gearMaxed) ? 'disabled' : '') + '>' +
+              '<strong>' + gearLabel + '</strong>' +
+              '<small>' + gearSub + '</small>' +
+            '</button>';
+          })() +
           '<button type="button" class="retro-btn btn-emerald city-quest-dock-btn" data-city-action="COMPLETE_QUEST" ' + (!hasActiveQuest ? 'disabled' : '') + '>' +
             '<strong>퀘스트</strong>' +
             '<small>' + (hasActiveQuest ? (qCost > 0 ? (qCost + 'G') : ('우호+' + T.safeInt(quest.favorGain, 25))) : '완료') + '</small>' +
@@ -4697,6 +4794,46 @@
         if (e.target === cityModalEl || e.target.closest('[data-close-city-modal]')) {
           closeCityModal();
         }
+      });
+    }
+
+    var lowHpModalEl = byId('low-hp-modal');
+    if (lowHpModalEl) {
+      lowHpModalEl.addEventListener('click', function (e) {
+        if (e.target === lowHpModalEl) closeLowHpModal();
+      });
+    }
+    var btnCloseLowHp = byId('btn-close-low-hp');
+    if (btnCloseLowHp) btnCloseLowHp.addEventListener('click', closeLowHpModal);
+    var btnDismissLowHp = byId('btn-low-hp-dismiss');
+    if (btnDismissLowHp) btnDismissLowHp.addEventListener('click', closeLowHpModal);
+    var btnLowHpPotion = byId('btn-low-hp-potion');
+    if (btnLowHpPotion) {
+      btnLowHpPotion.addEventListener('click', function () {
+        var T = getTypes();
+        closeLowHpModal();
+        if (T) dispatchAction({ type: T.ACTIONS.USE_POTION });
+      });
+    }
+    var btnLowHpHealMove = byId('btn-low-hp-heal-move');
+    if (btnLowHpHealMove) {
+      btnLowHpHealMove.addEventListener('click', function () {
+        var s = uiState.gameState;
+        var p = getPlayerHero(s);
+        closeLowHpModal();
+        var target = p ? findNearestHealDestination(s, p) : null;
+        if (target) {
+          showToast('💚 가까운 ' + target.label + '으로 회복 이동합니다.', 'tone-emerald');
+          startAutoTargetOrder(target);
+        }
+      });
+    }
+    var btnLowHpRest = byId('btn-low-hp-rest');
+    if (btnLowHpRest) {
+      btnLowHpRest.addEventListener('click', function () {
+        var T = getTypes();
+        closeLowHpModal();
+        if (T) dispatchAction({ type: T.ACTIONS.REST });
       });
     }
     var cityBody = byId('city-modal-body');

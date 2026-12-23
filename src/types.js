@@ -62,11 +62,11 @@
       midGameScalingTurn: 45
     }),
     healingSpringConfig: Object.freeze({
-      healMaxHpPercent: 0.3,
-      cooldownTurns: 20
+      healMaxHpPercent: 0.65,
+      cooldownTurns: 10
     }),
     autoExploreConfig: Object.freeze({
-      lowHpStopRatio: 0.4,
+      lowHpStopRatio: 0.28,
       stepDelayMs: 120
     })
   });
@@ -115,22 +115,22 @@
   });
 
   var TILE_METADATA = Object.freeze({
-    0: Object.freeze({ id: 0, key: 'PLAINS', name: '푸른 초원', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    1: Object.freeze({ id: 1, key: 'FOREST', name: '에메랄드 숲', passable: true, restHeal: 2, stealthPenalty: 1 }),
+    0: Object.freeze({ id: 0, key: 'PLAINS', name: '푸른 초원', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    1: Object.freeze({ id: 1, key: 'FOREST', name: '에메랄드 숲', passable: true, restHeal: 3, stealthPenalty: 1 }),
     2: Object.freeze({ id: 2, key: 'MOUNTAIN', name: '험준한 설산', passable: false, restHeal: 0, stealthPenalty: 0 }),
-    3: Object.freeze({ id: 3, key: 'WASTELAND', name: '화산 황무지', passable: true, restHeal: 1, stealthPenalty: 0 }),
+    3: Object.freeze({ id: 3, key: 'WASTELAND', name: '화산 황무지', passable: true, restHeal: 2, stealthPenalty: 0 }),
     4: Object.freeze({ id: 4, key: 'WATER', name: '깊은 바다/강', passable: false, restHeal: 0, stealthPenalty: 0 }),
-    5: Object.freeze({ id: 5, key: 'RUINS', name: '고대 폐허 바닥', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    6: Object.freeze({ id: 6, key: 'SHRINE', name: '황금 보물 유적', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    7: Object.freeze({ id: 7, key: 'HEALING_SPRING', name: '치유의 샘', passable: true, restHeal: 3, stealthPenalty: 0 }),
-    8: Object.freeze({ id: 8, key: 'CITY_MILITARY', name: '군사 도시국가 성채', passable: true, restHeal: 3, stealthPenalty: 0 }),
-    9: Object.freeze({ id: 9, key: 'CITY_COMMERCE', name: '상업 도시국가 항구', passable: true, restHeal: 3, stealthPenalty: 0 }),
-    10: Object.freeze({ id: 10, key: 'CITY_MAGIC', name: '마법 도시국가 비전탑', passable: true, restHeal: 3, stealthPenalty: 0 }),
-    11: Object.freeze({ id: 11, key: 'CITY_FAITH', name: '신앙 도시국가 황금신전', passable: true, restHeal: 3, stealthPenalty: 0 }),
-    12: Object.freeze({ id: 12, key: 'CITY_INDUSTRY', name: '공업 도시국가 대장간', passable: true, restHeal: 3, stealthPenalty: 0 }),
-    13: Object.freeze({ id: 13, key: 'BANDIT_CAMP', name: '야만인 야영지', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    14: Object.freeze({ id: 14, key: 'BOSS_DUNGEON', name: '고대 보스 던전', passable: true, restHeal: 2, stealthPenalty: 0 }),
-    15: Object.freeze({ id: 15, key: 'RUINED_CITY', name: '불타는 폐허 도시', passable: true, restHeal: 1, stealthPenalty: 0 })
+    5: Object.freeze({ id: 5, key: 'RUINS', name: '고대 폐허 바닥', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    6: Object.freeze({ id: 6, key: 'SHRINE', name: '황금 보물 유적', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    7: Object.freeze({ id: 7, key: 'HEALING_SPRING', name: '치유의 샘', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    8: Object.freeze({ id: 8, key: 'CITY_MILITARY', name: '군사 도시국가 성채', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    9: Object.freeze({ id: 9, key: 'CITY_COMMERCE', name: '상업 도시국가 항구', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    10: Object.freeze({ id: 10, key: 'CITY_MAGIC', name: '마법 도시국가 비전탑', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    11: Object.freeze({ id: 11, key: 'CITY_FAITH', name: '신앙 도시국가 황금신전', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    12: Object.freeze({ id: 12, key: 'CITY_INDUSTRY', name: '공업 도시국가 대장간', passable: true, restHeal: 5, stealthPenalty: 0 }),
+    13: Object.freeze({ id: 13, key: 'BANDIT_CAMP', name: '야만인 야영지', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    14: Object.freeze({ id: 14, key: 'BOSS_DUNGEON', name: '고대 보스 던전', passable: true, restHeal: 3, stealthPenalty: 0 }),
+    15: Object.freeze({ id: 15, key: 'RUINED_CITY', name: '불타는 폐허 도시', passable: true, restHeal: 2, stealthPenalty: 0 })
   });
 
   var SPRITE_FRAMES = Object.freeze({
@@ -1116,6 +1116,7 @@
     ENCOUNTER_TRIGGERED: 'ENCOUNTER_TRIGGERED',
     ADJACENT_CITY_OR_BOSS: 'ADJACENT_CITY_OR_BOSS',
     SPIRIT_RELIC_ADJACENT: 'SPIRIT_RELIC_ADJACENT',
+    HERO_POWER_READY: 'HERO_POWER_READY',
     LOW_HP: 'LOW_HP',
     NO_MORE_TARGETS: 'NO_MORE_TARGETS'
   });
