@@ -3370,7 +3370,12 @@ body.death-hit-flash::after {
   }
 
   .game-layout:not([data-mobile-tab="map"]) .map-column {
-    display: none;
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: -1;
   }
 
   /* Swipeable Victory Tracker Strip (Collapsed by default on mobile) */

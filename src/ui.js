@@ -316,9 +316,26 @@
     syncMobileTabButtons();
     if (nextTab === 'map') {
       var sceneApi = getSceneApi();
-      var game = sceneApi && sceneApi.getWorldScene && sceneApi.getWorldScene() ? sceneApi.getWorldScene().game : null;
-      if (game && game.scale && typeof game.scale.refresh === 'function') {
-        setTimeout(function () { game.scale.refresh(); }, 30);
+      var ws = sceneApi && sceneApi.getWorldScene ? sceneApi.getWorldScene() : null;
+      var game = ws ? ws.game : null;
+      if (game && game.scale) {
+        var restoreMapCanvas = function () {
+          var host = byId('phaser-container');
+          if (host && host.clientWidth > 0 && host.clientHeight > 0 && typeof game.scale.resize === 'function') {
+            game.scale.resize(host.clientWidth, host.clientHeight);
+          }
+          if (typeof game.scale.refresh === 'function') {
+            game.scale.refresh();
+          }
+          if (ws && ws.cameras && ws.cameras.main) {
+            ws.cameras.main.dirty = true;
+          }
+          if (ws && ws.currentState && typeof ws.syncState === 'function') {
+            ws.syncState(ws.currentState);
+          }
+        };
+        restoreMapCanvas();
+        setTimeout(restoreMapCanvas, 40);
       }
     } else {
       hideHoverTooltip();
