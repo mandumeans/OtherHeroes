@@ -1071,10 +1071,13 @@
       }
     }
 
-    if (hero.isPlayer && state && state.difficulty) {
-      var diffXpScale = getDifficultyPreset(state.difficulty).playerXpScale || 1.0;
-      if (diffXpScale !== 1.0) {
-        xpDelta = Math.max(1, Math.round(xpDelta * diffXpScale));
+    if (state && state.difficulty) {
+      var diffPresetXp = getDifficultyPreset(state.difficulty);
+      var xpScale = hero.isPlayer
+        ? (diffPresetXp.playerXpScale || 1.0)
+        : (diffPresetXp.rivalXpScale || 1.0);
+      if (xpScale !== 1.0) {
+        xpDelta = Math.max(1, Math.round(xpDelta * xpScale));
       }
     }
 
@@ -1342,6 +1345,7 @@
       label: '쉬움',
       rivalAtkDelta: -2,
       rivalHpScale: 0.72,
+      rivalXpScale: 0.72,
       monsterAtkScale: 0.7,
       monsterHpScale: 0.72,
       monsterArmorDelta: -1,
@@ -1349,13 +1353,14 @@
       playerHpBonus: 6,
       playerBonusGold: 40,
       playerBonusPotions: 2,
-      playerXpScale: 1.25
+      playerXpScale: 1.3
     },
     NORMAL: {
       id: 'NORMAL',
       label: '보통',
       rivalAtkDelta: 0,
       rivalHpScale: 1.0,
+      rivalXpScale: 1.0,
       monsterAtkScale: 1.0,
       monsterHpScale: 1.0,
       monsterArmorDelta: 0,
@@ -1370,6 +1375,7 @@
       label: '어려움',
       rivalAtkDelta: 1,
       rivalHpScale: 1.15,
+      rivalXpScale: 1.15,
       monsterAtkScale: 1.15,
       monsterHpScale: 1.15,
       monsterArmorDelta: 0,
