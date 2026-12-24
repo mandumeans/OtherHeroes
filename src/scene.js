@@ -1757,17 +1757,34 @@
           onComplete: function () { beam.destroy(); }
         });
 
-        var ring = this.add.circle(wx, wy + 6, 12, ringCol, 0.18);
-        ring.setStrokeStyle(2.5, coreCol, 0.95);
+        var ring = this.add.circle(wx, wy + 6, 14, ringCol, 0.28);
+        ring.setStrokeStyle(3, coreCol, 1);
         ring.setDepth(33);
         this.tweens.add({
           targets: ring,
-          scaleX: 2.6,
-          scaleY: 1.4,
+          scaleX: 3.0,
+          scaleY: 1.7,
           alpha: 0,
-          duration: 420,
+          duration: 620,
           ease: 'Cubic.easeOut',
           onComplete: function () { ring.destroy(); }
+        });
+
+        var labelText = this.add.text(wx, wy - 30, isDeparture ? '🌀 텔레포트!' : '✨ 공간이동!', {
+          fontFamily: '"Noto Sans KR", sans-serif',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: isDeparture ? '#e9d5ff' : '#bae6fd',
+          stroke: '#0c0a14',
+          strokeThickness: 4
+        }).setOrigin(0.5, 0.5).setDepth(36);
+        this.tweens.add({
+          targets: labelText,
+          y: wy - 56,
+          alpha: 0,
+          duration: 850,
+          ease: 'Cubic.easeOut',
+          onComplete: function () { labelText.destroy(); }
         });
 
         for (var i = 0; i < 6; i++) {
@@ -1807,15 +1824,27 @@
             shouldHop = true;
             prevWx = view.container.x;
             prevWy = view.container.y;
-          } else if (tileDist >= 4 && view.container.visible) {
-            isTeleport = true;
-            prevWx = view.container.x;
-            prevWy = view.container.y;
+          } else if (tileDist >= 4) {
+            var T = getTypes();
+            var prevCellVisible = Boolean(
+              this.currentState &&
+              this.currentState.grid &&
+              this.currentState.grid[prevEntry.y] &&
+              this.currentState.grid[prevEntry.y][prevEntry.x] &&
+              this.currentState.grid[prevEntry.y][prevEntry.x].fog === T.FOG_STATES.VISIBLE
+            );
+            if (view.container.visible || prevCellVisible) {
+              isTeleport = true;
+              prevWx = tileToWorldX(prevEntry.x);
+              prevWy = tileToWorldY(prevEntry.y);
+            }
           }
         }
         if (isTeleport) {
           this.spawnTeleportFx(prevWx, prevWy, true);
-          this.spawnTeleportFx(targetWx, targetWy, false);
+          if (view.container.visible) {
+            this.spawnTeleportFx(targetWx, targetWy, false);
+          }
           view.container.setPosition(targetWx, targetWy);
           view.container.setAlpha(1);
           return;

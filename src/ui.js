@@ -965,6 +965,8 @@
             Audio.playPentagonForge();
             playedWarningFanfare = true;
           }
+        } else if (bMsg.indexOf('텔레포트 주문서') !== -1) {
+          showToast('🌀 ' + bMsg, 'tone-blue');
         } else if (bCat === 'HIDDEN_BOSS') {
           showToast(bMsg, 'tone-crimson');
           if (!playedWarningFanfare && Audio) {
