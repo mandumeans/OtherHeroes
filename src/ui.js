@@ -1406,6 +1406,8 @@
     setTargetingDashMode(false);
     closeCityModal();
 
+    if (order.x === undefined && order.tx !== undefined) order.x = order.tx;
+    if (order.y === undefined && order.ty !== undefined) order.y = order.ty;
     order.ticks = 0;
     uiState.autoTargetOrder = order;
 
@@ -1444,10 +1446,6 @@
         openCityModal(city.id);
         return false;
       }
-      if (order.ticks > 0 && player.hp <= Math.floor(player.maxHp * 0.32)) {
-        stopAutoTargetOrder('체력 저하 — 이동 중지', 'tone-crimson');
-        return false;
-      }
       var cStep = sceneApi ? sceneApi.findNextStepBfs(s, player.x, player.y, city.x, city.y) : null;
       if (!cStep) {
         stopAutoTargetOrder('경로 없음', 'tone-crimson');
@@ -1456,6 +1454,8 @@
       updateAutoTargetBannerAndMarker(order, city.x, city.y, false);
       order.ticks++;
       var prevTurnC = s.turn;
+      var prevXC = player.x;
+      var prevYC = player.y;
       var nextC = dispatchAction({
         type: T.ACTIONS.MOVE_OR_BUMP,
         dx: cStep.dx,
@@ -1463,11 +1463,11 @@
         targetX: cStep.nextX,
         targetY: cStep.nextY
       });
-      if (!nextC || nextC.activeEncounter || nextC.status !== 'PLAYING' || nextC.turn === prevTurnC) {
+      var pAfterC = getPlayerHero(nextC);
+      if (!nextC || nextC.activeEncounter || nextC.status !== 'PLAYING' || !pAfterC || !pAfterC.alive || (nextC.turn === prevTurnC && pAfterC.x === prevXC && pAfterC.y === prevYC)) {
         stopAutoTargetOrder();
         return false;
       }
-      var pAfterC = getPlayerHero(nextC);
       var cityAfter = findCityById(nextC, order.cityId);
       if (pAfterC && cityAfter && !cityAfter.isRuined && !cityAfter.isClosed && T.manhattanDist(pAfterC.x, pAfterC.y, cityAfter.x, cityAfter.y) <= 1) {
         stopAutoTargetOrder();
@@ -1486,10 +1486,6 @@
         stopAutoTargetOrder('영물 선점됨 — 이동 중지', 'tone-crimson');
         return false;
       }
-      if (order.ticks > 0 && player.hp <= Math.floor(player.maxHp * 0.32)) {
-        stopAutoTargetOrder('체력 저하 — 이동 중지', 'tone-crimson');
-        return false;
-      }
       var tStep = sceneApi ? sceneApi.findNextStepBfs(s, player.x, player.y, order.x, order.y) : null;
       if (!tStep) {
         stopAutoTargetOrder('경로 없음', 'tone-crimson');
@@ -1498,6 +1494,8 @@
       updateAutoTargetBannerAndMarker(order, order.x, order.y, false);
       order.ticks++;
       var prevTurnT = s.turn;
+      var prevXT = player.x;
+      var prevYT = player.y;
       var nextT = dispatchAction({
         type: T.ACTIONS.MOVE_OR_BUMP,
         dx: tStep.dx,
@@ -1505,7 +1503,8 @@
         targetX: tStep.nextX,
         targetY: tStep.nextY
       });
-      if (!nextT || nextT.activeEncounter || nextT.status !== 'PLAYING' || nextT.turn === prevTurnT) {
+      var pAfterT = getPlayerHero(nextT);
+      if (!nextT || nextT.activeEncounter || nextT.status !== 'PLAYING' || !pAfterT || !pAfterT.alive || (nextT.turn === prevTurnT && pAfterT.x === prevXT && pAfterT.y === prevYT)) {
         stopAutoTargetOrder();
         return false;
       }
