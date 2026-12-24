@@ -4149,6 +4149,83 @@
       }
     }
 
+    // 4c. Smart PvP Rival Pursuit: if player is dominant (or Dragon Soul active, or endgame <= 3 alive / no fog left), hunt visible non-truced rivals!
+    var aliveRivals = [];
+    for (var ri = 0; ri < state.heroes.length; ri++) {
+      var rv = state.heroes[ri];
+      if (!rv || !rv.alive || rv.isPlayer) continue;
+      if (player.truces && player.truces[rv.id] > 0) continue;
+      aliveRivals.push(rv);
+    }
+    var myPower = Types.computeHeroCombatPower(player);
+    var isDragonSoul = Types.safeInt(player.dragonSoulTurns, 0) > 0;
+    var isEndgameDuel = aliveRivals.length <= 2 || !bestGoalStep;
+
+    for (var rj = 0; rj < aliveRivals.length; rj++) {
+      var targetRv = aliveRivals[rj];
+      var rvVisible = Boolean(
+        state.lateGamePhase ||
+        targetRv.hasRelicAura ||
+        Types.safeInt(targetRv.dragonSoulTurns, 0) > 0 ||
+        (state.grid[targetRv.y] && state.grid[targetRv.y][targetRv.x] && state.grid[targetRv.y][targetRv.x].fog === Types.FOG_STATES.VISIBLE)
+      );
+      if (!rvVisible) continue;
+
+      var rvPower = Types.computeHeroCombatPower(targetRv);
+      var canDominate = isDragonSoul || (myPower >= rvPower * 1.15 && player.hp >= Math.ceil(player.maxHp * 0.55));
+      if (!canDominate && !isEndgameDuel) continue;
+
+      // Find reachable adjacent tile to rival (or direct tile if manhattanDist === 1)
+      var rvStep = null;
+      var rvDist = 9999;
+      if (Types.manhattanDist(player.x, player.y, targetRv.x, targetRv.y) === 1) {
+        rvStep = { dx: targetRv.x - player.x, dy: targetRv.y - player.y };
+        rvDist = 1;
+      } else {
+        for (var rd = 0; rd < Types.CARDINAL_DIRS.length; rd++) {
+          var ax = targetRv.x + Types.CARDINAL_DIRS[rd].dx;
+          var ay = targetRv.y + Types.CARDINAL_DIRS[rd].dy;
+          if (!Types.inBounds(ax, ay, state.width, state.height)) continue;
+          var aIdx = ay * state.width + ax;
+          if (bfsVisited[aIdx] === stamp && bfsDist[aIdx] < rvDist) {
+            var candRvStep = firstStepToTile(ax, ay);
+            if (candRvStep) {
+              rvDist = bfsDist[aIdx];
+              rvStep = candRvStep;
+            }
+          }
+        }
+      }
+
+      if (rvStep) {
+        var rvScore = (isDragonSoul ? 360 : (canDominate ? 250 : 140)) - rvDist * 4;
+        if (!bestGoalStep || rvScore > bestGoalScore) {
+          bestGoalScore = rvScore;
+          bestGoalStep = rvStep;
+          bestGoalStep.goalLabel = '⚔️ 라이벌 추격 (' + targetRv.name + ')';
+        }
+      }
+    }
+
+    // 4d. Never idle if safe monsters remain anywhere on the explored continent (e.g., endgame farming)
+    if (!bestGoalStep) {
+      var fallbackMonDist = 9999;
+      for (var fm = 0; fm < state.monsters.length; fm++) {
+        var fMon = state.monsters[fm];
+        if (!fMon || fMon.hp <= 0) continue;
+        if (!canSafelyAutoSlayMonster(player, fMon)) continue;
+        var fIdx = fMon.y * state.width + fMon.x;
+        if (bfsVisited[fIdx] === stamp && bfsDist[fIdx] < fallbackMonDist) {
+          var fStep = firstStepToTile(fMon.x, fMon.y);
+          if (fStep) {
+            fallbackMonDist = bfsDist[fIdx];
+            bestGoalStep = fStep;
+            bestGoalStep.goalLabel = '레벨업 사냥';
+          }
+        }
+      }
+    }
+
     return bestGoalStep;
   }
 
