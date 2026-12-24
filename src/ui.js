@@ -3788,12 +3788,20 @@
         '</button>';
     }
 
+    var myDragonBadge = T.safeInt(player.dragonSoulTurns, 0) > 0
+      ? '<div style="margin-top:4px;"><span class="kw-chip kw-dragon-soul">🔥 용신의 화신 (' + player.dragonSoulTurns + '턴)</span></div>'
+      : '';
+    var rvDragonBadge = T.safeInt(rival.dragonSoulTurns, 0) > 0
+      ? '<div style="margin-top:4px;"><span class="kw-chip kw-dragon-soul">🔥 용신의 화신 (' + rival.dragonSoulTurns + '턴)</span></div>'
+      : '';
+
     body.innerHTML =
       '<div class="enc-info-pane">' +
         '<div class="enc-vs-stage">' +
           '<div class="enc-fighter-card">' +
             '<div class="pixel-sprite enc-portrait" style="' + myStyle + '"></div>' +
             '<div class="enc-f-name">⭐ ' + escapeHtml(isMobileViewport() ? player.name : player.fullName) + '</div>' +
+            myDragonBadge +
             '<div class="enc-f-meta">Lv.' + player.level + ' · ' + escapeHtml(myRole) + ' 계통</div>' +
             '<div class="enc-f-stats">⚔️' + player.atk + '  🛡️' + player.armor + '/' + player.maxArmor + '  ❤️' + player.hp + '/' + player.maxHp + '</div>' +
             '<div class="enc-f-loot">무구 ' + (Array.isArray(player.equipments) ? player.equipments.length : 0) + '종 · 영물 ' + (Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0) + '개</div>' +
@@ -3804,6 +3812,7 @@
           '<div class="enc-fighter-card enc-rival-card">' +
             '<div class="pixel-sprite enc-portrait" style="' + rvStyle + '"></div>' +
             '<div class="enc-f-name">' + escapeHtml(isMobileViewport() ? rival.name : (rival.fullName || rival.name)) + '</div>' +
+            rvDragonBadge +
             '<div class="enc-f-meta">Lv.' + rival.level + ' · ' + escapeHtml(rvRole) + '<br><span class="pers-pill">' + escapeHtml(persLabel) + '</span>' + (rvVicLabel ? ' <span class="pers-pill">' + escapeHtml(rvVicLabel) + '</span>' : '') + '</div>' +
             '<div class="enc-f-stats">⚔️' + rival.atk + '  🛡️' + rival.armor + '/' + rival.maxArmor + '  ❤️' + rival.hp + '/' + rival.maxHp + '</div>' +
             '<div class="enc-f-loot">무구 ' + rGears + '종 · 👑영물 ' + rRelics + '개' +

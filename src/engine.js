@@ -2642,7 +2642,7 @@
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
       killerHero.hp = Types.clamp(killerHero.hp + Math.ceil(killerHero.maxHp * 0.3), 1, killerHero.maxHp);
 
-      // Clear any RAID coalition pacts now that Bahamut is slain & grant 3-turn post-raid breather
+      // Clear any RAID coalition pacts now that Bahamut is slain & suppress immediate accidental encounter popups (no forced truce!)
       for (var rh = 0; rh < state.heroes.length; rh++) {
         var otherHero = state.heroes[rh];
         if (!otherHero) continue;
@@ -2650,10 +2650,8 @@
           otherHero.coalitionPact = null;
         }
         if (otherHero.alive && otherHero.id !== killerHero.id) {
-          killerHero.truces[otherHero.id] = Math.max(Types.safeInt(killerHero.truces[otherHero.id], 0), 3);
-          otherHero.truces[killerHero.id] = Math.max(Types.safeInt(otherHero.truces[killerHero.id], 0), 3);
-          killerHero.encounterCooldowns[otherHero.id] = Math.max(Types.safeInt(killerHero.encounterCooldowns[otherHero.id], 0), 4);
-          otherHero.encounterCooldowns[killerHero.id] = Math.max(Types.safeInt(otherHero.encounterCooldowns[killerHero.id], 0), 4);
+          killerHero.encounterCooldowns[otherHero.id] = Math.max(Types.safeInt(killerHero.encounterCooldowns[otherHero.id], 0), 3);
+          otherHero.encounterCooldowns[killerHero.id] = Math.max(Types.safeInt(otherHero.encounterCooldowns[killerHero.id], 0), 3);
         }
       }
 
