@@ -498,6 +498,9 @@
     if (player) {
       showToast('[시드 #' + parsedSeed + '] ' + player.fullName + ' 출정', 'tone-gold');
     }
+    if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
+      window.OtherHeroesPlayLog.startSession(initialState);
+    }
     return initialState;
   }
 
@@ -533,6 +536,9 @@
     }
 
     uiState.gameState = nextState;
+    if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
+      window.OtherHeroesPlayLog.recordAction(action, prevState, nextState);
+    }
     if (terminalCombat) beginTerminalCinematic(terminalCombat, nextState);
 
     // Sync Phaser 3 WorldScene
@@ -4190,6 +4196,16 @@
     if (closeDrawerBtn) {
       closeDrawerBtn.addEventListener('click', function () {
         toggleChronicleDrawer(false);
+      });
+    }
+    var downloadLogBtn = byId('btn-download-playlog');
+    if (downloadLogBtn) {
+      downloadLogBtn.addEventListener('click', function () {
+        if (typeof window !== 'undefined' && window.OtherHeroesPlayLog && window.OtherHeroesPlayLog.downloadLogFile()) {
+          showToast('📥 플레이 로그 파일(.json)이 저장되었습니다.', 'tone-emerald');
+        } else {
+          showToast('로그 저장에 실패했습니다.', 'tone-crimson');
+        }
       });
     }
 

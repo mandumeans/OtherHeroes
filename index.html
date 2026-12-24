@@ -120,7 +120,7 @@
   <div id="encounter-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="영웅 조우"><section class="modal-card encounter-modal-card"><header class="modal-header"><div><p class="eyebrow">조우</p><h2>라이벌 조우</h2></div></header><div id="encounter-modal-body" class="modal-body encounter-modal-layout"></div></section></div>
   <div id="coalition-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="연합 밀서"><section class="modal-card coalition-modal-card"><header class="modal-header"><div><p class="eyebrow">외교 전서</p><h2>연합 밀서</h2></div></header><div id="coalition-modal-body" class="modal-body coalition-modal-layout"></div></section></div>
   <div id="ending-modal" class="modal-backdrop ending-backdrop hidden" role="dialog" aria-modal="true" aria-label="사후 대륙 연대기"><section id="ending-modal-card" class="modal-card ending-card"><header class="modal-header"><div><p class="eyebrow">연대기</p><h2>대륙 결산</h2></div></header><div id="ending-modal-body" class="modal-body"><div class="aftermath-timeline" id="aftermath-timeline"></div><button id="btn-reveal-all-chronicle" class="tiny-link-btn hidden" type="button">모두 펼치기</button></div><footer class="modal-actions ending-footer"><button id="btn-ending-continue-play" class="secondary-button hidden" type="button">한 턴 더</button><button id="btn-ending-new-continent" class="primary-button" type="button">새 대륙 시작</button></footer></section></div>
-  <aside id="chronicle-drawer" class="chronicle-drawer hidden" aria-label="대륙 연대기"><header class="drawer-header"><h2>대륙 연대기</h2><button id="btn-close-drawer" class="close-button" type="button" aria-label="닫기">×</button></header><div id="chronicle-filter-bar" class="chronicle-filter-bar"><button type="button" class="active" data-log-filter="ALL">전체</button><button type="button" data-log-filter="RELIC">영물·위업</button><button type="button" data-log-filter="DIPLOMACY">외교</button><button type="button" data-log-filter="COMBAT">전투</button></div><div id="chronicle-log-list" class="chronicle-log-list"></div></aside>
+  <aside id="chronicle-drawer" class="chronicle-drawer hidden" aria-label="대륙 연대기"><header class="drawer-header"><h2>대륙 연대기</h2><div style="display:flex;gap:6px;align-items:center;"><button id="btn-download-playlog" class="text-button" type="button" title="플레이 로그 파일 다운로드">📥 로그 저장</button><button id="btn-close-drawer" class="close-button" type="button" aria-label="닫기">×</button></div></header><div id="chronicle-filter-bar" class="chronicle-filter-bar"><button type="button" class="active" data-log-filter="ALL">전체</button><button type="button" data-log-filter="RELIC">영물·위업</button><button type="button" data-log-filter="DIPLOMACY">외교</button><button type="button" data-log-filter="COMBAT">전투</button></div><div id="chronicle-log-list" class="chronicle-log-list"></div></aside>
 
   <div id="tutorial-overlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
     <div id="tutorial-spotlight" class="tutorial-spotlight" aria-hidden="true"></div>
@@ -141,8 +141,9 @@
   <script src="src/types.js?v=20261224r1"></script>
   <script src="src/assets-bundle.js?v=20261224r1"></script>
   <script src="src/engine.js?v=20261224r1"></script>
-  <script src="src/audio.js?v=20261224r1"></script>
-  <script src="src/scene.js?v=20261224r1"></script>
-  <script src="src/ui.js?v=20261224r1"></script>
+  <script src="src/audio.js?v=20261224r2"></script>
+  <script src="src/logger.js?v=20261224r2"></script>
+  <script src="src/scene.js?v=20261224r2"></script>
+  <script src="src/ui.js?v=20261224r2"></script>
 </body>
 </html>
