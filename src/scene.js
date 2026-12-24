@@ -3266,7 +3266,7 @@
     var initH = (parentEl && parentEl.clientHeight) ? parentEl.clientHeight : 700;
 
     var config = {
-      type: Phaser.CANVAS,
+      type: Phaser.AUTO,
       parent: containerId,
       width: Math.max(320, initW),
       height: Math.max(320, initH),
@@ -3290,7 +3290,7 @@
 
     activeGame = new Phaser.Game(config);
 
-    // Recover from black screen after tab switch / window blur / mobile app switch / WebGL context loss
+    // Lightweight recovery on tab/window return & WebGL context restoration
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
       var recoverCanvasRender = function () {
         if (!activeGame || activeGame.isDestroyed) return;
@@ -3298,43 +3298,37 @@
           if (activeGame.loop && typeof activeGame.loop.wake === 'function') {
             activeGame.loop.wake();
           }
-          var host = document.getElementById(containerId);
-          if (host && activeGame.scale) {
-            var rw = Math.max(320, host.clientWidth || window.innerWidth || 960);
-            var rh = Math.max(240, host.clientHeight || window.innerHeight || 700);
-            activeGame.scale.resize(rw, rh);
-            if (typeof activeGame.scale.refresh === 'function') {
-              activeGame.scale.refresh();
-            }
+          if (activeGame.scale && typeof activeGame.scale.refresh === 'function') {
+            activeGame.scale.refresh();
           }
           if (activeWorldScene && activeWorldScene.scene && activeWorldScene.scene.isActive()) {
             if (activeWorldScene.cameras && activeWorldScene.cameras.main) {
               activeWorldScene.cameras.main.dirty = true;
             }
-            if (activeWorldScene.currentState && typeof activeWorldScene.syncState === 'function') {
-              activeWorldScene.syncState(activeWorldScene.currentState);
-            }
           }
         } catch (err) {
-          // Ignore transient recovery errors during shutdown
+          // Ignore transient recovery errors
         }
       };
 
       var scheduleRecover = function () {
         if (document.visibilityState === 'hidden') return;
-        recoverCanvasRender();
-        setTimeout(recoverCanvasRender, 120);
+        setTimeout(recoverCanvasRender, 80);
       };
 
       if (!window.__otherHeroesVisibilityBound) {
         window.__otherHeroesVisibilityBound = true;
         document.addEventListener('visibilitychange', scheduleRecover);
-        window.addEventListener('focus', scheduleRecover);
         window.addEventListener('pageshow', scheduleRecover);
       }
 
       if (activeGame.events) {
-        activeGame.events.on('contextrestored', scheduleRecover);
+        activeGame.events.on('contextrestored', function () {
+          recoverCanvasRender();
+          if (activeWorldScene && activeWorldScene.currentState && typeof activeWorldScene.syncState === 'function') {
+            activeWorldScene.syncState(activeWorldScene.currentState);
+          }
+        });
       }
       if (activeGame.canvas) {
         activeGame.canvas.addEventListener('webglcontextlost', function (e) {
