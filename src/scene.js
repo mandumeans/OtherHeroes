@@ -3298,12 +3298,21 @@
           if (activeGame.loop && typeof activeGame.loop.wake === 'function') {
             activeGame.loop.wake();
           }
+          var host = document.getElementById(containerId);
+          if (host && activeGame.scale) {
+            var width = Math.max(320, host.clientWidth || window.innerWidth || 960);
+            var height = Math.max(240, host.clientHeight || window.innerHeight || 700);
+            activeGame.scale.resize(width, height);
+          }
           if (activeGame.scale && typeof activeGame.scale.refresh === 'function') {
             activeGame.scale.refresh();
           }
           if (activeWorldScene && activeWorldScene.scene && activeWorldScene.scene.isActive()) {
             if (activeWorldScene.cameras && activeWorldScene.cameras.main) {
               activeWorldScene.cameras.main.dirty = true;
+            }
+            if (activeWorldScene.currentState && typeof activeWorldScene.syncState === 'function') {
+              activeWorldScene.syncState(activeWorldScene.currentState, { skipCombatAnim: true });
             }
           }
         } catch (err) {
@@ -3314,13 +3323,20 @@
       var scheduleRecover = function () {
         if (document.visibilityState === 'hidden') return;
         setTimeout(recoverCanvasRender, 80);
+        setTimeout(recoverCanvasRender, 240);
       };
 
       if (!window.__otherHeroesVisibilityBound) {
         window.__otherHeroesVisibilityBound = true;
         document.addEventListener('visibilitychange', scheduleRecover);
+        window.addEventListener('focus', scheduleRecover);
         window.addEventListener('pageshow', scheduleRecover);
+        window.addEventListener('resize', scheduleRecover);
       }
+
+      // The first layout can still be settling when Phaser creates its canvas,
+      // especially on desktop browsers restoring a previously minimized window.
+      scheduleRecover();
 
       if (activeGame.events) {
         activeGame.events.on('contextrestored', function () {
