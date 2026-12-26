@@ -570,6 +570,8 @@
         this.fogTargetAlphas = [];
         this.initialFogSynced = false;
         this.initialCameraCentered = false;
+        this.cameraLockedToPlayer = true;
+        this.forceCenterTimers = [];
       }
 
       resolveEntityTexture(entity, T, fallbackFrame) {
@@ -650,6 +652,16 @@
         this.cameras.main.setBounds(-TILE_SIZE * 2, -TILE_SIZE * 2, worldPxW + TILE_SIZE * 4, worldPxH + TILE_SIZE * 4);
         this.cameras.main.setZoom(isCompactScreen ? 0.75 : 1.0);
         this.cameras.main.roundPixels = true;
+
+        var resizeSelf = this;
+        if (this.scale && typeof this.scale.on === 'function') {
+          this.scale.on('resize', function () {
+            if (!resizeSelf || !resizeSelf.scene || !resizeSelf.scene.isActive()) return;
+            if (resizeSelf.cameraLockedToPlayer && resizeSelf.currentState) {
+              resizeSelf.centerOnPlayer(false);
+            }
+          });
+        }
 
         this.buildTerrainGrid();
 
@@ -945,6 +957,7 @@
               return;
             }
             if (self.dragState.moved) {
+              self.cameraLockedToPlayer = false;
               cam.scrollX = self.dragState.camX - dx / cam.zoom;
               cam.scrollY = self.dragState.camY - dy / cam.zoom;
               return;
@@ -1129,12 +1142,18 @@
       }
 
       centerOnTile(gx, gy, smooth) {
+        if (!this.cameras || !this.cameras.main) return;
+        var cam = this.cameras.main;
         var wx = gx * TILE_SIZE + TILE_SIZE * 0.5;
         var wy = gy * TILE_SIZE + TILE_SIZE * 0.5;
         if (smooth) {
-          this.cameras.main.pan(wx, wy, 160, 'Sine.easeOut', true);
+          cam.pan(wx, wy, 160, 'Sine.easeOut', true);
         } else {
-          this.cameras.main.centerOn(wx, wy);
+          if (cam.panEffect && cam.panEffect.isRunning && typeof cam.panEffect.reset === 'function') {
+            cam.panEffect.reset();
+          }
+          cam.centerOn(wx, wy);
+          cam.dirty = true;
         }
       }
 
@@ -1142,8 +1161,29 @@
         if (!this.currentState) return;
         var player = getPlayerHero(this.currentState);
         if (player) {
+          this.cameraLockedToPlayer = true;
           this.centerOnTile(player.x, player.y, smooth);
         }
+      }
+
+      schedulePostLayoutRecenter() {
+        var self = this;
+        if (Array.isArray(this.forceCenterTimers)) {
+          for (var i = 0; i < this.forceCenterTimers.length; i++) {
+            clearTimeout(this.forceCenterTimers[i]);
+          }
+          this.forceCenterTimers = [];
+        }
+        var recenter = function () {
+          if (!self || !self.scene || !self.scene.isActive()) return;
+          if (!self.cameraLockedToPlayer || !self.currentState) return;
+          self.centerOnPlayer(false);
+        };
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(recenter);
+        }
+        this.forceCenterTimers.push(setTimeout(recenter, 60));
+        this.forceCenterTimers.push(setTimeout(recenter, 180));
       }
 
       /**
@@ -1153,6 +1193,9 @@
         var T = getTypes();
         if (!T || !state) return;
         var opts = options || {};
+        if (opts.forceCenter) {
+          this.initialFogSynced = false;
+        }
         var prevPositions = this.prevEntityPositions || {};
         this.currentState = state;
 
@@ -1274,7 +1317,9 @@
         if (player) {
           if (!this.initialCameraCentered || opts.forceCenter) {
             this.initialCameraCentered = true;
+            this.cameraLockedToPlayer = true;
             this.centerOnTile(player.x, player.y, false);
+            this.schedulePostLayoutRecenter();
           } else if (opts.panToPlayer && player.alive) {
             var cam = this.cameras.main;
             var px = player.x * TILE_SIZE + TILE_SIZE * 0.5;
