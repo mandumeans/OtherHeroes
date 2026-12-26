@@ -5179,3 +5179,12 @@ body.blood-moon-active::after {
   display: inline-block;
   border: 1px solid rgba(255,255,255,0.45);
 }
+
+/* Phase 2 (v2.0) P2P Multiplayer Lobby Modal */
+.mp-p2p-card { max-width: 680px; width: min(94vw, 680px); }
+.mp-status-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(56, 189, 248, 0.35); font-size: 12.5px; color: #e2e8f0; }
+.mp-status-pill { padding: 3px 9px; border-radius: 999px; font-weight: 700; font-size: 11px; background: rgba(100, 116, 139, 0.35); color: #cbd5e1; }
+.mp-status-pill.connected { background: rgba(34, 197, 94, 0.25); color: #86efac; border: 1px solid #4ade80; }
+.mp-code-box { width: 100%; min-height: 76px; background: rgba(2, 6, 23, 0.85); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.3); border-radius: 8px; padding: 8px; font-family: monospace; font-size: 11px; resize: vertical; }
+.mp-rule-note { font-size: 11.5px; color: #94a3b8; line-height: 1.45; }
+.mp-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }

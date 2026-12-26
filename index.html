@@ -27,6 +27,7 @@
       </button>
       <div class="top-actions">
         <span id="turn-badge" class="turn-badge">0턴</span>
+        <button id="btn-mp-p2p" class="icon-button" type="button" title="P2P 멀티플레이 로비">🌐 P2P</button>
         <button id="btn-achievements" class="icon-button" type="button" title="도전과제 및 코스메틱">🏆 위업</button>
         <button id="btn-top-mute" class="icon-button top-mute-btn" type="button" aria-label="사운드 음소거 전환" title="사운드 전환">🔊</button>
         <button id="btn-new-game" class="icon-button" type="button" title="새 대륙">새 대륙</button>
@@ -122,6 +123,7 @@
   <div id="coalition-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="연합 밀서"><section class="modal-card coalition-modal-card"><header class="modal-header"><div><p class="eyebrow">외교 전서</p><h2>연합 밀서</h2></div></header><div id="coalition-modal-body" class="modal-body coalition-modal-layout"></div></section></div>
   <div id="ending-modal" class="modal-backdrop ending-backdrop hidden" role="dialog" aria-modal="true" aria-label="사후 대륙 연대기"><section id="ending-modal-card" class="modal-card ending-card"><header class="modal-header"><div><p class="eyebrow">연대기</p><h2>대륙 결산</h2></div></header><div id="ending-modal-body" class="modal-body"><div class="aftermath-timeline" id="aftermath-timeline"></div><button id="btn-reveal-all-chronicle" class="tiny-link-btn hidden" type="button">모두 펼치기</button></div><footer class="modal-actions ending-footer"><button id="btn-ending-continue-play" class="secondary-button hidden" type="button">한 턴 더</button><button id="btn-ending-new-continent" class="primary-button" type="button">새 대륙 시작</button></footer></section></div>
   <div id="achievements-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="위업 및 코스메틱"><section class="modal-card achievements-modal-card"><header class="modal-header"><div><p class="eyebrow">Phase 1 · v1.5</p><h2>🏆 위업 · 코스메틱</h2></div><button id="btn-close-achievements" class="close-button" type="button" aria-label="닫기">×</button></header><div class="ach-tabs" role="tablist"><button type="button" class="ach-tab-btn active" data-ach-tab="list">도전과제 <b id="ach-progress-pill" class="tab-mini-badge">0/20</b></button><button type="button" class="ach-tab-btn" data-ach-tab="cosmetics">코스메틱 장착</button></div><div id="achievements-modal-body" class="modal-body ach-modal-body"></div></section></div>
+  <div id="mp-p2p-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="P2P 멀티플레이 로비"><section class="modal-card mp-p2p-card"><header class="modal-header"><div><p class="eyebrow">Phase 2 · v2.0 (싱글 규칙 분리)</p><h2>🌐 P2P 멀티플레이 로비</h2></div><button id="btn-close-mp-p2p" class="close-button" type="button" aria-label="닫기">×</button></header><div class="ach-tabs" role="tablist"><button type="button" class="ach-tab-btn active" data-mp-tab="host">방 만들기 (Host)</button><button type="button" class="ach-tab-btn" data-mp-tab="join">방 참가 (Guest)</button><button type="button" class="ach-tab-btn" data-mp-tab="room">연결 · 외교 핑</button></div><div id="mp-p2p-body" class="modal-body ach-modal-body"></div></section></div>
   <aside id="chronicle-drawer" class="chronicle-drawer hidden" aria-label="대륙 연대기"><header class="drawer-header"><h2>대륙 연대기</h2><div style="display:flex;gap:6px;align-items:center;"><button id="btn-download-playlog" class="text-button" type="button" title="플레이 로그 파일 다운로드">📥 로그 저장</button><button id="btn-close-drawer" class="close-button" type="button" aria-label="닫기">×</button></div></header><div id="chronicle-filter-bar" class="chronicle-filter-bar"><button type="button" class="active" data-log-filter="ALL">전체</button><button type="button" data-log-filter="RELIC">영물·위업</button><button type="button" data-log-filter="DIPLOMACY">외교</button><button type="button" data-log-filter="COMBAT">전투</button></div><div id="chronicle-log-list" class="chronicle-log-list"></div></aside>
 
   <div id="tutorial-overlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
@@ -145,8 +147,9 @@
   <script src="src/engine.js?v=20261227r2"></script>
   <script src="src/audio.js?v=20261227r1"></script>
   <script src="src/achievements.js?v=20261227r4"></script>
+  <script src="src/multiplayer-p2p.js?v=20261227r1"></script>
   <script src="src/logger.js?v=20261224r2"></script>
   <script src="src/scene.js?v=20261227r6"></script>
-  <script src="src/ui.js?v=20261227r4"></script>
+  <script src="src/ui.js?v=20261227r5"></script>
 </body>
 </html>
