@@ -26,7 +26,7 @@
   var HERO_SKINS = Object.freeze({
     paladin: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_paladin_gold', name: '황금 갑주 성기사', tint: 0xfff3c4, auraColor: 0xffb703, sparkColor: 0xfffbeb, unlockBy: 'master_paladin' })
+      Object.freeze({ id: 'skin_paladin_gold', name: '황금 갑주 성기사', tint: 0xffd24c, auraColor: 0xffb703, sparkColor: 0xffd700, unlockBy: 'master_paladin' })
     ]),
     berserker: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
@@ -60,14 +60,14 @@
 
   var FOOT_AURAS = Object.freeze([
     Object.freeze({ id: 'default', name: '기본 에메랄드 링', color: 0x52f2a8, ring2Color: 0x34d399, glowColor: null, sparkColor: null, width: 3 }),
-    Object.freeze({ id: 'aura_gold_crown', name: '황금 왕관 링', color: 0xffe599, ring2Color: 0xffb703, glowColor: 0xfef3c7, sparkColor: 0xfffbeb, width: 3.4, unlockBy: 'win_normal' }),
+    Object.freeze({ id: 'aura_gold_crown', name: '황금 왕관 링', color: 0xffc300, ring2Color: 0xff8800, glowColor: 0xffb703, sparkColor: 0xffd700, width: 3.6, unlockBy: 'win_normal' }),
     Object.freeze({ id: 'aura_pentagon', name: '오성 마법진', color: 0x22d3ee, ring2Color: 0x818cf8, glowColor: 0xbae6fd, sparkColor: 0xe0f2fe, width: 3.6, unlockBy: 'feat_pentagon' }),
     Object.freeze({ id: 'aura_relic_res', name: '영물 공명 링', color: 0xc084fc, ring2Color: 0xf472b6, glowColor: 0xf5d0fe, sparkColor: 0xfff1f2, width: 3.5, unlockBy: 'feat_relic_hunter' })
   ]);
 
   var HIT_VFXS = Object.freeze([
     Object.freeze({ id: 'default', name: '기본 타격', tint: null, sparkColor: null }),
-    Object.freeze({ id: 'vfx_gold_bolt', name: '황금 번개 슬래시', tint: 0xffe599, sparkColor: 0x38bdf8, unlockBy: 'win_hard' }),
+    Object.freeze({ id: 'vfx_gold_bolt', name: '황금 번개 슬래시', tint: 0xffc300, sparkColor: 0xff8800, unlockBy: 'win_hard' }),
     Object.freeze({ id: 'vfx_dragon_flame', name: '용염 슬래시', tint: 0xfb923c, sparkColor: 0xfef08a, unlockBy: 'feat_bahamut' }),
     Object.freeze({ id: 'vfx_blood_moon', name: '혈월 참격', tint: 0xfb7185, sparkColor: 0xc084fc, unlockBy: 'feat_nosferatu' }),
     Object.freeze({ id: 'vfx_phoenix_flash', name: '불사조 섬광', tint: 0xfde047, sparkColor: 0xfb7185, unlockBy: 'feat_survivor' })
