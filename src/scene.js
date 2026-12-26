@@ -1195,6 +1195,7 @@
         var opts = options || {};
         if (opts.forceCenter) {
           this.initialFogSynced = false;
+          this.prevEntityPositions = {};
         }
         var prevPositions = this.prevEntityPositions || {};
         this.currentState = state;
@@ -1880,8 +1881,8 @@
             );
             if (view.container.visible || prevCellVisible) {
               isTeleport = true;
-              prevWx = tileToWorldX(prevEntry.x);
-              prevWy = tileToWorldY(prevEntry.y);
+              prevWx = prevEntry.x * TILE_SIZE + TILE_SIZE * 0.5;
+              prevWy = prevEntry.y * TILE_SIZE + TILE_SIZE * 0.5;
             }
           }
         }
