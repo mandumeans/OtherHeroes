@@ -5069,8 +5069,36 @@
       }
 
       var skinList = Ach.HERO_SKINS[curHeroId] || [];
+      var T = getTypes();
+      var heroDef = (T && T.HERO_BY_ID && T.HERO_BY_ID[curHeroId]) ? T.HERO_BY_ID[curHeroId] : null;
+      var heroFrame = heroDef ? heroDef.spriteFrame : 0;
+      var heroDisplayName = heroDef ? (heroDef.fullName || heroDef.name) : curHeroId;
+      function hexToCss(num, fallback) {
+        if (typeof num !== 'number') return fallback;
+        return '#' + num.toString(16).padStart(6, '0');
+      }
+      var ringCss = hexToCss((eq.footAura && eq.footAura.color) || (eq.skin && eq.skin.auraColor), '#52f2a8');
+      var skinCss = hexToCss(eq.skin && eq.skin.tint, '');
+      var vfxCss = hexToCss(eq.hitVfx && eq.hitVfx.tint, '#94a3b8');
+      var spriteFilter = skinCss ? ('drop-shadow(0 0 8px ' + ringCss + ') sepia(0.35) saturate(1.45)') : ('drop-shadow(0 0 6px ' + ringCss + ')');
+      var previewTitleStr = (eq.title && eq.title.label ? eq.title.label + ' ' : '') + heroDisplayName;
+
       body.innerHTML =
-        '<div class="cosmetic-section"><h4>현재 영웅 스킨 (' + escapeHtml(curHeroId) + ')</h4>' + renderPills('skin', skinList, eq.skin.id) + '</div>' +
+        '<div class="cosmetic-preview-stage">' +
+          '<div class="cosmetic-preview-avatar">' +
+            '<div class="cosmetic-preview-ring" style="border-color:' + ringCss + ';color:' + ringCss + ';"></div>' +
+            '<div class="pixel-sprite cosmetic-preview-sprite" style="' + getAtlasSpriteStyle('spritesheet_clean', heroFrame, 76) + 'filter:' + spriteFilter + ';"></div>' +
+          '</div>' +
+          '<div class="cosmetic-preview-meta">' +
+            '<div class="cosmetic-preview-name">' + escapeHtml(previewTitleStr) + '</div>' +
+            '<div class="cosmetic-preview-tags">' +
+              '<span class="cosmetic-preview-tag"><i class="cosmetic-swatch" style="background:' + (skinCss || '#64748b') + ';"></i>스킨: ' + escapeHtml(eq.skin.name) + '</span>' +
+              '<span class="cosmetic-preview-tag"><i class="cosmetic-swatch" style="background:' + ringCss + ';"></i>오라: ' + escapeHtml(eq.footAura.name) + '</span>' +
+              '<span class="cosmetic-preview-tag"><i class="cosmetic-swatch" style="background:' + vfxCss + ';"></i>타격: ' + escapeHtml(eq.hitVfx.name) + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cosmetic-section"><h4>현재 영웅 스킨 (' + escapeHtml(heroDisplayName) + ')</h4>' + renderPills('skin', skinList, eq.skin.id) + '</div>' +
         '<div class="cosmetic-section"><h4>발밑 오라 링</h4>' + renderPills('footAura', Ach.FOOT_AURAS, eq.footAura.id) + '</div>' +
         '<div class="cosmetic-section"><h4>전투 타격 이펙트</h4>' + renderPills('hitVfx', Ach.HIT_VFXS, eq.hitVfx.id) + '</div>' +
         '<div class="cosmetic-section"><h4>연대기 칭호</h4>' + renderPills('title', Ach.TITLES, eq.title.id) + '</div>' +
