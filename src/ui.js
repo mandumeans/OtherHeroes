@@ -1421,6 +1421,7 @@
     if (order.x === undefined && order.tx !== undefined) order.x = order.tx;
     if (order.y === undefined && order.ty !== undefined) order.y = order.ty;
     order.ticks = 0;
+    order.startedAt = Date.now();
     uiState.autoTargetOrder = order;
 
     if (!runSingleAutoTargetStep()) {
@@ -1776,6 +1777,9 @@
     }
 
     if (uiState.autoTargetOrder && uiState.autoTargetOrder.kind === 'TILE' && uiState.autoTargetOrder.x === gx && uiState.autoTargetOrder.y === gy) {
+      if (Date.now() - (uiState.autoTargetOrder.startedAt || 0) < 300) {
+        return;
+      }
       stopAutoTargetOrder('자동 이동 중지');
       return;
     }

@@ -1031,13 +1031,14 @@
             return;
           }
 
+          var wasDown = self.dragState.down;
           var wasDragged = self.dragState.moved;
           var wasLongPress = self.dragState.longPressFired;
           self.dragState.down = false;
           self.dragState.pointerId = undefined;
           self.dragState.moved = false;
           self.dragState.longPressFired = false;
-          if (wasDragged || wasLongPress) return;
+          if (!wasDown || wasDragged || wasLongPress) return;
           if (!pointer.wasTouch && pointer.button && pointer.button !== 0) return;
 
           var worldPt = cam.getWorldPoint(pointer.x, pointer.y);
