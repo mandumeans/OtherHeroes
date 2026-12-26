@@ -5319,38 +5319,68 @@
       }
     }
 
-    // 1. Emergency Teleport Scroll if critically low HP and threatened within radius 2
+    // 1. Pre-emptive & Emergency Teleport Scroll when a Strong Enemy enters AI threat radius
+    // (Teleport takes 2 turns to fire, so AI pre-casts at radius 4~5 based on class/personality!)
     if (
       Types.safeInt(ai.teleportScrolls, 0) > 0 &&
       Types.safeInt(ai.teleportCooldown, 0) <= 0 &&
-      ai.hp <= Math.floor(ai.maxHp * 0.42)
+      Types.safeInt(ai.teleportPendingTurns, 0) <= 0
     ) {
-      var hasImmediateThreat = false;
+      var senseRadius = ai.classId === 'ranger' ? 5 : 4;
+      var isLowHp = ai.hp <= Math.floor(ai.maxHp * 0.45);
+      var hasStrongThreat = false;
+
       for (var tHi = 0; tHi < state.heroes.length; tHi++) {
         var threatHero = state.heroes[tHi];
         if (!threatHero || !threatHero.alive || threatHero.id === ai.id) continue;
         if (ai.truces && ai.truces[threatHero.id] > 0) continue;
         if (ai.coalitionPact && ai.coalitionPact.partnerId === threatHero.id) continue;
-        if (Types.manhattanDist(ai.x, ai.y, threatHero.x, threatHero.y) <= 2) {
-          hasImmediateThreat = true;
-          break;
+        if (getAllyBond(ai, threatHero.id) >= 30) continue;
+        var hDist = Types.manhattanDist(ai.x, ai.y, threatHero.x, threatHero.y);
+        if (hDist <= senseRadius) {
+          var heroCl = Types.previewClash(ai, threatHero);
+          var threatStrong = heroCl.attackerAfter.died ||
+            (isLowHp && hDist <= 3) ||
+            (threatHero.atk >= ai.atk + 3 && !heroCl.defenderAfter.died) ||
+            (Types.safeInt(threatHero.dragonSoulTurns, 0) > 0 && !heroCl.defenderAfter.died);
+          if (threatStrong) {
+            hasStrongThreat = true;
+            break;
+          }
         }
       }
-      if (!hasImmediateThreat) {
+
+      if (!hasStrongThreat) {
         for (var tMi = 0; tMi < state.monsters.length; tMi++) {
           var threatMon = state.monsters[tMi];
           if (!threatMon || threatMon.hp <= 0) continue;
-          if (Types.manhattanDistToEntity(ai.x, ai.y, threatMon) <= 2) {
+          var mDist = Types.manhattanDistToEntity(ai.x, ai.y, threatMon);
+          if (mDist <= (isLowHp ? 3 : 2)) {
             var monPrev = Types.previewClash(ai, threatMon);
-            if (monPrev.attackerAfter.died || Types.safeInt(threatMon.tier, 1) >= 3 || threatMon.atk >= ai.atk) {
-              hasImmediateThreat = true;
+            if (monPrev.attackerAfter.died || (isLowHp && (Types.safeInt(threatMon.tier, 1) >= 3 || threatMon.atk >= ai.atk))) {
+              hasStrongThreat = true;
               break;
             }
           }
         }
       }
-      if (hasImmediateThreat && executeUseTeleportScroll(state, ai, rng)) {
-        return;
+
+      if (hasStrongThreat) {
+        var tpChance = 0.42;
+        if (ai.classId === 'ranger') tpChance = 0.78;
+        else if (ai.classId === 'berserker') tpChance = 0.15;
+        else if (ai.classId === 'darkknight') tpChance = 0.22;
+        else if (ai.classId === 'paladin') tpChance = 0.28;
+        else if (ai.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT) tpChance = 0.62;
+        else if (ai.aiPersonality === Types.AI_PERSONALITIES.EXPLORER) tpChance = 0.58;
+        else if (ai.aiPersonality === Types.AI_PERSONALITIES.OPPORTUNIST) tpChance = 0.50;
+        else if (ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE) tpChance = 0.20;
+
+        if (isLowHp) tpChance = Math.min(0.95, tpChance + 0.22);
+
+        if (rng() < tpChance && executeUseTeleportScroll(state, ai, rng)) {
+          return;
+        }
       }
     }
 
