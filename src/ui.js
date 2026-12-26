@@ -5099,7 +5099,7 @@
         })(pills[p]);
       }
 
-      var expBtn = byId('btn-ach-export');
+      var expBtn = body.querySelector('#btn-ach-export');
       if (expBtn) {
         expBtn.addEventListener('click', function () {
           var json = Ach.exportMetaJson();
@@ -5112,7 +5112,7 @@
           }
         });
       }
-      var impBtn = byId('btn-ach-import');
+      var impBtn = body.querySelector('#btn-ach-import');
       if (impBtn) {
         impBtn.addEventListener('click', function () {
           var raw = window.prompt('백업 JSON을 붙여넣으세요:');
