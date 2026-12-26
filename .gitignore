@@ -1,0 +1,4 @@
+# Multi-agent harness files
+.agents/
+AGENTS.md
+GEMINI.md
