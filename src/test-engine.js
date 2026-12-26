@@ -239,9 +239,15 @@ runSuite('1-Turn = 1-Action Progression & 100% Turn Armor Refill', () => {
   assert.equal(palDamaged.armor, 0, 'armor is depleted to 0 immediately after taking rival hit in duel');
   assert.ok(palDamaged.maxArmor >= 2, 'maxArmor remains intact');
 
-  const postRefill = Engine.dispatch(postDuel, { type: Types.ACTIONS.REST });
+  // New balance rule: armor stays depleted right after combat, then recovers +2/turn after 3 non-combat turns
+  const postTurn1 = Engine.dispatch(postDuel, { type: Types.ACTIONS.REST });
+  assert.equal(Engine.getPlayer(postTurn1).armor, 0, 'armor stays depleted 1 turn after combat');
+  let postRefill = postTurn1;
+  for (let rt = 0; rt < 4; rt++) {
+    postRefill = Engine.dispatch(postRefill, { type: Types.ACTIONS.REST });
+  }
   const palRefilled = Engine.getPlayer(postRefilledCheck(postRefill));
-  assert.equal(palRefilled.armor, palRefilled.maxArmor, 'armor automatically refills to 100% maxArmor on the next turn');
+  assert.ok(palRefilled.armor >= Math.min(2, palRefilled.maxArmor), 'armor recovers after 3 non-combat turns');
 
   // Part B: Bump clash against monster absorbs damage with armor AND refills at turn end
   const bumpSetup = Engine.createInitialState({ seed: 44, playerClassId: 'paladin' });
@@ -279,7 +285,7 @@ runSuite('1-Turn = 1-Action Progression & 100% Turn Armor Refill', () => {
   assert.equal(afterBump.lastCombatResult.defenderStrike.armorDamage, 2, '2 armor absorbed 2 of Orcs 5 ATK');
   assert.equal(afterBump.lastCombatResult.defenderStrike.hpDamage, 3, 'only 3 damage reached HP');
   assert.equal(afterBump.lastCombatResult.attackerAfter.armor, 0, 'combat result records armor spent during clash');
-  assert.equal(Engine.getPlayer(afterBump).armor, Engine.getPlayer(afterBump).maxArmor, 'player armor refilled to maxArmor for new turn');
+  assert.equal(Engine.getPlayer(afterBump).armor, 0, 'player armor stays depleted right after clash under new balance rule');
   assert.ok(snapshotBefore.length > 0);
 });
 

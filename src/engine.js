@@ -2755,6 +2755,15 @@
     return loot;
   }
 
+  function countAliveHeroes(state) {
+    if (!state || !Array.isArray(state.heroes)) return 0;
+    var count = 0;
+    for (var i = 0; i < state.heroes.length; i++) {
+      if (state.heroes[i] && state.heroes[i].alive) count++;
+    }
+    return count;
+  }
+
   function getAllyBond(hero, otherId) {
     if (!hero || !otherId || !hero.allyBonds) return 0;
     return Types.clamp(Types.safeInt(hero.allyBonds[otherId], 0), 0, 100);
