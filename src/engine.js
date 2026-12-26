@@ -192,6 +192,7 @@
         ? { ratio: h.shopDiscountBuff.ratio, turnsLeft: h.shopDiscountBuff.turnsLeft }
         : null,
       truces: cloneMapObject(h.truces),
+      allyBonds: cloneMapObject(h.allyBonds),
       encounterCooldowns: cloneMapObject(h.encounterCooldowns),
       relicParts: Array.isArray(h.relicParts) ? h.relicParts.slice() : [],
       pentagonForged: Boolean(h.pentagonForged),
@@ -1780,6 +1781,7 @@
         tempBuff: null,
         shopDiscountBuff: null,
         truces: {},
+        allyBonds: {},
         encounterCooldowns: {},
         relicParts: [],
         pentagonForged: false,
@@ -2351,12 +2353,41 @@
     tombCell.hasTombstone = true;
     tombCell.trace = state.turn + '턴 · ' + victim.fullName + ' 전사지 (' + killerName + '에게 패배)';
 
-    // Clear truces involving victim
+    // Clear truces & bonds involving victim, and reward coalition/truce allies who defeated a common enemy!
+    var killerHero = killer && killer.isHero && killer.alive ? killer : null;
+    if (killerHero) {
+      var bondedPartners = {};
+      if (killerHero.coalitionPact && killerHero.coalitionPact.targetType === 'HERO' && killerHero.coalitionPact.targetId === victim.id) {
+        var kp = getHeroById(state, killerHero.coalitionPact.partnerId);
+        if (kp && kp.alive && kp.id !== killerHero.id) {
+          bondedPartners[kp.id] = { hero: kp, amount: 40 };
+        }
+      }
+      for (var bi = 0; bi < state.heroes.length; bi++) {
+        var allyCand = state.heroes[bi];
+        if (!allyCand || !allyCand.alive || allyCand.id === killerHero.id || allyCand.id === victim.id) continue;
+        if (allyCand.coalitionPact && allyCand.coalitionPact.targetType === 'HERO' && allyCand.coalitionPact.targetId === victim.id && allyCand.coalitionPact.partnerId === killerHero.id) {
+          bondedPartners[allyCand.id] = { hero: allyCand, amount: 40 };
+        } else if (!bondedPartners[allyCand.id] && killerHero.truces && Types.safeInt(killerHero.truces[allyCand.id], 0) > 0 && Types.manhattanDist(allyCand.x, allyCand.y, victim.x, victim.y) <= 6) {
+          bondedPartners[allyCand.id] = { hero: allyCand, amount: 30 };
+        }
+      }
+      var bpKeys = Object.keys(bondedPartners);
+      for (var bk = 0; bk < bpKeys.length; bk++) {
+        var entry = bondedPartners[bpKeys[bk]];
+        grantAllyBond(state, killerHero, entry.hero, entry.amount, victim.fullName + ' 공동 토벌');
+      }
+    }
+
     victim.truces = {};
+    victim.allyBonds = {};
     for (var i = 0; i < state.heroes.length; i++) {
       var h = state.heroes[i];
       if (h.truces && h.truces[victim.id]) {
         delete h.truces[victim.id];
+      }
+      if (h.allyBonds && h.allyBonds[victim.id]) {
+        delete h.allyBonds[victim.id];
       }
     }
 
@@ -2367,8 +2398,6 @@
       relicsLooted: [],
       relicsVanished: []
     };
-
-    var killerHero = killer && killer.isHero && killer.alive ? killer : null;
 
     if (killerHero) {
       killerHero.heroKills += 1;
@@ -2642,11 +2671,23 @@
       syncHeroStats(killerHero, state, { grantMaxHpDelta: true, grantArmorDelta: true });
       killerHero.hp = Types.clamp(killerHero.hp + Math.ceil(killerHero.maxHp * 0.3), 1, killerHero.maxHp);
 
-      // Clear any RAID coalition pacts now that Bahamut is slain & suppress immediate accidental encounter popups (no forced truce!)
+      // Reward RAID coalition partners with Ally Bond before clearing RAID coalition pacts
+      var raidBonded = {};
       for (var rh = 0; rh < state.heroes.length; rh++) {
         var otherHero = state.heroes[rh];
         if (!otherHero) continue;
         if (otherHero.coalitionPact && otherHero.coalitionPact.targetType === 'RAID') {
+          var rpId = otherHero.coalitionPact.partnerId;
+          if (otherHero.id === killerHero.id && rpId && !raidBonded[rpId]) {
+            var rpHero = getHeroById(state, rpId);
+            if (rpHero && rpHero.alive) {
+              raidBonded[rpId] = true;
+              grantAllyBond(state, killerHero, rpHero, 45, '심연의 재앙룡 바하무트 공동 토벌');
+            }
+          } else if (rpId === killerHero.id && otherHero.alive && !raidBonded[otherHero.id]) {
+            raidBonded[otherHero.id] = true;
+            grantAllyBond(state, killerHero, otherHero, 45, '심연의 재앙룡 바하무트 공동 토벌');
+          }
           otherHero.coalitionPact = null;
         }
         if (otherHero.alive && otherHero.id !== killerHero.id) {
@@ -2714,6 +2755,29 @@
     return loot;
   }
 
+  function getAllyBond(hero, otherId) {
+    if (!hero || !otherId || !hero.allyBonds) return 0;
+    return Types.clamp(Types.safeInt(hero.allyBonds[otherId], 0), 0, 100);
+  }
+
+  function grantAllyBond(state, heroA, heroB, amount, reasonLabel) {
+    if (!heroA || !heroB || heroA.id === heroB.id || !heroA.alive || !heroB.alive) return 0;
+    if (!heroA.allyBonds) heroA.allyBonds = {};
+    if (!heroB.allyBonds) heroB.allyBonds = {};
+    var delta = Math.max(1, Types.safeInt(amount, 30));
+    var nextA = Types.clamp(Types.safeInt(heroA.allyBonds[heroB.id], 0) + delta, 0, 100);
+    var nextB = Types.clamp(Types.safeInt(heroB.allyBonds[heroA.id], 0) + delta, 0, 100);
+    heroA.allyBonds[heroB.id] = nextA;
+    heroB.allyBonds[heroA.id] = nextB;
+    pushBroadcast(
+      state,
+      Types.BROADCAST_CATEGORIES.ALLIANCE,
+      '🤝✨ [전우애 상승] ' + heroA.name + '와(과) ' + heroB.name + '이(가) ' + reasonLabel + '으로 깊은 신뢰를 쌓았습니다! (호감도 ' + nextA + ' · 상호 공격 우선순위 대폭 하락)',
+      { actorId: heroA.id, x: heroA.x, y: heroA.y }
+    );
+    return nextA;
+  }
+
   function getCoalitionAssistHero(state, attacker, defender) {
     if (!state || !attacker || !defender || !attacker.isHero || !attacker.coalitionPact) return null;
     var pact = attacker.coalitionPact;
@@ -2739,8 +2803,10 @@
     if (attacker.isHero) syncHeroStats(attacker, state);
     if (defender.isHero) syncHeroStats(defender, state);
 
-    // Breaking truce by attacking triggers Betrayal broadcast
+    // Breaking truce or attacking a bonded ally triggers Betrayal / breaks trust
     if (attacker.isHero && defender.isHero) {
+      if (attacker.allyBonds && attacker.allyBonds[defender.id]) delete attacker.allyBonds[defender.id];
+      if (defender.allyBonds && defender.allyBonds[attacker.id]) delete defender.allyBonds[attacker.id];
       if ((attacker.truces && attacker.truces[defender.id] > 0) || (defender.truces && defender.truces[attacker.id] > 0)) {
         delete attacker.truces[defender.id];
         delete defender.truces[attacker.id];
@@ -5472,6 +5538,8 @@
       }
 
       var hasTruce = Boolean(ai.truces && ai.truces[targetHero.id] > 0);
+      var allyBond = getAllyBond(ai, targetHero.id);
+      var aliveCountNow = countAliveHeroes(state);
       var clashPrev = Types.previewClash(ai, targetHero);
 
       // If target is Player and encounter cooldown is ready, let 5-choice encounter modal trigger first
@@ -5480,8 +5548,9 @@
       }
 
       if (hasTruce) {
-        // Opportunist or Aggressive AI betrays if lethal kill on a relic holder!
-        var canBetrayKill = (ai.aiPersonality === Types.AI_PERSONALITIES.OPPORTUNIST || ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE) &&
+        // Opportunist or Aggressive AI betrays if lethal kill on a relic holder (suppressed when Ally Bond >= 30 unless final 2)!
+        var canBetrayKill = (allyBond < 30 || aliveCountNow <= 2) &&
+          (ai.aiPersonality === Types.AI_PERSONALITIES.OPPORTUNIST || ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE) &&
           clashPrev.defenderAfter.died &&
           !clashPrev.attackerAfter.died &&
           (targetHero.spiritRelics.length > 0 || rng() < 0.3);
@@ -5492,14 +5561,14 @@
         continue;
       }
 
-      // Non-truced adjacent AI-vs-AI diplomatic truce chance
+      // Non-truced adjacent AI-vs-AI diplomatic truce chance (boosted by Ally Bond)
       if (
         !targetHero.isPlayer &&
         Types.safeInt(ai.encounterCooldowns[targetHero.id], 0) <= 0 &&
-        (ai.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT || ai.aiPersonality === Types.AI_PERSONALITIES.EXPLORER) &&
+        (ai.aiPersonality === Types.AI_PERSONALITIES.DIPLOMAT || ai.aiPersonality === Types.AI_PERSONALITIES.EXPLORER || allyBond >= 30) &&
         targetHero.notoriety < 100 &&
         !clashPrev.defenderAfter.died &&
-        rng() < 0.35
+        rng() < Math.min(0.85, 0.35 + allyBond * 0.005)
       ) {
         ai.truces[targetHero.id] = 20;
         targetHero.truces[ai.id] = 20;
@@ -5514,13 +5583,20 @@
         break;
       }
 
-      // Attack if lethal kill OR strong favorable exchange (hold back early growth phase vs player)
+      // Attack if lethal kill OR strong favorable exchange (hold back early growth phase vs player & bonded allies)
       var earlyPhase = state.turn <= Types.safeInt(Types.WORLD_CONFIG.earlyGrowthPhaseTurns, 22);
       var isDomFocus = ai.preferredVictory === 'DOMINATION';
       var targetImminentWin = Types.safeInt(targetHero.ascensionTurns, 0) > 0 ||
         Types.safeInt(targetHero.coronationTurns, 0) > 0 ||
         Types.safeInt(targetHero.suzerainCount, 0) >= 2;
       var criticalHp = ai.hp <= Math.floor(ai.maxHp * 0.35);
+      // Bonded allies have drastically reduced attack priority unless imminent victory or final 2 duel
+      if (allyBond >= 60 && !targetImminentWin && aliveCountNow > 2) {
+        continue;
+      }
+      if (allyBond >= 30 && !targetImminentWin && aliveCountNow > 2 && rng() < 0.8) {
+        continue;
+      }
       var wantsAttack = !clashPrev.attackerAfter.died && (!criticalHp || clashPrev.defenderAfter.died) && (
         clashPrev.defenderAfter.died ||
         (!earlyPhase && (ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE || isDomFocus || state.turn >= 100) && clashPrev.defenderAfter.hpLost >= clashPrev.attackerAfter.hpLost && ai.hp >= Math.ceil(ai.maxHp * 0.5)) ||
@@ -5547,6 +5623,7 @@
         if (!dVictim || !dVictim.alive) continue;
         var dPrev = Types.previewClash(ai, dVictim);
         var dImminent = Types.safeInt(dVictim.ascensionTurns, 0) > 0 || Types.safeInt(dVictim.coronationTurns, 0) > 0;
+        if (getAllyBond(ai, dVictim.id) >= 30 && !dImminent && countAliveHeroes(state) > 2) continue;
         if (!dPrev.attackerAfter.died && (dPrev.defenderAfter.died || dImminent || (dCand.isPursuitExtended && (aiPrefVic === 'DOMINATION' || ai.aiPersonality === Types.AI_PERSONALITIES.AGGRESSIVE)))) {
           if (executeDashPursuit(state, ai, { targetId: dVictim.id }, rng)) return;
         }
@@ -5749,6 +5826,10 @@
         if (rv && Types.safeInt(rv.escapeGraceTurns, 0) <= 0 && !earlyGrowthActive && !(ai.truces && ai.truces[rv.id] > 0)) {
           var isCoalitionTarget = Boolean(ai.coalitionPact && ai.coalitionPact.targetType === 'HERO' && ai.coalitionPact.targetId === rv.id);
           var isUrgentLeader = Types.safeInt(rv.ascensionTurns, 0) > 0 || Types.safeInt(rv.relicParts && rv.relicParts.length, 0) >= 4 || rv.pentagonForged;
+          var rvBond = getAllyBond(ai, rv.id);
+          if (rvBond >= 30 && !isCoalitionTarget && !isUrgentLeader && countAliveHeroes(state) > 2) {
+            return false;
+          }
           var canSpotRival = endGameRoyale || isCoalitionTarget || isUrgentLeader || rv.hasRelicAura || rv.notoriety >= 100 || isLocallyKnown;
           var rvCl = Types.previewClash(ai, rv, { assistHero: getCoalitionAssistHero(state, ai, rv) });
           var endGameWantsFight = endGameRoyale && !rvCl.attackerAfter.died &&
