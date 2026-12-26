@@ -1695,8 +1695,18 @@
       for (var h = 0; h < s.heroes.length; h++) {
         var rv = s.heroes[h];
         if (rv && rv.alive && !rv.isPlayer && rv.x === gx && rv.y === gy && isRivalLocatableByPlayer(s, rv, T)) {
+          if (T.manhattanDist(player.x, player.y, gx, gy) === 1) {
+            stopAutoTargetOrder();
+            dispatchAction({
+              type: T.ACTIONS.MOVE_OR_BUMP,
+              dx: gx - player.x,
+              dy: gy - player.y,
+              targetX: gx,
+              targetY: gy
+            });
+            return;
+          }
           if (uiState.autoTargetOrder && uiState.autoTargetOrder.kind === 'ENTITY' && uiState.autoTargetOrder.targetId === rv.id) {
-            stopAutoTargetOrder('자동 추격 중지');
             return;
           }
           startAutoTargetOrder({ kind: 'ENTITY', targetId: rv.id, isHero: true, label: rv.name });
@@ -1721,14 +1731,24 @@
       }
     }
 
-    // 3. Living Monster / Boss / Vault Guardian on clicked tile (if explored/visible): continuous auto-move & slay!
+    // 3. Living Monster / Boss / Vault Guardian on clicked tile (if explored/visible): manual 1-hit if adjacent, auto-move if distant!
     var cellClicked = s.grid && s.grid[gy] ? s.grid[gy][gx] : null;
     if (cellClicked && cellClicked.fog >= T.FOG_STATES.EXPLORED && Array.isArray(s.monsters)) {
       for (var m = 0; m < s.monsters.length; m++) {
         var mon = s.monsters[m];
         if (mon && mon.alive !== false && mon.hp > 0 && mon.x === gx && mon.y === gy) {
+          if (T.manhattanDist(player.x, player.y, gx, gy) === 1) {
+            stopAutoTargetOrder();
+            dispatchAction({
+              type: T.ACTIONS.MOVE_OR_BUMP,
+              dx: gx - player.x,
+              dy: gy - player.y,
+              targetX: gx,
+              targetY: gy
+            });
+            return;
+          }
           if (uiState.autoTargetOrder && uiState.autoTargetOrder.kind === 'ENTITY' && uiState.autoTargetOrder.targetId === mon.id) {
-            stopAutoTargetOrder('자동 전투 중지');
             return;
           }
           startAutoTargetOrder({ kind: 'ENTITY', targetId: mon.id, isHero: false, label: mon.name });
@@ -1777,10 +1797,6 @@
     }
 
     if (uiState.autoTargetOrder && uiState.autoTargetOrder.kind === 'TILE' && uiState.autoTargetOrder.x === gx && uiState.autoTargetOrder.y === gy) {
-      if (Date.now() - (uiState.autoTargetOrder.startedAt || 0) < 300) {
-        return;
-      }
-      stopAutoTargetOrder('자동 이동 중지');
       return;
     }
     var destMeta = cellClicked ? (T.TILE_METADATA[cellClicked.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
