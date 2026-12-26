@@ -672,7 +672,17 @@
         this.hoverCursor.setDepth(32);
         this.hoverCursor.setVisible(false);
 
-        // Player subtle beacon ring
+        // Player beacon rings & cosmetic glow halo
+        this.playerAuraGlow = this.add.circle(0, 0, 32, 0xfacc15, 0.22);
+        this.playerAuraGlow.setDepth(18);
+        this.playerAuraGlow.setVisible(false);
+
+        this.playerFootRingOuter = this.add.circle(0, 0, 33);
+        this.playerFootRingOuter.setStrokeStyle(2.4, 0xf97316, 0.78);
+        this.playerFootRingOuter.isFilled = false;
+        this.playerFootRingOuter.setDepth(18);
+        this.playerFootRingOuter.setVisible(false);
+
         this.playerFootRing = this.add.circle(0, 0, 26);
         this.playerFootRing.setStrokeStyle(3, 0x52f2a8, 0.92);
         this.playerFootRing.isFilled = false;
@@ -1938,16 +1948,34 @@
         var prevPos = prevPositions || {};
 
         if (player && player.alive) {
-          this.playerFootRing.setPosition(player.x * TILE_SIZE + TILE_SIZE * 0.5, player.y * TILE_SIZE + TILE_SIZE * 0.5 + 2);
+          var pfx = player.x * TILE_SIZE + TILE_SIZE * 0.5;
+          var pfy = player.y * TILE_SIZE + TILE_SIZE * 0.5 + 2;
+          this.playerFootRing.setPosition(pfx, pfy);
           var eqMeta = (typeof window !== 'undefined' && window.OtherHeroesAchievements)
             ? window.OtherHeroesAchievements.getEquippedCosmetics(player.classId || '')
             : null;
-          if (eqMeta && eqMeta.footAura) {
-            this.playerFootRing.setStrokeStyle(eqMeta.footAura.width || 3, eqMeta.footAura.color || 0x52f2a8, 0.94);
-          }
+          var auraCfg = eqMeta && eqMeta.footAura ? eqMeta.footAura : null;
+          var skinCfg = eqMeta && eqMeta.skin ? eqMeta.skin : null;
+          var ringColor = (auraCfg && auraCfg.color) || (skinCfg && skinCfg.auraColor) || 0x52f2a8;
+          var ringW = (auraCfg && auraCfg.width) || 3;
+          this.playerFootRing.setStrokeStyle(ringW, ringColor, 0.96);
           this.playerFootRing.setVisible(true);
+
+          var hasFlashyCosmetic = Boolean((auraCfg && auraCfg.id !== 'default') || (skinCfg && skinCfg.id !== 'default'));
+          if (this.playerFootRingOuter) {
+            this.playerFootRingOuter.setPosition(pfx, pfy);
+            this.playerFootRingOuter.setStrokeStyle(2.6, (auraCfg && auraCfg.ring2Color) || (skinCfg && skinCfg.auraColor) || 0xfacc15, 0.85);
+            this.playerFootRingOuter.setVisible(hasFlashyCosmetic);
+          }
+          if (this.playerAuraGlow) {
+            this.playerAuraGlow.setPosition(pfx, pfy);
+            this.playerAuraGlow.setFillStyle((auraCfg && auraCfg.glowColor) || (skinCfg && skinCfg.auraColor) || 0xfacc15, 0.24);
+            this.playerAuraGlow.setVisible(hasFlashyCosmetic);
+          }
         } else {
           this.playerFootRing.setVisible(false);
+          if (this.playerFootRingOuter) this.playerFootRingOuter.setVisible(false);
+          if (this.playerAuraGlow) this.playerAuraGlow.setVisible(false);
         }
 
         // Render Monsters & World Bosses in VISIBLE tiles (Central Raid boss always visible when ACTIVE)
@@ -3057,11 +3085,38 @@
             ? T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS
             : (isDragonClash ? T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE : T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH);
           var hitTint = strikeA.blockedByShield ? 0xffe066 : null;
+          var hitSparkColor = null;
           if (!hitTint && cr.attackerId && player && cr.attackerId === player.id && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
             var vfxCos = window.OtherHeroesAchievements.getEquippedCosmetics(player.classId || '');
-            if (vfxCos && vfxCos.hitVfx && vfxCos.hitVfx.tint) hitTint = vfxCos.hitVfx.tint;
+            if (vfxCos && vfxCos.hitVfx && vfxCos.hitVfx.tint) {
+              hitTint = vfxCos.hitVfx.tint;
+              hitSparkColor = vfxCos.hitVfx.sparkColor || hitTint;
+            }
           }
           this.spawnCombatPixelVfx(dx, dy, vfxFrame, isDragonClash ? 92 : 76, hitTint);
+          if (hitSparkColor && this.add && this.tweens) {
+            var ring = this.add.circle(dx, dy, 12);
+            ring.setStrokeStyle(3.2, hitTint, 0.95);
+            ring.isFilled = false;
+            ring.setDepth(38);
+            this.tweens.add({ targets: ring, scale: 3.1, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: function () { ring.destroy(); } });
+            for (var sp = 0; sp < 8; sp++) {
+              var ang = (Math.PI * 2 * sp) / 8 + Math.random() * 0.35;
+              var dist = 28 + Math.random() * 24;
+              var spark = this.add.circle(dx, dy, 3.2, sp % 2 === 0 ? hitTint : hitSparkColor, 0.96);
+              spark.setDepth(38);
+              this.tweens.add({
+                targets: spark,
+                x: dx + Math.cos(ang) * dist,
+                y: dy + Math.sin(ang) * dist,
+                alpha: 0,
+                scale: 0.25,
+                duration: 340,
+                ease: 'Cubic.easeOut',
+                onComplete: function () { spark.destroy(); }
+              });
+            }
+          }
         }
 
         // Floating Combat Texts on Defender
@@ -3240,6 +3295,33 @@
         this.sparkleTick++;
         if (this.sparkleTick % 18 === 0) {
           this.spawnAmbientSparkle();
+        }
+        if (this.playerFootRingOuter && this.playerFootRingOuter.visible) {
+          this.playerFootRingOuter.setScale(1 + Math.cos(this.pulsePhase * 1.15) * 0.12);
+          if (this.playerAuraGlow) {
+            this.playerAuraGlow.setScale(0.95 + Math.sin(this.pulsePhase * 1.15) * 0.15);
+            this.playerAuraGlow.setAlpha(0.18 + Math.abs(Math.sin(this.pulsePhase * 0.9)) * 0.16);
+          }
+          if (this.sparkleTick % 6 === 0 && this.currentState && this.add && this.tweens) {
+            var pHero = getPlayerHero(this.currentState);
+            if (pHero && pHero.alive && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+              var pCos = window.OtherHeroesAchievements.getEquippedCosmetics(pHero.classId || '');
+              var spCol = (pCos && pCos.footAura && pCos.footAura.sparkColor) || (pCos && pCos.skin && pCos.skin.sparkColor) || 0xfef08a;
+              var sx = this.playerFootRing.x + (Math.random() * 2 - 1) * 24;
+              var sy = this.playerFootRing.y + (Math.random() * 2 - 1) * 14;
+              var dot = this.add.circle(sx, sy, 2.6 + Math.random() * 1.8, spCol, 0.95);
+              dot.setDepth(26);
+              this.tweens.add({
+                targets: dot,
+                y: sy - (22 + Math.random() * 18),
+                alpha: 0,
+                scale: 0.2,
+                duration: 620,
+                ease: 'Sine.easeOut',
+                onComplete: function () { dot.destroy(); }
+              });
+            }
+          }
         }
       }
 
