@@ -573,20 +573,60 @@
     playTone({ type: 'triangle', freq: 659.25, freqEnd: 523.25, duration: 0.065, gain: 0.12 });
   }
 
-  /** 16. Sovereign Continent Victory 6-note fanfare */
-  function playVictoryFanfare() {
-    var fanfare = [
-      { f: 523.25, d: 0.11, t: 0.00 }, // C5
-      { f: 392.00, d: 0.10, t: 0.12 }, // G4
-      { f: 523.25, d: 0.11, t: 0.23 }, // C5
-      { f: 659.25, d: 0.14, t: 0.35 }, // E5
-      { f: 783.99, d: 0.16, t: 0.50 }, // G5
-      { f: 1046.50, d: 0.38, t: 0.67 } // C6
-    ];
+  /** 16. Sovereign Continent Victory 6-note fanfare (supports cosmetic variants) */
+  function playVictoryFanfare(variant) {
+    var mode = variant || 'default';
+    if (!variant && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+      var eq = window.OtherHeroesAchievements.getEquippedCosmetics('');
+      if (eq && eq.fanfare && eq.fanfare.id) mode = eq.fanfare.id;
+    }
+    var fanfare;
+    var leadType = 'square';
+    if (mode === 'royal_organ') {
+      leadType = 'sawtooth';
+      fanfare = [
+        { f: 440.00, d: 0.14, t: 0.00 },
+        { f: 554.37, d: 0.14, t: 0.15 },
+        { f: 659.25, d: 0.16, t: 0.30 },
+        { f: 880.00, d: 0.42, t: 0.48 }
+      ];
+    } else if (mode === 'classic_chronicle') {
+      leadType = 'triangle';
+      fanfare = [
+        { f: 392.00, d: 0.13, t: 0.00 },
+        { f: 493.88, d: 0.13, t: 0.14 },
+        { f: 587.33, d: 0.15, t: 0.28 },
+        { f: 783.99, d: 0.18, t: 0.44 },
+        { f: 987.77, d: 0.36, t: 0.63 }
+      ];
+    } else {
+      fanfare = [
+        { f: 523.25, d: 0.11, t: 0.00 }, // C5
+        { f: 392.00, d: 0.10, t: 0.12 }, // G4
+        { f: 523.25, d: 0.11, t: 0.23 }, // C5
+        { f: 659.25, d: 0.14, t: 0.35 }, // E5
+        { f: 783.99, d: 0.16, t: 0.50 }, // G5
+        { f: 1046.50, d: 0.38, t: 0.67 } // C6
+      ];
+    }
     for (var i = 0; i < fanfare.length; i++) {
       var n = fanfare[i];
-      playTone({ type: 'square', freq: n.f, duration: n.d, delay: n.t, gain: 0.17, filterFreq: 3200 });
+      playTone({ type: leadType, freq: n.f, duration: n.d, delay: n.t, gain: 0.16, filterFreq: 3200 });
       playTone({ type: 'triangle', freq: n.f * 0.5, duration: n.d + 0.04, delay: n.t, gain: 0.15 });
+    }
+  }
+
+  /** 16b. Achievement Unlock 16-bit sparkle arpeggio */
+  function playAchievementUnlock() {
+    var notes = [
+      { f: 659.25, d: 0.08, t: 0.00 },
+      { f: 783.99, d: 0.08, t: 0.08 },
+      { f: 1046.50, d: 0.10, t: 0.16 },
+      { f: 1318.51, d: 0.24, t: 0.26 }
+    ];
+    for (var i = 0; i < notes.length; i++) {
+      playTone({ type: 'triangle', freq: notes[i].f, duration: notes[i].d, delay: notes[i].t, gain: 0.16, filterFreq: 3800 });
+      playTone({ type: 'square', freq: notes[i].f * 0.5, duration: notes[i].d, delay: notes[i].t, gain: 0.07, filterFreq: 2400 });
     }
   }
 
@@ -940,6 +980,7 @@
     playHeroDeath: playHeroDeath,
     playChronicleTurn: playChronicleTurn,
     playVictoryFanfare: playVictoryFanfare,
+    playAchievementUnlock: playAchievementUnlock,
     playUiClick: playUiClick,
     playError: playError,
     playDragonBreath: playDragonBreath,

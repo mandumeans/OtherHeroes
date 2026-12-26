@@ -539,6 +539,16 @@
     if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
       window.OtherHeroesPlayLog.recordAction(action, prevState, nextState);
     }
+    if (typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+      var achRes = window.OtherHeroesAchievements.evaluateProgress(prevState, nextState);
+      if (achRes && Array.isArray(achRes.newlyUnlocked) && achRes.newlyUnlocked.length > 0) {
+        if (Audio && typeof Audio.playAchievementUnlock === 'function') Audio.playAchievementUnlock();
+        for (var au = 0; au < achRes.newlyUnlocked.length; au++) {
+          var unlockedItem = achRes.newlyUnlocked[au];
+          showToast('🏆 위업 달성: ' + unlockedItem.name + ' (' + unlockedItem.rewardText + ')', 'tone-gold');
+        }
+      }
+    }
     if (terminalCombat) beginTerminalCinematic(terminalCombat, nextState);
 
     // Sync Phaser 3 WorldScene
@@ -2309,7 +2319,14 @@
     }
 
     var nameEl = byId('player-fullname');
-    if (nameEl) nameEl.textContent = player.fullName || player.name;
+    if (nameEl) {
+      var titlePrefix = '';
+      if (typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+        var eqTitle = window.OtherHeroesAchievements.getEquippedCosmetics(player.classId || '');
+        if (eqTitle && eqTitle.title && eqTitle.title.label) titlePrefix = eqTitle.title.label + ' ';
+      }
+      nameEl.textContent = titlePrefix + (player.fullName || player.name);
+    }
 
     var roleLabel = T.COMBAT_ROLE_LABELS[player.combatRole] || player.combatRole;
     var vicFocusLabel = (T.PREFERRED_VICTORY_LABELS && T.PREFERRED_VICTORY_LABELS[player.preferredVictory]) || '';
@@ -4451,6 +4468,30 @@
       });
     }
 
+    var achBtn = byId('btn-achievements');
+    if (achBtn) {
+      achBtn.addEventListener('click', function () {
+        openAchievementsModal('list');
+      });
+    }
+
+    var closeAchBtn = byId('btn-close-achievements');
+    if (closeAchBtn) {
+      closeAchBtn.addEventListener('click', closeAchievementsModal);
+    }
+
+    var achModal = byId('achievements-modal');
+    if (achModal) {
+      var achTabBtns = achModal.querySelectorAll('[data-ach-tab]');
+      for (var at = 0; at < achTabBtns.length; at++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            openAchievementsModal(btn.getAttribute('data-ach-tab') || 'list');
+          });
+        })(achTabBtns[at]);
+      }
+    }
+
     var newGameBtn = byId('btn-new-game');
     if (newGameBtn) {
       newGameBtn.addEventListener('click', function () {
@@ -4957,6 +4998,122 @@
         openHeroSelectModal();
       });
     }
+  }
+
+  function openAchievementsModal(tabKey) {
+    var modal = byId('achievements-modal');
+    var body = byId('achievements-modal-body');
+    var Ach = (typeof window !== 'undefined' && window.OtherHeroesAchievements) ? window.OtherHeroesAchievements : null;
+    if (!modal || !body || !Ach) return;
+
+    var activeTab = tabKey === 'cosmetics' ? 'cosmetics' : 'list';
+    var summary = Ach.getSummary();
+    var pill = byId('ach-progress-pill');
+    if (pill) pill.textContent = summary.unlockedCount + '/' + summary.total;
+
+    var tabBtns = modal.querySelectorAll('[data-ach-tab]');
+    for (var i = 0; i < tabBtns.length; i++) {
+      tabBtns[i].classList.toggle('active', tabBtns[i].getAttribute('data-ach-tab') === activeTab);
+    }
+
+    var player = getPlayerHero(uiState.gameState);
+    var curHeroId = (player && player.classId) || uiState.selectedHeroClassId || 'paladin';
+
+    if (activeTab === 'list') {
+      var html = '<div class="ach-grid">';
+      for (var a = 0; a < Ach.ACHIEVEMENTS.length; a++) {
+        var item = Ach.ACHIEVEMENTS[a];
+        var ok = Ach.isUnlocked(item.id);
+        html += '<div class="ach-card' + (ok ? ' unlocked' : '') + '">' +
+          '<div class="ach-card-head"><span>' + escapeHtml(item.icon) + '</span><span>' + escapeHtml(item.name) + (ok ? ' ✓' : '') + '</span></div>' +
+          '<div class="ach-card-desc">' + escapeHtml(item.desc) + '</div>' +
+          '<div class="ach-card-reward">보상: ' + escapeHtml(item.rewardText) + '</div>' +
+          '</div>';
+      }
+      html += '</div>';
+      body.innerHTML = html;
+    } else {
+      var eq = Ach.getEquippedCosmetics(curHeroId);
+      function renderPills(cat, list, equippedId) {
+        var out = '<div class="cosmetic-pills">';
+        for (var k = 0; k < list.length; k++) {
+          var c = list[k];
+          var unlocked = Ach.isCosmeticUnlocked(c);
+          var isEq = c.id === equippedId;
+          out += '<button type="button" class="cosmetic-pill' + (isEq ? ' equipped' : '') + '" data-cos-cat="' + escapeHtml(cat) + '" data-cos-id="' + escapeHtml(c.id) + '"' + (unlocked ? '' : ' disabled title="도전과제 달성 시 해금"') + '>' +
+            escapeHtml(c.name) + (isEq ? ' ✓' : (unlocked ? '' : ' 🔒')) +
+            '</button>';
+        }
+        out += '</div>';
+        return out;
+      }
+
+      var skinList = Ach.HERO_SKINS[curHeroId] || [];
+      body.innerHTML =
+        '<div class="cosmetic-section"><h4>현재 영웅 스킨 (' + escapeHtml(curHeroId) + ')</h4>' + renderPills('skin', skinList, eq.skin.id) + '</div>' +
+        '<div class="cosmetic-section"><h4>발밑 오라 링</h4>' + renderPills('footAura', Ach.FOOT_AURAS, eq.footAura.id) + '</div>' +
+        '<div class="cosmetic-section"><h4>전투 타격 이펙트</h4>' + renderPills('hitVfx', Ach.HIT_VFXS, eq.hitVfx.id) + '</div>' +
+        '<div class="cosmetic-section"><h4>연대기 칭호</h4>' + renderPills('title', Ach.TITLES, eq.title.id) + '</div>' +
+        '<div class="cosmetic-section"><h4>승리 팡파르</h4>' + renderPills('fanfare', Ach.FANFARES, eq.fanfare.id) + '</div>' +
+        '<div class="ach-backup-row">' +
+          '<button type="button" id="btn-ach-export" class="secondary-button">백업 JSON 복사</button>' +
+          '<button type="button" id="btn-ach-import" class="secondary-button">백업 JSON 불러오기</button>' +
+        '</div>';
+
+      var pills = body.querySelectorAll('[data-cos-cat]');
+      for (var p = 0; p < pills.length; p++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var cat = btn.getAttribute('data-cos-cat');
+            var cid = btn.getAttribute('data-cos-id');
+            if (Ach.equipCosmetic(cat, cid, curHeroId)) {
+              var Audio = getAudio();
+              if (Audio && typeof Audio.playUiClick === 'function') Audio.playUiClick();
+              var sceneApi = getSceneApi();
+              var ws = sceneApi ? sceneApi.getWorldScene() : null;
+              if (ws && uiState.gameState) ws.syncState(uiState.gameState, { skipCombatAnim: true });
+              renderAll();
+              openAchievementsModal('cosmetics');
+            }
+          });
+        })(pills[p]);
+      }
+
+      var expBtn = byId('btn-ach-export');
+      if (expBtn) {
+        expBtn.addEventListener('click', function () {
+          var json = Ach.exportMetaJson();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(json).then(function () {
+              showToast('위업 백업 JSON을 클립보드에 복사했습니다.', 'tone-gold');
+            });
+          } else {
+            window.prompt('아래 JSON을 복사해 보관하세요:', json);
+          }
+        });
+      }
+      var impBtn = byId('btn-ach-import');
+      if (impBtn) {
+        impBtn.addEventListener('click', function () {
+          var raw = window.prompt('백업 JSON을 붙여넣으세요:');
+          if (!raw) return;
+          if (Ach.importMetaJson(raw)) {
+            showToast('위업 데이터를 복원했습니다!', 'tone-gold');
+            renderAll();
+            openAchievementsModal('cosmetics');
+          } else {
+            showToast('유효하지 않은 JSON 형식입니다.', 'tone-crimson');
+          }
+        });
+      }
+    }
+
+    modal.classList.remove('hidden');
+  }
+
+  function closeAchievementsModal() {
+    var modal = byId('achievements-modal');
+    if (modal) modal.classList.add('hidden');
   }
 
   function init() {

@@ -1939,6 +1939,12 @@
 
         if (player && player.alive) {
           this.playerFootRing.setPosition(player.x * TILE_SIZE + TILE_SIZE * 0.5, player.y * TILE_SIZE + TILE_SIZE * 0.5 + 2);
+          var eqMeta = (typeof window !== 'undefined' && window.OtherHeroesAchievements)
+            ? window.OtherHeroesAchievements.getEquippedCosmetics(player.classId || '')
+            : null;
+          if (eqMeta && eqMeta.footAura) {
+            this.playerFootRing.setStrokeStyle(eqMeta.footAura.width || 3, eqMeta.footAura.color || 0x52f2a8, 0.94);
+          }
           this.playerFootRing.setVisible(true);
         } else {
           this.playerFootRing.setVisible(false);
@@ -2107,7 +2113,16 @@
           hView.sprite.setDisplaySize(isMe ? 56 : 54, isMe ? 56 : 54);
           hView.baseScaleX = hView.sprite.scaleX;
           hView.baseScaleY = hView.sprite.scaleY;
-          hView.sprite.clearTint();
+          var mySkinTint = null;
+          if (isMe && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+            var myCos = window.OtherHeroesAchievements.getEquippedCosmetics(hero.classId || '');
+            if (myCos && myCos.skin && myCos.skin.tint) mySkinTint = myCos.skin.tint;
+          }
+          if (mySkinTint) {
+            hView.sprite.setTint(mySkinTint);
+          } else {
+            hView.sprite.clearTint();
+          }
 
           var hCombat = normalizeHeroCombatant(hero, T);
           hView.shieldRing.setRadius(26);
@@ -3041,7 +3056,12 @@
           var vfxFrame = isVampClash
             ? T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS
             : (isDragonClash ? T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE : T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH);
-          this.spawnCombatPixelVfx(dx, dy, vfxFrame, isDragonClash ? 92 : 76, strikeA.blockedByShield ? 0xffe066 : null);
+          var hitTint = strikeA.blockedByShield ? 0xffe066 : null;
+          if (!hitTint && cr.attackerId && player && cr.attackerId === player.id && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+            var vfxCos = window.OtherHeroesAchievements.getEquippedCosmetics(player.classId || '');
+            if (vfxCos && vfxCos.hitVfx && vfxCos.hitVfx.tint) hitTint = vfxCos.hitVfx.tint;
+          }
+          this.spawnCombatPixelVfx(dx, dy, vfxFrame, isDragonClash ? 92 : 76, hitTint);
         }
 
         // Floating Combat Texts on Defender
