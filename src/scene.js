@@ -672,16 +672,33 @@
         this.hoverCursor.setDepth(32);
         this.hoverCursor.setVisible(false);
 
-        // Player beacon rings & cosmetic glow halo
-        this.playerAuraGlow = this.add.circle(0, 0, 32, 0xfacc15, 0.22);
+        // Player beacon rings, additive glow halo, rotating magic crest & 3 orbiting rune motes
+        this.playerAuraGlow = this.add.circle(0, 0, 34, 0xfef3c7, 0.26);
+        this.playerAuraGlow.setBlendMode(Phaser.BlendModes.ADD);
         this.playerAuraGlow.setDepth(18);
         this.playerAuraGlow.setVisible(false);
 
-        this.playerFootRingOuter = this.add.circle(0, 0, 33);
-        this.playerFootRingOuter.setStrokeStyle(2.4, 0xf97316, 0.78);
+        this.playerMagicCrest = this.add.graphics();
+        this.playerMagicCrest.setBlendMode(Phaser.BlendModes.ADD);
+        this.playerMagicCrest.setDepth(18);
+        this.playerMagicCrest.setVisible(false);
+        this.lastCrestColorKey = '';
+
+        this.playerFootRingOuter = this.add.circle(0, 0, 34);
+        this.playerFootRingOuter.setStrokeStyle(2.4, 0xffb703, 0.85);
         this.playerFootRingOuter.isFilled = false;
+        this.playerFootRingOuter.setBlendMode(Phaser.BlendModes.ADD);
         this.playerFootRingOuter.setDepth(18);
         this.playerFootRingOuter.setVisible(false);
+
+        this.playerOrbitOrbs = [];
+        for (var oi = 0; oi < 3; oi++) {
+          var orb = this.add.circle(0, 0, 3.8, 0xfffbeb, 0.95);
+          orb.setBlendMode(Phaser.BlendModes.ADD);
+          orb.setDepth(26);
+          orb.setVisible(false);
+          this.playerOrbitOrbs.push(orb);
+        }
 
         this.playerFootRing = this.add.circle(0, 0, 26);
         this.playerFootRing.setStrokeStyle(3, 0x52f2a8, 0.92);
@@ -1963,20 +1980,58 @@
           this.playerFootRing.setVisible(true);
 
           var hasFlashyCosmetic = Boolean((auraCfg && auraCfg.id !== 'default') || (skinCfg && skinCfg.id !== 'default'));
+          var secColor = (auraCfg && auraCfg.ring2Color) || (skinCfg && skinCfg.auraColor) || 0xffb703;
+          var sparkCol = (auraCfg && auraCfg.sparkColor) || (skinCfg && skinCfg.sparkColor) || 0xfffbeb;
           if (this.playerFootRingOuter) {
             this.playerFootRingOuter.setPosition(pfx, pfy);
-            this.playerFootRingOuter.setStrokeStyle(2.6, (auraCfg && auraCfg.ring2Color) || (skinCfg && skinCfg.auraColor) || 0xfacc15, 0.85);
+            this.playerFootRingOuter.setStrokeStyle(2.6, secColor, 0.88);
             this.playerFootRingOuter.setVisible(hasFlashyCosmetic);
           }
           if (this.playerAuraGlow) {
             this.playerAuraGlow.setPosition(pfx, pfy);
-            this.playerAuraGlow.setFillStyle((auraCfg && auraCfg.glowColor) || (skinCfg && skinCfg.auraColor) || 0xfacc15, 0.24);
+            this.playerAuraGlow.setFillStyle((auraCfg && auraCfg.glowColor) || secColor, 0.26);
             this.playerAuraGlow.setVisible(hasFlashyCosmetic);
+          }
+          if (this.playerMagicCrest) {
+            this.playerMagicCrest.setPosition(pfx, pfy);
+            this.playerMagicCrest.setVisible(hasFlashyCosmetic);
+            var crestKey = ringColor + ':' + secColor;
+            if (hasFlashyCosmetic && this.lastCrestColorKey !== crestKey) {
+              this.lastCrestColorKey = crestKey;
+              this.playerMagicCrest.clear();
+              this.playerMagicCrest.lineStyle(1.8, ringColor, 0.8);
+              // 6-point star magic crest
+              for (var t = 0; t < 2; t++) {
+                this.playerMagicCrest.beginPath();
+                for (var v = 0; v < 4; v++) {
+                  var a = (t * Math.PI / 3) + (v * Math.PI * 2 / 3);
+                  var px = Math.cos(a) * 32;
+                  var py = Math.sin(a) * 32;
+                  if (v === 0) this.playerMagicCrest.moveTo(px, py);
+                  else this.playerMagicCrest.lineTo(px, py);
+                }
+                this.playerMagicCrest.strokePath();
+              }
+              this.playerMagicCrest.lineStyle(1.4, secColor, 0.65);
+              this.playerMagicCrest.strokeCircle(0, 0, 29);
+            }
+          }
+          if (Array.isArray(this.playerOrbitOrbs)) {
+            for (var oi2 = 0; oi2 < this.playerOrbitOrbs.length; oi2++) {
+              this.playerOrbitOrbs[oi2].setFillStyle(oi2 === 0 ? sparkCol : ringColor, 0.96);
+              this.playerOrbitOrbs[oi2].setVisible(hasFlashyCosmetic);
+            }
           }
         } else {
           this.playerFootRing.setVisible(false);
           if (this.playerFootRingOuter) this.playerFootRingOuter.setVisible(false);
           if (this.playerAuraGlow) this.playerAuraGlow.setVisible(false);
+          if (this.playerMagicCrest) this.playerMagicCrest.setVisible(false);
+          if (Array.isArray(this.playerOrbitOrbs)) {
+            for (var oi3 = 0; oi3 < this.playerOrbitOrbs.length; oi3++) {
+              this.playerOrbitOrbs[oi3].setVisible(false);
+            }
+          }
         }
 
         // Render Monsters & World Bosses in VISIBLE tiles (Central Raid boss always visible when ACTIVE)
@@ -3096,23 +3151,48 @@
           }
           this.spawnCombatPixelVfx(dx, dy, vfxFrame, isDragonClash ? 92 : 76, hitTint);
           if (hitSparkColor && this.add && this.tweens) {
+            // Additive cross-slash light beams
+            var slash1 = this.add.ellipse(dx, dy, 84, 12, hitTint, 0.95);
+            slash1.setAngle(-35);
+            slash1.setBlendMode(Phaser.BlendModes.ADD);
+            slash1.setDepth(39);
+            this.tweens.add({ targets: slash1, scaleX: 1.45, scaleY: 0.15, alpha: 0, duration: 260, ease: 'Cubic.easeOut', onComplete: function () { slash1.destroy(); } });
+
+            var slash2 = this.add.ellipse(dx, dy, 74, 10, hitSparkColor, 0.92);
+            slash2.setAngle(35);
+            slash2.setBlendMode(Phaser.BlendModes.ADD);
+            slash2.setDepth(39);
+            this.tweens.add({ targets: slash2, scaleX: 1.4, scaleY: 0.15, alpha: 0, duration: 280, delay: 40, ease: 'Cubic.easeOut', onComplete: function () { slash2.destroy(); } });
+
+            // Double expanding shockwave rings
             var ring = this.add.circle(dx, dy, 12);
-            ring.setStrokeStyle(3.2, hitTint, 0.95);
+            ring.setStrokeStyle(3.6, hitTint, 0.96);
             ring.isFilled = false;
+            ring.setBlendMode(Phaser.BlendModes.ADD);
             ring.setDepth(38);
-            this.tweens.add({ targets: ring, scale: 3.1, alpha: 0, duration: 320, ease: 'Cubic.easeOut', onComplete: function () { ring.destroy(); } });
-            for (var sp = 0; sp < 8; sp++) {
-              var ang = (Math.PI * 2 * sp) / 8 + Math.random() * 0.35;
-              var dist = 28 + Math.random() * 24;
-              var spark = this.add.circle(dx, dy, 3.2, sp % 2 === 0 ? hitTint : hitSparkColor, 0.96);
-              spark.setDepth(38);
+            this.tweens.add({ targets: ring, scale: 3.4, alpha: 0, duration: 340, ease: 'Cubic.easeOut', onComplete: function () { ring.destroy(); } });
+
+            var ring2 = this.add.circle(dx, dy, 8);
+            ring2.setStrokeStyle(2.4, hitSparkColor, 0.9);
+            ring2.isFilled = false;
+            ring2.setBlendMode(Phaser.BlendModes.ADD);
+            ring2.setDepth(38);
+            this.tweens.add({ targets: ring2, scale: 2.6, alpha: 0, duration: 260, delay: 45, ease: 'Cubic.easeOut', onComplete: function () { ring2.destroy(); } });
+
+            // 12 radial additive sparks
+            for (var sp = 0; sp < 12; sp++) {
+              var ang = (Math.PI * 2 * sp) / 12 + Math.random() * 0.25;
+              var dist = 34 + Math.random() * 32;
+              var spark = this.add.circle(dx, dy, 3.6, sp % 2 === 0 ? hitTint : hitSparkColor, 0.98);
+              spark.setBlendMode(Phaser.BlendModes.ADD);
+              spark.setDepth(39);
               this.tweens.add({
                 targets: spark,
                 x: dx + Math.cos(ang) * dist,
                 y: dy + Math.sin(ang) * dist,
                 alpha: 0,
-                scale: 0.25,
-                duration: 340,
+                scale: 0.18,
+                duration: 380,
                 ease: 'Cubic.easeOut',
                 onComplete: function () { spark.destroy(); }
               });
@@ -3299,25 +3379,41 @@
         }
         if (this.playerFootRingOuter && this.playerFootRingOuter.visible) {
           this.playerFootRingOuter.setScale(1 + Math.cos(this.pulsePhase * 1.15) * 0.12);
-          if (this.playerAuraGlow) {
-            this.playerAuraGlow.setScale(0.95 + Math.sin(this.pulsePhase * 1.15) * 0.15);
-            this.playerAuraGlow.setAlpha(0.18 + Math.abs(Math.sin(this.pulsePhase * 0.9)) * 0.16);
+          if (this.playerMagicCrest && this.playerMagicCrest.visible) {
+            this.playerMagicCrest.rotation += 0.035;
+            this.playerMagicCrest.setScale(0.96 + Math.sin(this.pulsePhase * 0.9) * 0.08);
           }
-          if (this.sparkleTick % 6 === 0 && this.currentState && this.add && this.tweens) {
+          if (Array.isArray(this.playerOrbitOrbs) && this.playerFootRing) {
+            var cxO = this.playerFootRing.x;
+            var cyO = this.playerFootRing.y;
+            for (var oi4 = 0; oi4 < this.playerOrbitOrbs.length; oi4++) {
+              var orbEl = this.playerOrbitOrbs[oi4];
+              if (!orbEl.visible) continue;
+              var oAng = this.pulsePhase * 1.45 + (oi4 * Math.PI * 2 / 3);
+              orbEl.setPosition(cxO + Math.cos(oAng) * 32, cyO + Math.sin(oAng) * 20);
+              orbEl.setScale(0.85 + Math.sin(this.pulsePhase * 2.2 + oi4) * 0.35);
+            }
+          }
+          if (this.playerAuraGlow) {
+            this.playerAuraGlow.setScale(0.95 + Math.sin(this.pulsePhase * 1.15) * 0.16);
+            this.playerAuraGlow.setAlpha(0.20 + Math.abs(Math.sin(this.pulsePhase * 0.9)) * 0.18);
+          }
+          if (this.sparkleTick % 4 === 0 && this.currentState && this.add && this.tweens) {
             var pHero = getPlayerHero(this.currentState);
             if (pHero && pHero.alive && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
               var pCos = window.OtherHeroesAchievements.getEquippedCosmetics(pHero.classId || '');
-              var spCol = (pCos && pCos.footAura && pCos.footAura.sparkColor) || (pCos && pCos.skin && pCos.skin.sparkColor) || 0xfef08a;
-              var sx = this.playerFootRing.x + (Math.random() * 2 - 1) * 24;
-              var sy = this.playerFootRing.y + (Math.random() * 2 - 1) * 14;
-              var dot = this.add.circle(sx, sy, 2.6 + Math.random() * 1.8, spCol, 0.95);
+              var spCol = (pCos && pCos.footAura && pCos.footAura.sparkColor) || (pCos && pCos.skin && pCos.skin.sparkColor) || 0xfffbeb;
+              var sx = this.playerFootRing.x + (Math.random() * 2 - 1) * 28;
+              var sy = this.playerFootRing.y + (Math.random() * 2 - 1) * 16;
+              var dot = this.add.circle(sx, sy, 2.8 + Math.random() * 2.0, spCol, 0.98);
+              dot.setBlendMode(Phaser.BlendModes.ADD);
               dot.setDepth(26);
               this.tweens.add({
                 targets: dot,
-                y: sy - (22 + Math.random() * 18),
+                y: sy - (26 + Math.random() * 22),
                 alpha: 0,
-                scale: 0.2,
-                duration: 620,
+                scale: 0.15,
+                duration: 680,
                 ease: 'Sine.easeOut',
                 onComplete: function () { dot.destroy(); }
               });

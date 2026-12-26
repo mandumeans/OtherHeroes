@@ -26,51 +26,51 @@
   var HERO_SKINS = Object.freeze({
     paladin: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_paladin_gold', name: '황금 갑주 성기사', tint: 0xffdf6b, auraColor: 0xfacc15, sparkColor: 0xfff7cc, unlockBy: 'master_paladin' })
+      Object.freeze({ id: 'skin_paladin_gold', name: '황금 갑주 성기사', tint: 0xfff3c4, auraColor: 0xffb703, sparkColor: 0xfffbeb, unlockBy: 'master_paladin' })
     ]),
     berserker: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_berserker_blood', name: '혈월 광전사', tint: 0xff6b81, auraColor: 0xef4444, sparkColor: 0xf97316, unlockBy: 'master_berserker' })
+      Object.freeze({ id: 'skin_berserker_blood', name: '혈월 광전사', tint: 0xffccd5, auraColor: 0xe11d48, sparkColor: 0xfde68a, unlockBy: 'master_berserker' })
     ]),
     rogue: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_rogue_abyss', name: '심연 그림자 닉스', tint: 0xc084fc, auraColor: 0x9333ea, sparkColor: 0xf0abfc, unlockBy: 'master_rogue' })
+      Object.freeze({ id: 'skin_rogue_abyss', name: '심연 그림자 닉스', tint: 0xe9d5ff, auraColor: 0x8b5cf6, sparkColor: 0xf5f3ff, unlockBy: 'master_rogue' })
     ]),
     archmage: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_archmage_nebula', name: '성운의 대현자', tint: 0x7dd3fc, auraColor: 0x38bdf8, sparkColor: 0xe0f2fe, unlockBy: 'master_archmage' })
+      Object.freeze({ id: 'skin_archmage_nebula', name: '성운의 대현자', tint: 0xdbf4ff, auraColor: 0x22d3ee, sparkColor: 0xe0f2fe, unlockBy: 'master_archmage' })
     ]),
     ranger: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_ranger_silver', name: '백은빛 숲의 감시자', tint: 0x6ee7b7, auraColor: 0x10b981, sparkColor: 0xd1fae5, unlockBy: 'master_ranger' })
+      Object.freeze({ id: 'skin_ranger_silver', name: '백은빛 숲의 감시자', tint: 0xd1fae5, auraColor: 0x10b981, sparkColor: 0xfef3c7, unlockBy: 'master_ranger' })
     ]),
     diplomat: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_diplomat_imperial', name: '제국 대재상', tint: 0xfde047, auraColor: 0xeab308, sparkColor: 0xfef9c3, unlockBy: 'master_diplomat' })
+      Object.freeze({ id: 'skin_diplomat_imperial', name: '제국 대재상', tint: 0xfef3c7, auraColor: 0xf59e0b, sparkColor: 0xfef9c3, unlockBy: 'master_diplomat' })
     ]),
     darkknight: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_darkknight_wraith', name: '망령 군주', tint: 0x5eead4, auraColor: 0x0d9488, sparkColor: 0xa7f3d0, unlockBy: 'master_darkknight' })
+      Object.freeze({ id: 'skin_darkknight_wraith', name: '망령 군주', tint: 0xccfbf1, auraColor: 0x14b8a6, sparkColor: 0xa78bfa, unlockBy: 'master_darkknight' })
     ]),
     alchemist: Object.freeze([
       Object.freeze({ id: 'default', name: '기본 외형', tint: null, auraColor: null, sparkColor: null }),
-      Object.freeze({ id: 'skin_alchemist_sage', name: '현자의 돌 연금술사', tint: 0xfdba74, auraColor: 0xf97316, sparkColor: 0xfef08a, unlockBy: 'master_alchemist' })
+      Object.freeze({ id: 'skin_alchemist_sage', name: '현자의 돌 연금술사', tint: 0xffedd5, auraColor: 0xf59e0b, sparkColor: 0xfef08a, unlockBy: 'master_alchemist' })
     ])
   });
 
   var FOOT_AURAS = Object.freeze([
     Object.freeze({ id: 'default', name: '기본 에메랄드 링', color: 0x52f2a8, ring2Color: 0x34d399, glowColor: null, sparkColor: null, width: 3 }),
-    Object.freeze({ id: 'aura_gold_crown', name: '황금 왕관 링', color: 0xfacc15, ring2Color: 0xf97316, glowColor: 0xfef08a, sparkColor: 0xfde047, width: 4.0, unlockBy: 'win_normal' }),
-    Object.freeze({ id: 'aura_pentagon', name: '오성 마법진', color: 0x38bdf8, ring2Color: 0xa855f7, glowColor: 0x7dd3fc, sparkColor: 0xe879f9, width: 4.2, unlockBy: 'feat_pentagon' }),
-    Object.freeze({ id: 'aura_relic_res', name: '영물 공명 링', color: 0xe879f9, ring2Color: 0xf43f5e, glowColor: 0xf0abfc, sparkColor: 0xfda4af, width: 4.0, unlockBy: 'feat_relic_hunter' })
+    Object.freeze({ id: 'aura_gold_crown', name: '황금 왕관 링', color: 0xffe599, ring2Color: 0xffb703, glowColor: 0xfef3c7, sparkColor: 0xfffbeb, width: 3.4, unlockBy: 'win_normal' }),
+    Object.freeze({ id: 'aura_pentagon', name: '오성 마법진', color: 0x22d3ee, ring2Color: 0x818cf8, glowColor: 0xbae6fd, sparkColor: 0xe0f2fe, width: 3.6, unlockBy: 'feat_pentagon' }),
+    Object.freeze({ id: 'aura_relic_res', name: '영물 공명 링', color: 0xc084fc, ring2Color: 0xf472b6, glowColor: 0xf5d0fe, sparkColor: 0xfff1f2, width: 3.5, unlockBy: 'feat_relic_hunter' })
   ]);
 
   var HIT_VFXS = Object.freeze([
     Object.freeze({ id: 'default', name: '기본 타격', tint: null, sparkColor: null }),
-    Object.freeze({ id: 'vfx_gold_bolt', name: '황금 번개 슬래시', tint: 0xfef08a, sparkColor: 0x38bdf8, unlockBy: 'win_hard' }),
-    Object.freeze({ id: 'vfx_dragon_flame', name: '용염 슬래시', tint: 0xf97316, sparkColor: 0xfef08a, unlockBy: 'feat_bahamut' }),
-    Object.freeze({ id: 'vfx_blood_moon', name: '혈월 참격', tint: 0xf43f5e, sparkColor: 0xe879f9, unlockBy: 'feat_nosferatu' }),
-    Object.freeze({ id: 'vfx_phoenix_flash', name: '불사조 섬광', tint: 0xfbbf24, sparkColor: 0xf97316, unlockBy: 'feat_survivor' })
+    Object.freeze({ id: 'vfx_gold_bolt', name: '황금 번개 슬래시', tint: 0xffe599, sparkColor: 0x38bdf8, unlockBy: 'win_hard' }),
+    Object.freeze({ id: 'vfx_dragon_flame', name: '용염 슬래시', tint: 0xfb923c, sparkColor: 0xfef08a, unlockBy: 'feat_bahamut' }),
+    Object.freeze({ id: 'vfx_blood_moon', name: '혈월 참격', tint: 0xfb7185, sparkColor: 0xc084fc, unlockBy: 'feat_nosferatu' }),
+    Object.freeze({ id: 'vfx_phoenix_flash', name: '불사조 섬광', tint: 0xfde047, sparkColor: 0xfb7185, unlockBy: 'feat_survivor' })
   ]);
 
   var TITLES = Object.freeze([
