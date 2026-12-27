@@ -49,19 +49,19 @@
 
   var ABYSS_HEROES = Object.freeze([
     // LIGHT FACTION (6)
-    Object.freeze({ id: 'healer', faction: 'LIGHT', name: '세라피나', title: '성녀 힐러', role: 'HEALER', icon: '✨', spriteFrame: 5, abyssFrame: 0, atk: 7, maxHp: 32, maxArmor: 4, skillName: '성광의 축복', skillDesc: '아군 전원 HP +8 회복 및 보호막' }),
-    Object.freeze({ id: 'paladin', faction: 'LIGHT', name: '레온하르트', title: '성기사', role: 'TANK', icon: '🛡️', spriteFrame: 0, atk: 9, maxHp: 38, maxArmor: 7, skillName: '수호의 서약', skillDesc: '아군 방어도 +4 및 신성 반격' }),
-    Object.freeze({ id: 'archmage', faction: 'LIGHT', name: '이졸데', title: '대마도사', role: 'MAGE', icon: '🔮', spriteFrame: 3, atk: 12, maxHp: 28, maxArmor: 3, skillName: '비전 연쇄', skillDesc: '적 파티 전체에 관통 마법 피해' }),
-    Object.freeze({ id: 'ranger', faction: 'LIGHT', name: '실반', title: '정찰가', role: 'SCOUT', icon: '🏹', spriteFrame: 4, atk: 11, maxHp: 30, maxArmor: 4, skillName: '심연 추적', skillDesc: '선제 사격 + 함정 회피' }),
-    Object.freeze({ id: 'diplomat', faction: 'LIGHT', name: '발렌틴 경', title: '외교관', role: 'SUPPORT', icon: '📜', spriteFrame: 5, atk: 8, maxHp: 34, maxArmor: 5, skillName: '원정대 지휘', skillDesc: '아군 전원 공격력 +3 버프' }),
-    Object.freeze({ id: 'alchemist', faction: 'LIGHT', name: '오르비스', title: '연금술사', role: 'ALCHEMIST', icon: '⚗️', spriteFrame: 7, atk: 9, maxHp: 32, maxArmor: 4, skillName: '비약 투척', skillDesc: '아군 HP +5 & 적 방어도 파쇄' }),
+    Object.freeze({ id: 'healer', faction: 'LIGHT', name: '세라피나', title: '성녀 힐러', role: 'HEALER', icon: '✨', spriteFrame: 5, abyssFrame: 0, atk: 8, maxHp: 44, maxArmor: 6, skillName: '성광의 축복', skillDesc: '아군 전원 HP +8 회복 및 보호막' }),
+    Object.freeze({ id: 'paladin', faction: 'LIGHT', name: '레온하르트', title: '성기사', role: 'TANK', icon: '🛡️', spriteFrame: 0, atk: 11, maxHp: 58, maxArmor: 10, skillName: '수호의 서약', skillDesc: '아군 방어도 +4 및 신성 반격' }),
+    Object.freeze({ id: 'archmage', faction: 'LIGHT', name: '이졸데', title: '대마도사', role: 'MAGE', icon: '🔮', spriteFrame: 3, atk: 14, maxHp: 40, maxArmor: 5, skillName: '비전 연쇄', skillDesc: '적 파티 전체에 관통 마법 피해' }),
+    Object.freeze({ id: 'ranger', faction: 'LIGHT', name: '실반', title: '정찰가', role: 'SCOUT', icon: '🏹', spriteFrame: 4, atk: 13, maxHp: 44, maxArmor: 6, skillName: '심연 추적', skillDesc: '선제 사격 + 함정 회피' }),
+    Object.freeze({ id: 'diplomat', faction: 'LIGHT', name: '발렌틴 경', title: '외교관', role: 'SUPPORT', icon: '📜', spriteFrame: 5, atk: 10, maxHp: 48, maxArmor: 7, skillName: '원정대 지휘', skillDesc: '아군 전원 공격력 +3 버프' }),
+    Object.freeze({ id: 'alchemist', faction: 'LIGHT', name: '오르비스', title: '연금술사', role: 'ALCHEMIST', icon: '⚗️', spriteFrame: 7, atk: 11, maxHp: 46, maxArmor: 6, skillName: '비약 투척', skillDesc: '아군 HP +5 & 적 방어도 파쇄' }),
 
     // DARK FACTION (5)
-    Object.freeze({ id: 'phantom_knight', faction: 'DARK', name: '유령기사', title: '망령 기사', role: 'TANK', icon: '👻', spriteFrame: 6, abyssFrame: 1, atk: 11, maxHp: 36, maxArmor: 6, skillName: '공포의 돌격', skillDesc: '방어 무시 돌진 + 적 공격력 약화' }),
-    Object.freeze({ id: 'abyss_witch', faction: 'DARK', name: '심연의 마녀', title: '심연 마녀', role: 'MAGE', icon: '🧙‍♀️', spriteFrame: 3, abyssFrame: 2, atk: 13, maxHp: 27, maxArmor: 3, skillName: '암흑 쇄도', skillDesc: '광역 저주 피해 + 적 회복 감소' }),
-    Object.freeze({ id: 'darkknight', faction: 'DARK', name: '벨리온', title: '암흑기사', role: 'TANK', icon: '💀', spriteFrame: 6, atk: 10, maxHp: 38, maxArmor: 6, skillName: '영혼 착취', skillDesc: '강력한 흡혈 일격' }),
-    Object.freeze({ id: 'berserker', faction: 'DARK', name: '카르간', title: '광전사', role: 'BRUISER', icon: '🪓', spriteFrame: 1, atk: 13, maxHp: 34, maxArmor: 4, skillName: '피의 격노', skillDesc: 'HP 소모 → 폭발적 관통 강타' }),
-    Object.freeze({ id: 'rogue', faction: 'DARK', name: '닉스', title: '그림자 도적', role: 'ASSASSIN', icon: '🗡️', spriteFrame: 2, atk: 12, maxHp: 29, maxArmor: 4, skillName: '그림자 습격', skillDesc: '선제 급소 타격 + 골드 강탈' })
+    Object.freeze({ id: 'phantom_knight', faction: 'DARK', name: '유령기사', title: '망령 기사', role: 'TANK', icon: '👻', spriteFrame: 6, abyssFrame: 1, atk: 13, maxHp: 54, maxArmor: 9, skillName: '공포의 돌격', skillDesc: '방어 무시 돌진 + 적 공격력 약화' }),
+    Object.freeze({ id: 'abyss_witch', faction: 'DARK', name: '심연의 마녀', title: '심연 마녀', role: 'MAGE', icon: '🧙‍♀️', spriteFrame: 3, abyssFrame: 2, atk: 15, maxHp: 39, maxArmor: 5, skillName: '암흑 쇄도', skillDesc: '광역 저주 피해 + 적 회복 감소' }),
+    Object.freeze({ id: 'darkknight', faction: 'DARK', name: '벨리온', title: '암흑기사', role: 'TANK', icon: '💀', spriteFrame: 6, atk: 12, maxHp: 56, maxArmor: 9, skillName: '영혼 착취', skillDesc: '강력한 흡혈 일격' }),
+    Object.freeze({ id: 'berserker', faction: 'DARK', name: '카르간', title: '광전사', role: 'BRUISER', icon: '🪓', spriteFrame: 1, atk: 15, maxHp: 48, maxArmor: 6, skillName: '피의 격노', skillDesc: 'HP 소모 → 폭발적 관통 강타' }),
+    Object.freeze({ id: 'rogue', faction: 'DARK', name: '닉스', title: '그림자 도적', role: 'ASSASSIN', icon: '🗡️', spriteFrame: 2, atk: 14, maxHp: 42, maxArmor: 6, skillName: '그림자 습격', skillDesc: '선제 급소 타격 + 골드 강탈' })
   ]);
 
   var SYNERGY_SKILLS = Object.freeze([

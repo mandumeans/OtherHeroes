@@ -626,13 +626,17 @@
       }
     }
 
-    // 2b. Rear-line AI Healer (Slot 2, Seraphina) stays in the back and heals wounded front-line Tank every 2 turns!
+    // 2b. Rear-line AI Healer (Seraphina) stays in the back and heals wounded front-line leader every 2 turns!
+    // Plus passive +2 armor recovery when moving out of combat.
+    if (!state.lastCombatResult && leader.alive) {
+      leader.armor = clamp(leader.armor + 2, 0, leader.maxArmor);
+    }
     for (var hc = 1; hc < state.playerParty.length; hc++) {
       var comp = state.playerParty[hc];
       if (comp && comp.alive && comp.role === 'HEALER' && state.turn % 2 === 0 && leader.alive && leader.hp < leader.maxHp) {
-        leader.hp = clamp(leader.hp + 7, 1, leader.maxHp);
-        leader.armor = clamp(leader.armor + 2, 0, leader.maxArmor);
-        pushBroadcast(state, 'DIPLOMACY', '✨ [후방 치유] ' + comp.name + '이(가) 뒤에서 전열 ' + leader.name + '의 HP +7 · 방어도 +2를 지원했습니다!');
+        leader.hp = clamp(leader.hp + 9, 1, leader.maxHp);
+        leader.armor = clamp(leader.armor + 3, 0, leader.maxArmor);
+        pushBroadcast(state, 'DIPLOMACY', '✨ [후방 치유] ' + comp.name + '이(가) 뒤에서 전열 ' + leader.name + '의 HP +9 · 방어도 +3을 지원했습니다!');
       }
     }
 
@@ -651,22 +655,42 @@
       }
     }
 
-    // 4. Leader defeat check (B3F clash = retreat & lose gold; otherwise Defeat)
+    // 4. Leader defeat check: transfer control to next surviving party member! Only defeat when ALL 3 fall.
     if (!leader.alive) {
-      if (state.floor === 3 && !state.b3ClashOutcome) {
+      var nextAliveIdx = -1;
+      for (var na = 1; na < state.playerParty.length; na++) {
+        if (state.playerParty[na] && state.playerParty[na].alive) {
+          nextAliveIdx = na;
+          break;
+        }
+      }
+      if (nextAliveIdx !== -1) {
+        var fallenName = leader.name;
+        var nextLeader = state.playerParty[nextAliveIdx];
+        leader.isPlayer = false;
+        nextLeader.isPlayer = true;
+        nextLeader.potions = leader.potions;
+        nextLeader.gold = state.gold;
+        state.playerParty[nextAliveIdx] = leader;
+        state.playerParty[0] = nextLeader;
+        pushBroadcast(state, 'HERO_SLAIN', '⚠️ [리더 교대] ' + fallenName + '이(가) 쓰러졌습니다! 이제 ' + nextLeader.name + '이(가) 원정대를 지휘합니다!');
+      } else if (state.floor === 3 && !state.b3ClashOutcome) {
         state.b3ClashOutcome = 'RIVAL_WIN';
         var lostG = Math.floor(state.gold * 0.4);
         state.gold = Math.max(0, state.gold - lostG);
-        leader.gold = state.gold;
-        leader.alive = true;
-        leader.hp = Math.ceil(leader.maxHp * 0.6);
-        leader.x = 3;
-        leader.y = 3;
+        for (var rev = 0; rev < state.playerParty.length; rev++) {
+          state.playerParty[rev].alive = true;
+          state.playerParty[rev].hp = Math.ceil(state.playerParty[rev].maxHp * 0.65);
+          state.playerParty[rev].armor = state.playerParty[rev].maxArmor;
+        }
+        state.playerParty[0].gold = state.gold;
+        state.playerParty[0].x = 3;
+        state.playerParty[0].y = 3;
         for (var rv2 = 0; rv2 < state.rivalParty.length; rv2++) { state.rivalParty[rv2].x = -1; state.rivalParty[rv2].y = -1; }
         pushBroadcast(state, 'PLUNDER', '🏃 [B3F 힘싸움 패배 — 도주!] -' + lostG + 'G를 빼앗기고 입구로 퇴각했습니다. B5F에서 설욕하세요!');
       } else {
         state.status = 'PLAYER_DEAD';
-        pushBroadcast(state, 'HERO_SLAIN', '💀 원정대가 심연 속에서 쓰러졌습니다...');
+        pushBroadcast(state, 'HERO_SLAIN', '💀 원정대 전원(3인)이 심연 속에서 쓰러졌습니다...');
       }
     }
 
