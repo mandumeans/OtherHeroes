@@ -21,6 +21,39 @@
   'use strict';
 
   // ============================================================================
+  // 0. SHARED STAGE 1 / STAGE 2 MODE CONTRACT
+  // ============================================================================
+
+  var GAME_MODES = Object.freeze({
+    CONTINENT: 'CONTINENT',
+    ABYSS_DUNGEON: 'ABYSS_DUNGEON'
+  });
+
+  var ABYSS_SPRITE_FRAMES = Object.freeze({
+    SERAPHINA: 0,
+    PHANTOM_KNIGHT: 1,
+    ABYSS_WITCH: 2,
+    ABYSS_DRAGON: 3
+  });
+
+  var STAGE2_CONTRACT = Object.freeze({
+    mode: GAME_MODES.ABYSS_DUNGEON,
+    mapWidth: 18,
+    mapHeight: 18,
+    floors: 5,
+    partySize: 3,
+    requiredFields: Object.freeze([
+      'mode', 'status', 'seed', 'turn', 'floor', 'width', 'height', 'grid',
+      'heroes', 'monsters', 'cityStates', 'worldRelics', 'playerId',
+      'playerParty', 'rivalParty', 'stairsSealed', 'collectedRelics',
+      'pendingRelicChoices', 'pendingScoutEvent', 'autoExploreStopReason',
+      'lastCombatResult', 'lastAbyssFx', 'broadcasts'
+    ]),
+    abyssSpriteTextureKey: 'abyss_sprites',
+    abyssSpriteFrames: ABYSS_SPRITE_FRAMES
+  });
+
+  // ============================================================================
   // 1. WORLD, FOG OF WAR & DIRECTION CONSTANTS
   // ============================================================================
 
@@ -2208,6 +2241,9 @@
    */
 
   return Object.freeze({
+    GAME_MODES: GAME_MODES,
+    ABYSS_SPRITE_FRAMES: ABYSS_SPRITE_FRAMES,
+    STAGE2_CONTRACT: STAGE2_CONTRACT,
     WORLD_CONFIG: WORLD_CONFIG,
     FOG_STATES: FOG_STATES,
     DIRECTIONS: DIRECTIONS,

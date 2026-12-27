@@ -119,6 +119,32 @@
     return out;
   }
 
+  var ROLE_COMBAT_MAP = Object.freeze({
+    TANK: 'GUARDIAN',
+    SUPPORT: 'GUARDIAN',
+    BRUISER: 'MARTIAL',
+    ASSASSIN: 'AGILE',
+    SCOUT: 'AGILE',
+    MAGE: 'MYSTIC',
+    ALCHEMIST: 'MYSTIC',
+    HEALER: 'MYSTIC'
+  });
+
+  var ROLE_BOLT_COLORS = Object.freeze({
+    MAGE: 0xc084fc,
+    SCOUT: 0x86efac,
+    ALCHEMIST: 0xfbbf24,
+    SUPPORT: 0x7dd3fc,
+    BRUISER: 0xf87171,
+    ASSASSIN: 0xe879f9,
+    HEALER: 0xfde047
+  });
+
+  var TRAP_DEFS = Object.freeze({
+    SPIKE: Object.freeze({ type: 'SPIKE', name: '가시 함정', icon: '🗡️', desc: '바닥에서 강철 가시가 솟아오릅니다.' }),
+    CURSE: Object.freeze({ type: 'CURSE', name: '저주 룬 함정', icon: '🔮', desc: '심연의 저주가 방어도를 깎고 체력을 갉아먹습니다.' })
+  });
+
   function resolvePartySynergy(factionId, heroIds) {
     var ids = Array.isArray(heroIds) ? heroIds : [];
     for (var i = 0; i < SYNERGY_SKILLS.length; i++) {
@@ -143,6 +169,9 @@
     ABYSS_RELICS: ABYSS_RELICS,
     FLOOR_GATEKEEPERS: FLOOR_GATEKEEPERS,
     FLOORS: FLOORS,
+    ROLE_COMBAT_MAP: ROLE_COMBAT_MAP,
+    ROLE_BOLT_COLORS: ROLE_BOLT_COLORS,
+    TRAP_DEFS: TRAP_DEFS,
     getHeroById: getHeroById,
     getHeroesByFaction: getHeroesByFaction,
     resolvePartySynergy: resolvePartySynergy

@@ -97,15 +97,24 @@ function decodePngRgbaStats(buf) {
 
   let transparentPx = 0;
   let opaquePx = 0;
+  let magentaPx = 0;
   if (colorType === 6) {
-    for (let i = 3; i < recon.length; i += 4) {
-      if (recon[i] === 0) transparentPx++;
-      else opaquePx++;
+    for (let i = 0; i < recon.length; i += 4) {
+      const r = recon[i];
+      const g = recon[i + 1];
+      const b = recon[i + 2];
+      const a = recon[i + 3];
+      if (a === 0) {
+        transparentPx++;
+      } else {
+        opaquePx++;
+        if (r >= 220 && g <= 45 && b >= 220 && a > 20) magentaPx++;
+      }
     }
   } else {
     opaquePx = width * height;
   }
-  return { width, height, colorType, transparentPx, opaquePx, totalPx: width * height };
+  return { width, height, colorType, transparentPx, opaquePx, magentaPx, totalPx: width * height };
 }
 
 console.log('=== Running Other Heroes 5-Pillar Adversarial MQS Audit ===\n');
@@ -178,6 +187,32 @@ check(
   '[MQS-2] src/assets-bundle.js byte-identical to clean PNG files',
   Boolean(tileBuf && spriteBuf && bundleTileBuf.equals(tileBuf) && bundleSpriteBuf.equals(spriteBuf))
 );
+
+const abyssSpriteBuf = readBuf('assets/abyss_sprites_clean.png');
+const abyssSpriteStats = decodePngRgbaStats(abyssSpriteBuf);
+const AbyssAssetBundle = require('../src/abyss-assets.js');
+const abyssBundleBuf = AbyssAssetBundle && AbyssAssetBundle.dataUri
+  ? Buffer.from(AbyssAssetBundle.dataUri.split(',')[1], 'base64')
+  : null;
+const abyssAlphaRatio = abyssSpriteStats ? abyssSpriteStats.transparentPx / abyssSpriteStats.totalPx : 0;
+check(
+  '[MQS-2] abyss_sprites_clean.png valid PNG 192x192 RGBA with Flood-Fill alpha & 0 neon magenta pixels',
+  Boolean(
+    abyssSpriteStats &&
+    abyssSpriteStats.width === 192 &&
+    abyssSpriteStats.height === 192 &&
+    abyssSpriteStats.colorType === 6 &&
+    abyssAlphaRatio >= 0.25 && abyssAlphaRatio <= 0.9 &&
+    abyssSpriteStats.magentaPx === 0
+  ),
+  abyssSpriteStats
+    ? `${abyssSpriteStats.width}x${abyssSpriteStats.height}, transparent=${(abyssAlphaRatio * 100).toFixed(1)}%, magenta=${abyssSpriteStats.magentaPx}`
+    : 'missing'
+);
+check(
+  '[MQS-2] src/abyss-assets.js byte-identical to assets/abyss_sprites_clean.png',
+  Boolean(abyssSpriteBuf && abyssBundleBuf && abyssBundleBuf.equals(abyssSpriteBuf))
+);
 check('[MQS-2] Zero fillRect hardcoded drawing in src/scene.js', !/fillRect\s*\(/.test(sceneSrc));
 
 // ============================================================================
@@ -201,9 +236,10 @@ check(
     probeState.monsters.length >= 25
 );
 check(
-  '[MQS-3.3] Hearthstone 1v1 ATK/ARMOR(Turn-Refill)/HP + 4-Way Class Affinity + 8 Hero Powers',
+  '[MQS-3.3] Hearthstone 1v1 ATK/ARMOR(Delayed-Recovery)/HP + 4-Way Class Affinity + 8 Hero Powers',
   specJson.combat.forbidMinionSwarms === true &&
-    specJson.combat.armorRefillsEveryTurn === true &&
+    specJson.combat.armorRecoveryDelayTurns >= 1 &&
+    specJson.combat.armorRecoveryPerTurn >= 1 &&
     typeof Types.getAffinityAdvantage === 'function' &&
     Types.HERO_CLASSES.length === 8
 );
@@ -239,9 +275,9 @@ check('[MQS-4] Zero external .mp3/.wav/.ogg audio dependencies', !/\.(?:mp3|wav|
 check('[MQS-4] Mute & BGM toggle APIs present', typeof AudioMod.toggleMute === 'function' && typeof AudioMod.isMuted === 'function');
 
 // ============================================================================
-// [MQS-5] Live Execution of Unit Test Suite & 1,000-Run Monte Carlo Simulation
+// [MQS-5] Live Execution of Unit Test Suite, Stage 2 Audit & 1,000-Run Monte Carlo
 // ============================================================================
-for (const scriptRel of ['src/test-engine.js', 'tests/qa-simulation.js']) {
+for (const scriptRel of ['src/test-engine.js', 'tests/stage2-audit.js', 'tests/qa-simulation.js']) {
   const run = spawnSync(process.execPath, [path.join(root, scriptRel)], {
     cwd: root,
     encoding: 'utf8',

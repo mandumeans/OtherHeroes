@@ -2113,6 +2113,7 @@
     }
 
     var initialState = {
+      mode: Types.GAME_MODES.CONTINENT,
       seed: seedNum,
       difficulty: difficultyId,
       rngState: seedStateHolder.rngState,

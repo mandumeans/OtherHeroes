@@ -1174,5 +1174,71 @@
       },
       "description": "360턴 종료 시 생존 영웅 중 종합 대륙 위업 점수 1위 달성"
     }
+  },
+  "modes": {
+    "CONTINENT": "CONTINENT",
+    "ABYSS_DUNGEON": "ABYSS_DUNGEON"
+  },
+  "stage2Abyss": {
+    "mode": "ABYSS_DUNGEON",
+    "mapWidth": 18,
+    "mapHeight": 18,
+    "floors": 5,
+    "factions": ["LIGHT", "DARK"],
+    "partySize": 3,
+    "formationRule": "TANK_FRONT_DPS_MID_HEALER_REAR",
+    "spriteBundle": {
+      "textureKey": "abyss_sprites",
+      "file": "assets/abyss_sprites_clean.png",
+      "bundle": "src/abyss-assets.js",
+      "imageWidth": 192,
+      "imageHeight": 192,
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "columns": 2,
+      "rows": 2,
+      "frames": {
+        "SERAPHINA": 0,
+        "PHANTOM_KNIGHT": 1,
+        "ABYSS_WITCH": 2,
+        "ABYSS_DRAGON": 3
+      }
+    },
+    "sharedStateContract": [
+      "mode",
+      "status",
+      "seed",
+      "turn",
+      "floor",
+      "width",
+      "height",
+      "grid",
+      "heroes",
+      "monsters",
+      "cityStates",
+      "worldRelics",
+      "playerId",
+      "playerParty",
+      "rivalParty",
+      "stairsSealed",
+      "collectedRelics",
+      "pendingRelicChoices",
+      "pendingScoutEvent",
+      "autoExploreStopReason",
+      "lastCombatResult",
+      "lastAbyssFx",
+      "broadcasts",
+      "winner"
+    ],
+    "proceduralFeatures": {
+      "seedVariedFloorLayouts": true,
+      "trapTiles": true,
+      "scoutEvadesTraps": true,
+      "gatekeeperUnsealsStairs": true,
+      "relic3ChoiceOnGatekeeperOrB3Win": true,
+      "scoutEncounterFloors": [1, 2],
+      "companionCombatVfx": true,
+      "leaderHandoffOnDeath": true
+    }
   }
 }

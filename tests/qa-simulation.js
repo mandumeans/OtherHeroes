@@ -91,190 +91,293 @@ function bfsFirstStep(state, startX, startY, goalFn, avoidFn) {
   return null;
 }
 
-function chooseDiplomatAction(state, rng) {
+function isTelegraphTile(state, x, y) {
+  const tele = state.centralRaid && state.centralRaid.telegraph;
+  if (!tele || !Array.isArray(tele.tiles)) return false;
+  for (let i = 0; i < tele.tiles.length; i++) {
+    if (tele.tiles[i].x === x && tele.tiles[i].y === y) return true;
+  }
+  return false;
+}
+
+function isFavorableRivalClash(p, rv, aggressive) {
+  const cl = Types.previewClash(p, rv);
+  if (cl.attackerAfter.died) return false;
+  if (cl.defenderAfter.died) return true;
+  const minRemainHp = Math.floor(p.maxHp * (aggressive ? 0.38 : 0.48));
+  if (cl.attackerAfter.hp < minRemainHp) return false;
+  const myDmg = Math.max(1, (cl.attackerStrike && cl.attackerStrike.hpDamage) || cl.defenderAfter.hpLost || 0);
+  const theirDmg = Math.max(0, (cl.defenderStrike && cl.defenderStrike.hpDamage) || cl.attackerAfter.hpLost || 0);
+  const turnsToKill = Math.ceil(Math.max(1, rv.hp) / myDmg);
+  const turnsToDie = theirDmg > 0 ? Math.ceil(Math.max(1, p.hp) / theirDmg) : 99;
+  if (turnsToKill <= 3 && turnsToKill < turnsToDie) return true;
+  return aggressive ? (myDmg >= theirDmg * 1.15 && turnsToKill <= 4) : (myDmg >= theirDmg * 1.35 && turnsToKill <= 3);
+}
+
+function needsCityPart(p, c) {
+  if (!c || c.isRuined || c.isClosed || !c.relicPart) return false;
+  const owned = Array.isArray(p.relicParts) && p.relicParts.some(rp => (typeof rp === 'string' ? rp : rp.id) === c.relicPart.id);
+  return !owned;
+}
+
+function isLethalRival(p, rv) {
+  if (!rv || !rv.alive || rv.id === p.id) return false;
+  if (p.truces && p.truces[rv.id] > 0) return false;
+  if (p.coalitionPact && p.coalitionPact.partnerId === rv.id) return false;
+  const clTheir = Types.previewClash(rv, p);
+  const clMine = Types.previewClash(p, rv);
+  if (clTheir.defenderAfter.died) return true;
+  if (clMine.attackerAfter.died && !clMine.defenderAfter.died) return true;
+  const myDmg = Math.max(1, (clMine.attackerStrike && clMine.attackerStrike.hpDamage) || clMine.defenderAfter.hpLost || 0);
+  const theirDmg = Math.max(0, (clMine.defenderStrike && clMine.defenderStrike.hpDamage) || clMine.attackerAfter.hpLost || 0);
+  const tKill = Math.ceil(Math.max(1, rv.hp) / myDmg);
+  const tDie = theirDmg > 0 ? Math.ceil(Math.max(1, p.hp) / theirDmg) : 99;
+  return tDie <= tKill && tDie <= 2;
+}
+
+function findNearbyLethalRival(state, p, maxDist) {
+  let worst = null;
+  let bestDist = maxDist + 1;
+  for (const h of state.heroes) {
+    if (!h.alive || h.id === p.id) continue;
+    const d = Types.manhattanDist(p.x, p.y, h.x, h.y);
+    if (d <= maxDist && d < bestDist && isLethalRival(p, h)) {
+      bestDist = d;
+      worst = h;
+    }
+  }
+  return worst;
+}
+
+function kiteAwayFrom(state, p, threat) {
+  let bestDir = null;
+  let bestScore = -9999;
+  for (const d of Types.CARDINAL_DIRS) {
+    const nx = p.x + d.dx;
+    const ny = p.y + d.dy;
+    if (!Types.inBounds(nx, ny, state.width, state.height)) continue;
+    if (!Types.isTilePassable(state.grid[ny][nx].tileId)) continue;
+    if (isTelegraphTile(state, nx, ny)) continue;
+    if (Engine.getEntityAt(state, nx, ny)) continue;
+    const dist = Types.manhattanDist(nx, ny, threat.x, threat.y);
+    const tileBonus = state.grid[ny][nx].tileId === Types.TILE_TYPES.HEALING_SPRING ? 3 : 0;
+    const sc = dist * 10 + tileBonus;
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestDir = d;
+    }
+  }
+  return bestDir;
+}
+
+function canSafelyBeatMonster(p, m) {
+  const cl = Types.previewClash(p, m);
+  if (cl.attackerAfter.died) return false;
+  if (cl.defenderAfter.died) return cl.attackerAfter.hp >= Math.floor(p.maxHp * 0.25);
+  const myDmg = Math.max(1, (cl.attackerStrike && cl.attackerStrike.hpDamage) || cl.defenderAfter.hpLost || 0);
+  const theirDmg = Math.max(0, (cl.defenderStrike && cl.defenderStrike.hpDamage) || cl.attackerAfter.hpLost || 0);
+  const tKill = Math.ceil(Math.max(1, m.hp) / myDmg);
+  const tDie = theirDmg > 0 ? Math.ceil(Math.max(1, p.hp) / theirDmg) : 99;
+  return tKill < tDie && (p.hp - theirDmg * (tKill - 1)) >= Math.floor(p.maxHp * 0.3);
+}
+
+function chooseSmartAction(state, rng, archetype) {
   const p = Engine.getPlayer(state);
+  const isRaider = archetype === 'RAIDER';
+
+  if (state.activeCoalitionOffer) {
+    return { type: Types.ACTIONS.RESPOND_COALITION_OFFER, payload: { accept: true } };
+  }
+
   if (state.activeEncounter) {
     const rv = Engine.getHeroById(state, state.activeEncounter.rivalId);
-    if (rv) {
-      const cl = Types.previewClash(p, rv);
-      if (cl.defenderAfter.died && !cl.attackerAfter.died) {
-        return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice: Types.ENCOUNTER_CHOICES.DUEL };
+    if (rv && isFavorableRivalClash(p, rv, isRaider || Boolean(p.pentagonForged || p.dragonSoulTurns > 0))) {
+      return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice: Types.ENCOUNTER_CHOICES.DUEL };
+    }
+    if (isRaider) {
+      if (p.potions < 3 && p.gold >= 25) {
+        return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice: Types.ENCOUNTER_CHOICES.TRADE };
       }
+      return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice: rng() < 0.55 ? Types.ENCOUNTER_CHOICES.TRUCE_ALLY : Types.ENCOUNTER_CHOICES.SHARE_MAP };
     }
     const r = rng();
-    const choice = r < 0.45 ? Types.ENCOUNTER_CHOICES.TRUCE_ALLY
-      : (r < 0.8 ? Types.ENCOUNTER_CHOICES.SHARE_MAP : Types.ENCOUNTER_CHOICES.TRADE);
+    const choice = (p.potions < 3 && p.gold >= 25 && r < 0.35)
+      ? Types.ENCOUNTER_CHOICES.TRADE
+      : (r < 0.72 ? Types.ENCOUNTER_CHOICES.TRUCE_ALLY : Types.ENCOUNTER_CHOICES.SHARE_MAP);
     return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice };
   }
 
-  if (p.hp <= Math.floor(p.maxHp * 0.48) && p.potions > 0) {
+  // 1. Emergency dodge off Bahamut telegraph tile
+  if (isTelegraphTile(state, p.x, p.y)) {
+    for (const d of Types.CARDINAL_DIRS) {
+      const nx = p.x + d.dx;
+      const ny = p.y + d.dy;
+      if (Types.inBounds(nx, ny, state.width, state.height) &&
+          Types.isTilePassable(state.grid[ny][nx].tileId) &&
+          !isTelegraphTile(state, nx, ny) &&
+          !Engine.getEntityAt(state, nx, ny)) {
+        return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: d.dx, dy: d.dy };
+      }
+    }
+  }
+
+  // 2. Drink potion before entering danger or when wounded
+  const nearLethal = findNearbyLethalRival(state, p, 3);
+  if (p.potions > 0 && (p.hp <= Math.floor(p.maxHp * 0.55) || (nearLethal && p.hp <= Math.floor(p.maxHp * 0.8)))) {
     return { type: Types.ACTIONS.USE_POTION };
   }
 
+  // 3. Survive lethal rival: teleport scroll or kite away
+  if (nearLethal) {
+    if (p.hp <= Math.floor(p.maxHp * 0.65) && p.teleportScrolls > 0 && (p.teleportCooldown || 0) <= 0 && (p.teleportPendingTurns || 0) <= 0) {
+      return { type: Types.ACTIONS.USE_TELEPORT_SCROLL };
+    }
+    const kiteDir = kiteAwayFrom(state, p, nearLethal);
+    if (kiteDir) return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: kiteDir.dx, dy: kiteDir.dy };
+  }
+
+  // 4. Use Hero Power proactively
   if (Engine.canUseHeroPower(state, p.id)) {
     const pType = p.heroPower.effectType;
     if (pType === 'DIPLOMATIC_EDICT' || pType === 'REVEAL_AND_SNIPE' || pType === 'RANGED_ARCANE_STRIKE' ||
         (pType === 'SHIELD_AND_HEAL' && (!p.shield || p.hp < p.maxHp - 3)) ||
-        (pType === 'TRANSMUTE_ELIXIR' && (p.hp < p.maxHp - 5 || p.gold >= 40))) {
+        (pType === 'TRANSMUTE_ELIXIR' && (p.hp < p.maxHp - 5 || p.gold >= 40)) ||
+        (!p.tempBuff && p.hp >= p.maxHp * 0.52)) {
       return { type: Types.ACTIONS.USE_HERO_POWER };
     }
   }
 
-  const adjCity = Engine.getAdjacentCity(state, p);
-  if (adjCity && !adjCity.isRuined) {
-    if (p.potions < 2 && p.gold >= 45 && p.hp < p.maxHp * 0.8) {
-      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.BUY_POTION };
-    }
-    if (Engine.canCompleteCityQuest(state, p, adjCity)) {
-      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.COMPLETE_QUEST };
-    }
-    if (adjCity.suzerainId !== p.id && p.gold >= 35) {
-      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.DONATE_GOLD };
-    }
-    if (p.equipments.length < 4 && p.gold >= 80) {
-      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.BUY_GEAR };
-    }
-  }
-
-  if (p.hp <= Math.floor(p.maxHp * 0.42)) {
-    const springDir = bfsFirstStep(
-      state,
-      p.x,
-      p.y,
-      (x, y, cell) => cell.tileId === Types.TILE_TYPES.HEALING_SPRING && (cell.springCooldown || 0) <= 0,
-      (x, y) => Boolean(Engine.getEntityAt(state, x, y))
-    );
-    if (springDir) return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: springDir.dx, dy: springDir.dy };
-    return { type: Types.ACTIONS.REST };
-  }
-
-  const goalDir = bfsFirstStep(
-    state,
-    p.x,
-    p.y,
-    (x, y, cell) => {
-      if (Engine.getWorldRelicAt(state, x, y)) return true;
-      if (cell.tileId === Types.TILE_TYPES.SHRINE) return true;
-      const c = Engine.getCityAt(state, x, y);
-      if (c && !c.isRuined && c.suzerainId !== p.id && (p.gold >= 35 || Engine.canCompleteCityQuest(state, p, c))) return true;
-      const ent = Engine.getEntityAt(state, x, y);
-      if (ent && ent.isMonster) {
-        const cl = Types.previewClash(p, ent);
-        if (ent.category === 'WORLD_BOSS') return p.level >= 6 && !cl.attackerAfter.died && (cl.defenderAfter.died || cl.attackerAfter.hp >= p.maxHp * 0.4);
-        return !cl.attackerAfter.died && (cl.defenderAfter.died || cl.attackerAfter.hp >= p.maxHp * 0.55);
-      }
-      return false;
-    },
-    (x, y) => {
-      const ent = Engine.getEntityAt(state, x, y);
-      if (!ent) return false;
-      const cl = Types.previewClash(p, ent);
-      return cl.attackerAfter.died || (!cl.defenderAfter.died && cl.attackerAfter.hp < p.maxHp * 0.45);
-    }
-  );
-
-  if (goalDir) {
-    return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: goalDir.dx, dy: goalDir.dy };
-  }
-  return { type: Types.ACTIONS.AUTO_EXPLORE_STEP };
-}
-
-function chooseRaiderAction(state) {
-  const p = Engine.getPlayer(state);
-  if (state.activeEncounter) {
-    const rv = Engine.getHeroById(state, state.activeEncounter.rivalId);
-    if (rv) {
-      const cl = Types.previewClash(p, rv);
-      if (!cl.attackerAfter.died && (cl.defenderAfter.died || cl.defenderAfter.hpLost >= cl.attackerAfter.hpLost)) {
-        return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice: Types.ENCOUNTER_CHOICES.DUEL };
-      }
-    }
-    return { type: Types.ACTIONS.RESOLVE_ENCOUNTER, choice: Types.ENCOUNTER_CHOICES.SHARE_MAP };
-  }
-
-  if (p.hp <= Math.floor(p.maxHp * 0.45) && p.potions > 0) {
-    return { type: Types.ACTIONS.USE_POTION };
-  }
-
-  // Use Dash Pursuit aggressively when a killable or wounded rival is within 2-3 tiles!
-  if (Engine.canUseDashPursuit(state, p.id) && p.hp >= p.maxHp * 0.55) {
+  // 5. Dash Pursuit on favorable/killable rivals (2-3 tiles)
+  if (Engine.canUseDashPursuit(state, p.id) && p.hp >= p.maxHp * 0.5) {
     const dashTargets = Engine.findDashTargets(state, p);
     for (const dt of dashTargets) {
       if (dt.isHero && dt.dist >= 2) {
         const victim = Engine.getHeroById(state, dt.id);
-        if (victim) {
-          const cl = Types.previewClash(p, victim);
-          if (!cl.attackerAfter.died && (cl.defenderAfter.died || dt.isPursuitExtended)) {
-            return { type: Types.ACTIONS.DASH_PURSUIT, targetId: dt.id };
-          }
+        if (victim && isFavorableRivalClash(p, victim, true)) {
+          return { type: Types.ACTIONS.DASH_PURSUIT, targetId: dt.id };
         }
       }
     }
   }
 
-  if (Engine.canUseHeroPower(state, p.id) && !p.tempBuff && p.hp >= p.maxHp * 0.55) {
-    return { type: Types.ACTIONS.USE_HERO_POWER };
-  }
-
+  // 6. Adjacent City-State Optimization (Potions -> Quest -> Pentagon Part -> Gear -> Suzerain/Plunder)
   const adjCity = Engine.getAdjacentCity(state, p);
-  if (adjCity && !adjCity.isRuined) {
-    if (p.level >= 5 && adjCity.guard && !Types.previewClash(p, adjCity.guard).attackerAfter.died &&
-        (Types.previewClash(p, adjCity.guard).defenderAfter.died || p.hp >= p.maxHp * 0.72)) {
-      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.PLUNDER_CITY };
-    }
-    if (p.potions < 2 && p.gold >= 40) {
+  if (adjCity && !adjCity.isRuined && !adjCity.isClosed) {
+    if (p.potions < 3 && p.gold >= 35) {
       return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.BUY_POTION };
     }
-    if (p.equipments.length < 5 && p.gold >= 80) {
+    if (Engine.canCompleteCityQuest(state, p, adjCity)) {
+      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.COMPLETE_QUEST };
+    }
+    const fav = (adjCity.favorByHero && adjCity.favorByHero[p.id]) || 0;
+    if (needsCityPart(p, adjCity) && fav < 50 && p.gold >= 35) {
+      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.DONATE_GOLD };
+    }
+    const gearStats = Types.computeEquipmentBonuses(p.equipments || []);
+    const gearAtCap = gearStats.atkBonus >= Types.COMBAT_RULES.gearBonusCaps.atk &&
+      gearStats.maxArmorBonus >= Types.COMBAT_RULES.gearBonusCaps.maxArmor &&
+      gearStats.maxHpBonus >= Types.COMBAT_RULES.gearBonusCaps.maxHp;
+    if (!gearAtCap && p.gold >= 75) {
       return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.BUY_GEAR };
+    }
+    if (!isRaider && adjCity.suzerainId !== p.id && p.gold >= 45) {
+      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.DONATE_GOLD };
+    }
+    if (isRaider && !needsCityPart(p, adjCity) && p.level >= 5 && adjCity.guard && canSafelyBeatMonster(p, adjCity.guard)) {
+      return { type: Types.ACTIONS.INTERACT_CITY, cityId: adjCity.id, subAction: Types.CITY_SUB_ACTIONS.PLUNDER_CITY };
     }
   }
 
-  if (p.hp <= Math.floor(p.maxHp * 0.38)) {
+  const avoidUnsafe = (x, y) => {
+    if (isTelegraphTile(state, x, y)) return true;
+    const ent = Engine.getEntityAt(state, x, y);
+    if (!ent) return false;
+    if (ent.isHero && ent.id !== p.id) return !isFavorableRivalClash(p, ent, true);
+    if (ent.isMonster) return !canSafelyBeatMonster(p, ent);
+    return false;
+  };
+
+  // 7. Heal when low HP
+  if (p.hp <= Math.floor(p.maxHp * 0.45)) {
     const springDir = bfsFirstStep(
       state,
       p.x,
       p.y,
       (x, y, cell) => cell.tileId === Types.TILE_TYPES.HEALING_SPRING && (cell.springCooldown || 0) <= 0,
-      (x, y) => Boolean(Engine.getEntityAt(state, x, y))
+      avoidUnsafe
     );
     if (springDir) return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: springDir.dx, dy: springDir.dy };
     return { type: Types.ACTIONS.REST };
   }
 
-  const raidDir = bfsFirstStep(
+  // 8. Priority Tier 1: Spirit Relics on map, Killable World Bosses (drop Spirit Relics!), Killable Bahamut, or Easy High-Value Rival Kills
+  const tier1Dir = bfsFirstStep(
+    state,
+    p.x,
+    p.y,
+    (x, y) => {
+      if (Engine.getWorldRelicAt(state, x, y)) return true;
+      const ent = Engine.getEntityAt(state, x, y);
+      if (ent && ent.isMonster && (ent.category === 'WORLD_BOSS' || ent.category === 'CENTRAL_RAID')) {
+        return canSafelyBeatMonster(p, ent);
+      }
+      if (ent && ent.isHero && ent.id !== p.id && ent.alive && !(p.truces && p.truces[ent.id] > 0)) {
+        const hasLoot = (ent.spiritRelics && ent.spiritRelics.length > 0) || ent.pentagonForged || isRaider || state.turn >= 80 || p.dragonSoulTurns > 0;
+        if (hasLoot && isFavorableRivalClash(p, ent, true)) return true;
+      }
+      return false;
+    },
+    avoidUnsafe
+  );
+  if (tier1Dir) return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: tier1Dir.dx, dy: tier1Dir.dy };
+
+  // 9. Priority Tier 2: Pentagon City Parts (when gold >= 70 or quest ready) + Treasure Shrines
+  const tier2Dir = bfsFirstStep(
     state,
     p.x,
     p.y,
     (x, y, cell) => {
-      if (Engine.getWorldRelicAt(state, x, y)) return true;
-      const ent = Engine.getEntityAt(state, x, y);
-      if (ent && ent.isHero && ent.id !== p.id) {
-        const cl = Types.previewClash(p, ent);
-        if (!cl.attackerAfter.died && cl.defenderAfter.died) return true;
-      }
-      if (ent && ent.isMonster) {
-        const cl = Types.previewClash(p, ent);
-        if (ent.category === 'WORLD_BOSS') return p.level >= 6 && !cl.attackerAfter.died && (cl.defenderAfter.died || cl.attackerAfter.hp >= p.maxHp * 0.35);
-        return !cl.attackerAfter.died && (cl.defenderAfter.died || cl.attackerAfter.hp >= p.maxHp * 0.5);
-      }
       if (cell.tileId === Types.TILE_TYPES.SHRINE) return true;
       const c = Engine.getCityAt(state, x, y);
-      if (c && !c.isRuined && p.level >= 5 && p.hp >= p.maxHp * 0.8) return true;
+      if (c && !c.isRuined && !c.isClosed) {
+        if (Engine.canCompleteCityQuest(state, p, c)) return true;
+        if (needsCityPart(p, c) && p.gold >= 70) return true;
+        if (p.potions < 2 && p.gold >= 50) return true;
+      }
       return false;
     },
+    avoidUnsafe
+  );
+  if (tier2Dir) return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: tier2Dir.dx, dy: tier2Dir.dy };
+
+  // 10. Priority Tier 3: Leveling up on Bandit Camps / Wild Monsters / Any Favorable Rival
+  const tier3Dir = bfsFirstStep(
+    state,
+    p.x,
+    p.y,
     (x, y) => {
       const ent = Engine.getEntityAt(state, x, y);
-      if (!ent) return false;
-      const cl = Types.previewClash(p, ent);
-      return cl.attackerAfter.died || (!cl.defenderAfter.died && cl.attackerAfter.hp < p.maxHp * 0.4);
-    }
+      if (ent && ent.isHero && ent.id !== p.id && ent.alive && !(p.truces && p.truces[ent.id] > 0)) {
+        return isFavorableRivalClash(p, ent, true);
+      }
+      if (ent && ent.isMonster) {
+        return canSafelyBeatMonster(p, ent);
+      }
+      return false;
+    },
+    avoidUnsafe
   );
+  if (tier3Dir) return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: tier3Dir.dx, dy: tier3Dir.dy };
 
-  if (raidDir) {
-    return { type: Types.ACTIONS.MOVE_OR_BUMP, dx: raidDir.dx, dy: raidDir.dy };
-  }
   return { type: Types.ACTIONS.AUTO_EXPLORE_STEP };
+}
+
+function chooseDiplomatAction(state, rng) {
+  return chooseSmartAction(state, rng, 'DIPLOMAT');
+}
+
+function chooseRaiderAction(state, rng) {
+  return chooseSmartAction(state, rng, 'RAIDER');
 }
 
 function chooseIdleAction(state, rng) {

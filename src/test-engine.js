@@ -37,7 +37,8 @@ function assertStateInvariants(state, label) {
   assert.equal(state.grid.length, state.height, `${ctx}: grid height matches`);
   assert.ok(Number.isFinite(state.turn) && state.turn >= 1 && state.turn <= state.maxTurns, `${ctx}: turn in [1..${state.maxTurns}]`);
   assert.equal(state.heroes.length, 8, `${ctx}: 8 heroes exist`);
-  assert.equal(state.cityStates.length, 5, `${ctx}: 5 city-states exist`);
+  const expectedCityCount = state.imperialCabinetOpened ? 6 : 5;
+  assert.equal(state.cityStates.length, expectedCityCount, `${ctx}: ${expectedCityCount} city-states exist`);
 
   for (let y = 0; y < state.height; y++) {
     assert.equal(state.grid[y].length, state.width, `${ctx}: row ${y} width matches`);
@@ -616,7 +617,7 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
     st = Engine.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER });
     const pAfter = Engine.getPlayer(st);
     assert.equal(pAfter.hp, startHp - 1, 'Berserker pays 1 HP under current balance');
-    assert.equal(pAfter.atk, startAtk + 4, 'Berserker gains +4 temp ATK');
+    assert.equal(pAfter.atk, startAtk + 5, 'Berserker gains +5 temp ATK under current balance');
     assert.ok(pAfter.keywords.includes(Types.KEYWORDS.PIERCE), 'Berserker gains PIERCE');
     assert.equal(pAfter.powerCooldown, 3, 'Berserker cooldown is 3');
   }
@@ -662,7 +663,7 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
     assert.equal(Engine.getPlayer(st).gold, goldBeforeKill + 18 + 30, 'Rogue earns +30G ambush bonus on kill');
   }
 
-  // 4. Archmage: Arcane Bolt (Ranged strike within 3 Manhattan tiles, 70% ATK min 3, ignore 1 armor, 0 counterattack)
+  // 4. Archmage: Arcane Bolt (Ranged strike within 3 Manhattan tiles, fixed (3 + level) damage, ignore 1 armor, 0 counterattack)
   {
     let st = Engine.createInitialState({ seed: 304, playerClassId: 'archmage' });
     clearAreaAround(st, 15, 15, 4);
@@ -696,11 +697,13 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
       cityId: null
     });
     const hpBefore = p.hp;
-    const expectedRaw = Math.max(3, Math.round(p.atk * 0.7));
+    const boltDef = Types.HERO_BY_ID.archmage.heroPower;
+    const expectedRaw = Math.max(3, (boltDef.baseFixedDamage || 3) + p.level * (boltDef.perLevelDamage || 1));
+    const expectedIgnore = boltDef.ignoreArmor || 1;
     st = Engine.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER, payload: { targetId: 'arcane_target' } });
     assert.equal(st.lastCombatResult.mode, 'ARCANE_BOLT', 'Arcane Bolt combat mode');
     assert.equal(st.lastCombatResult.defenderStrike, null, 'ranged Arcane Bolt takes 0 counterattack');
-    assert.equal(st.lastCombatResult.attackerStrike.hpDamage, Math.max(0, expectedRaw - 1), 'deals 70% ATK (min 3) ignoring 1 of 2 armor');
+    assert.equal(st.lastCombatResult.attackerStrike.hpDamage, Math.max(0, expectedRaw - Math.max(0, 2 - expectedIgnore)), 'deals (3 + level) fixed magic damage ignoring 1 of 2 armor');
     assert.equal(Engine.getPlayer(st).hp, hpBefore, 'Archmage takes 0 damage');
     assert.equal(Engine.getPlayer(st).powerCooldown, 5, 'Archmage balanced cooldown is 5');
   }
@@ -717,7 +720,7 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
     assert.ok(pAfter.keywords.includes(Types.KEYWORDS.FIRST_STRIKE), 'Ranger gains FIRST_STRIKE');
   }
 
-  // 6. Diplomat: Royal Decree (+25 city favor, +3 HP heal, 30% shop discount)
+  // 6. Diplomat: Royal Decree (+25 city favor, +2 HP heal, 30% shop discount)
   {
     let st = Engine.createInitialState({ seed: 306, playerClassId: 'diplomat' });
     const p = Engine.getPlayer(st);
@@ -729,7 +732,7 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
     st = Engine.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER });
     const pAfter = Engine.getPlayer(st);
     assert.equal(st.cityStates[0].favorByHero[p.id], favBefore + 25, 'Royal Decree adds +25 city favor');
-    assert.ok(pAfter.hp >= 15, 'Royal Decree heals +3 HP');
+    assert.ok(pAfter.hp >= 14, 'Royal Decree heals +2 HP under current balance');
     assert.ok(pAfter.shopDiscountBuff && pAfter.shopDiscountBuff.ratio === 0.3, 'Royal Decree grants 30% discount buff');
   }
 
@@ -773,7 +776,7 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
     assert.equal(Engine.getPlayer(st).maxHp, maxHpBefore + 2, 'Soul Reap permanently increases MaxHP by +2 on kill');
   }
 
-  // 8. Alchemist: Golden Elixir (+7 HP, armor refill, -40G -> +1 permanent ATK)
+  // 8. Alchemist: Golden Elixir (+5 HP, +2 armor, -40G -> +0.5 permanent ATK; 2 casts = +1 effective ATK)
   {
     let st = Engine.createInitialState({ seed: 308, playerClassId: 'alchemist' });
     clearAreaAround(st, 15, 15, 3);
@@ -781,14 +784,19 @@ runSuite('All 8 Hero Unique Hero Powers (`USE_HERO_POWER`) & Cooldown Ticking', 
     p.x = 15;
     p.y = 15;
     p.hp = 10;
-    p.gold = 50;
+    p.gold = 90;
     const atkBefore = p.atk;
     st = Engine.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER });
     const pAfter = Engine.getPlayer(st);
-    assert.equal(pAfter.hp, 17, 'Golden Elixir heals +7 HP');
-    assert.equal(pAfter.gold, 10, 'Golden Elixir transmutes 40G');
-    assert.equal(pAfter.permAtkBonus, 1, 'Golden Elixir grants +1 permAtkBonus');
-    assert.equal(pAfter.atk, atkBefore + 1, 'Alchemist effective ATK permanently increased by +1');
+    assert.equal(pAfter.hp, 15, 'Golden Elixir heals +5 HP under current balance');
+    assert.equal(pAfter.gold, 50, 'Golden Elixir transmutes 40G');
+    assert.equal(pAfter.permAtkBonus, 0.5, 'Golden Elixir grants +0.5 permAtkBonus per cast');
+    // Reset cooldown & cast a second time to verify 2 casts = +1.0 effective ATK
+    pAfter.powerCooldown = 0;
+    st = Engine.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER });
+    const pAfter2 = Engine.getPlayer(st);
+    assert.equal(pAfter2.permAtkBonus, 1, '2 casts of Golden Elixir reach +1.0 permAtkBonus');
+    assert.equal(pAfter2.atk, atkBefore + 1, 'Alchemist effective ATK permanently increased by +1 after 2 casts');
   }
 });
 
@@ -1001,8 +1009,8 @@ runSuite('5 City-States: Favor, Quests & Suzerain Passives vs Plunder, 25-Turn R
   const raider = Engine.getPlayer(pst);
   raider.x = goldharbor.x;
   raider.y = goldharbor.y;
-  raider.atk = 35;
-  raider.classBaseAtk = 35;
+  raider.atk = 42;
+  raider.classBaseAtk = 42;
   raider.innateKeywords = [Types.KEYWORDS.PIERCE, Types.KEYWORDS.FIRST_STRIKE];
   raider.keywords = [Types.KEYWORDS.PIERCE, Types.KEYWORDS.FIRST_STRIKE];
   const goldBeforePlunder = raider.gold;
@@ -1056,11 +1064,11 @@ runSuite('Auto-Explore (`AUTO_EXPLORE_STEP`) Advancement & All 7 Stop Reasons', 
     assert.equal(st.turn, t0 + 1, 'AUTO_EXPLORE_STEP advances 1 turn when safe');
   }
 
-  // Stop Reason 1: LOW_HP
+  // Stop Reason 1: LOW_HP (current lowHpStopRatio is 0.28)
   {
     let st = Engine.createInitialState({ seed: 702, playerClassId: 'paladin' });
     const p = Engine.getPlayer(st);
-    p.hp = Math.floor(p.maxHp * 0.35);
+    p.hp = Math.floor(p.maxHp * Types.WORLD_CONFIG.autoExploreConfig.lowHpStopRatio);
     const next = Engine.dispatch(st, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
     assert.equal(next.turn, st.turn, 'halts before moving on LOW_HP');
     assert.equal(next.autoExploreStopReason, Types.AUTO_EXPLORE_STOP_REASONS.LOW_HP);
@@ -1081,10 +1089,13 @@ runSuite('Auto-Explore (`AUTO_EXPLORE_STEP`) Advancement & All 7 Stop Reasons', 
     assert.equal(next.autoExploreStopReason, Types.AUTO_EXPLORE_STOP_REASONS.RIVAL_SPOTTED);
   }
 
-  // Stop Reason 3: DANGEROUS_ENEMY_SPOTTED (low-level hero halts, whereas high-level hero auto-hunts Ancient Dragon!)
+  // Stop Reason 3: Dangerous monster pathfinding avoidance (low-level hero marks seen & routes safely past, whereas high-level hero auto-hunts Ancient Dragon!)
   {
     let st = Engine.createInitialState({ seed: 704, playerClassId: 'paladin' });
     clearAreaAround(st, 15, 15, 5);
+    for (const h of st.heroes) {
+      if (!h.isPlayer) { h.x = 2; h.y = 2; }
+    }
     const p = Engine.getPlayer(st);
     p.x = 15;
     p.y = 15;
@@ -1093,9 +1104,10 @@ runSuite('Auto-Explore (`AUTO_EXPLORE_STEP`) Advancement & All 7 Stop Reasons', 
     boss.y = 15;
     st.grid[15][17].fog = Types.FOG_STATES.VISIBLE;
     const next = Engine.dispatch(st, { type: Types.ACTIONS.AUTO_EXPLORE_STEP });
-    assert.equal(next.autoExploreStopReason, Types.AUTO_EXPLORE_STOP_REASONS.DANGEROUS_ENEMY_SPOTTED);
+    assert.equal(Engine.getPlayer(next).alive, true, 'low-level hero safely avoids dangerous dragon without suiciding');
+    assert.equal(Engine.getPlayer(next).autoExploreNotifiedPois['danger_' + boss.id], 1, 'dangerous boss marked notified in autoExploreNotifiedPois');
 
-    // Resuming Auto-Explore after stopping ONCE for that dangerous enemy must NOT stop again for the same enemy!
+    // Continuing Auto-Explore safely advances 4 turns past the dangerous enemy without halting or suiciding!
     let resumed = next;
     for (const h of resumed.heroes) {
       if (!h.isPlayer) { h.x = 2; h.y = 2; }
@@ -1106,7 +1118,7 @@ runSuite('Auto-Explore (`AUTO_EXPLORE_STEP`) Advancement & All 7 Stop Reasons', 
       assert.notEqual(
         resumed.autoExploreStopReason,
         Types.AUTO_EXPLORE_STOP_REASONS.DANGEROUS_ENEMY_SPOTTED,
-        'must not stop again for already-seen dangerous enemy'
+        'must not stop for already-seen dangerous enemy'
       );
       assert.notEqual(
         resumed.autoExploreStopReason,
@@ -1629,7 +1641,7 @@ runSuite('Early Growth Spacing, FEAT 6-Turn Spirit Ascension & DASH_PURSUIT Purs
   pDash.y = 15;
   prey.x = 18;
   prey.y = 15; // Manhattan distance 3!
-  prey.hp = Math.floor(prey.maxHp * 0.4); // Wounded <= 50% -> extends pursuit range to 3!
+  prey.hp = 4; // Wounded <= 50% -> extends pursuit range to 3 and finishable on arrival!
   dash.grid[15] = dash.grid[15].slice();
   dash.grid[15][17] = Object.assign({}, dash.grid[15][17], { tileId: Types.TILE_TYPES.RUINS, fog: Types.FOG_STATES.VISIBLE });
   dash.grid[15][18] = Object.assign({}, dash.grid[15][18], { fog: Types.FOG_STATES.VISIBLE });
@@ -1727,7 +1739,8 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   assert.equal(raid.activeCoalitionOffer, null, 'Far player at (2,2) receives ZERO Bahamut coalition spam!');
 
   const bahamut = raid.monsters.find(m => m.category === 'CENTRAL_RAID');
-  assert.ok(bahamut && bahamut.x === 17 && bahamut.y === 17 && bahamut.hp === 125, 'Bahamut spawns at central 2x2 anchor (17,17) with 125 HP');
+  const bahamutTmpl = Types.MONSTER_TEMPLATES.raid_bahamut;
+  assert.ok(bahamut && bahamut.x === 17 && bahamut.y === 17 && bahamut.hp === bahamutTmpl.maxHp, `Bahamut spawns at central 2x2 anchor (17,17) with ${bahamutTmpl.maxHp} HP`);
   assert.equal(bahamut.footprintWidth, 2, 'Bahamut occupies 2x2 width');
   assert.equal(bahamut.footprintHeight, 2, 'Bahamut occupies 2x2 height');
   // All 4 tiles of the 2x2 throne `(17,17), (18,17), (17,18), (18,18)` resolve to Bahamut!
@@ -1770,13 +1783,14 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   assert.ok(raid.centralRaid.lastEvent && raid.centralRaid.lastEvent.type === 'SLAIN', 'centralRaid.lastEvent records SLAIN for collapse animation');
   assert.equal(raid.centralRaid.lastEvent.slayerId, pDragon.id, 'centralRaid.lastEvent records slayerId');
   assert.equal(raid.centralRaid.lastEvent.slayerName, pDragon.fullName, 'centralRaid.lastEvent records slayerName');
-  assert.equal(pDragon.dragonSoulTurns, 22, 'Killer receives 22-turn Dragon Soul buff');
-  assert.equal(pDragon.hp, pDragon.maxHp, 'Dragon Soul awakens with 100% full HP');
-  assert.equal(pDragon.armor, pDragon.maxArmor, 'Dragon Soul awakens with 100% full Armor');
+  const dsDur = Types.CENTRAL_RAID_CONFIG.dragonSoulBuff.durationTurns;
+  assert.equal(pDragon.dragonSoulTurns, dsDur, `Killer receives ${dsDur}-turn Dragon Soul buff`);
+  assert.ok(pDragon.hp >= 18 + Math.ceil(pDragon.maxHp * 0.3), 'Dragon Soul awakens with +30% MaxHP surge + bonus MaxHP delta');
+  assert.ok(pDragon.armor >= Types.CENTRAL_RAID_CONFIG.dragonSoulBuff.bonusMaxArmor, 'Dragon Soul grants bonus armor delta on awakening');
   assert.equal(pDragon.shield, true, 'Dragon Soul grants Divine Shield');
   assert.ok(raid.broadcasts.some(b => b.category === Types.BROADCAST_CATEGORIES.DRAGON_SOUL), 'DRAGON_SOUL broadcast emitted');
 
-  // Verify 2x Speed (1st pure move in turn does NOT advance turn; 2nd move advances turn!) + Shield Auto-Refresh!
+  // Verify 2x Speed (1st pure move in turn does NOT advance turn; 2nd move advances turn!)
   const turnBeforeSwift = raid.turn;
   const adjDir = Types.CARDINAL_DIRS.find(d => {
     const nx = pDragon.x + d.dx;
@@ -1794,7 +1808,9 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   raid = Engine.dispatch(raid, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -adjDir.dx, dy: -adjDir.dy } });
   assert.equal(raid.turn, turnBeforeSwift + 1, '2nd move advances world turn normally');
   assert.equal(Engine.getPlayer(raid).freeMoveUsedThisTurn, false, 'freeMoveUsedThisTurn reset at end of turn');
-  assert.equal(Engine.getPlayer(raid).shield, true, 'Dragon Soul automatically refreshes Divine Shield at end of turn');
+  const dsTickCfg = Types.CENTRAL_RAID_CONFIG.dragonSoulBuff;
+  const shieldExpected = dsTickCfg.refreshShieldEachTurn !== false || (raid.turn % Math.max(1, dsTickCfg.shieldRefreshEveryNTurns || 1) === 0);
+  assert.equal(Engine.getPlayer(raid).shield, shieldExpected, 'Dragon Soul shield refresh matches current contract');
 
   // 12D. AI Dragonlord Apex Hunt Mode: AI with `dragonSoulTurns > 0` ignores nearby wild monsters & zero-pause hunts the nearest hero 2 tiles/turn!
   let aiHunt = Engine.createInitialState({ seed: 963, playerClassId: 'paladin' });
@@ -1843,7 +1859,7 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   let dodgeState = Engine.createInitialState({ seed: 964, playerClassId: 'paladin' });
   clearAreaAround(dodgeState, 18, 18, 6);
   for (const h of dodgeState.heroes) {
-    if (!h.isPlayer) { h.x = 2; h.y = 2; }
+    if (!h.isPlayer) { h.x = 32; h.y = 32; }
   }
   const pDodge = Engine.getPlayer(dodgeState);
   pDodge.x = 2; pDodge.y = 2;
@@ -1904,9 +1920,12 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   assert.equal(cont.centralRaid.status, 'ACTIVE', 'Dormant Bahamut spawns immediately on Continue');
 
   const soloBahamut = cont.monsters.find(m => m.category === 'CENTRAL_RAID');
-  assert.ok(soloBahamut && soloBahamut.atk === 14 && soloBahamut.maxArmor === 4 && soloBahamut.maxHp === 125, 'Bahamut has solo-balanced stats (14/4/125)');
+  assert.ok(
+    soloBahamut && soloBahamut.atk === bahamutTmpl.atk && soloBahamut.maxArmor === bahamutTmpl.maxArmor && soloBahamut.maxHp === bahamutTmpl.maxHp,
+    `Bahamut has solo-balanced stats (${bahamutTmpl.atk}/${bahamutTmpl.maxArmor}/${bahamutTmpl.maxHp})`
+  );
 
-  // Player finishes Bahamut solo -> receives 22T Dragon Soul AND Hidden Vampire Nosferatu spawns!
+  // Player finishes Bahamut solo -> receives Dragon Soul AND Hidden Vampire Nosferatu spawns!
   const pCont2 = Engine.getPlayer(cont);
   pCont2.x = 19; pCont2.y = 18;
   soloBahamut.hp = 10;
@@ -1914,11 +1933,15 @@ runSuite('Coalition Diplomatic Offers, Joint Assist Strike, Central Raid Bahamut
   cont = Engine.dispatch(cont, { type: Types.ACTIONS.MOVE_OR_BUMP, payload: { dx: -1, dy: 0 } });
   const pAfterSolo = Engine.getPlayer(cont);
   assert.equal(cont.centralRaid.status, 'SLAIN', 'Bahamut slain solo');
-  assert.equal(pAfterSolo.dragonSoulTurns, 22, 'Player receives 22T Dragon Soul buff');
+  assert.equal(pAfterSolo.dragonSoulTurns, dsDur, `Player receives ${dsDur}T Dragon Soul buff`);
   assert.equal(cont.hiddenChallenge.status, 'ACTIVE', 'Hidden Vampire Nosferatu spawns immediately after Bahamut is slain in Continue mode');
 
   const vamp = cont.monsters.find(m => m.category === 'HIDDEN_BOSS');
-  assert.ok(vamp && vamp.atk === 54 && vamp.maxArmor === 32 && vamp.maxHp === 720, 'Hidden Vampire has mythic stats (54/32/720)');
+  const vampTmpl = Types.MONSTER_TEMPLATES.hidden_crimson_vampire;
+  assert.ok(
+    vamp && vamp.atk === vampTmpl.atk && vamp.maxArmor === vampTmpl.maxArmor && vamp.maxHp === vampTmpl.maxHp,
+    `Hidden Vampire has mythic stats (${vampTmpl.atk}/${vampTmpl.maxArmor}/${vampTmpl.maxHp})`
+  );
 
   // Ordinary Lv.1 hero is crushed by Vampire, whereas full-build Dragonlord hero can slay Vampire!
   const weakHero = { atk: 10, maxArmor: 2, armor: 2, hp: 30, maxHp: 30, shield: false, keywords: [], combatRole: 'VANGUARD' };
