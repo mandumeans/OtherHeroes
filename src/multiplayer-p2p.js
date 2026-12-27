@@ -78,7 +78,7 @@
   }
 
   function decodePayload(prefix, code) {
-    var trimmed = String(code || '').trim();
+    var trimmed = String(code || '').replace(/\s+/g, '');
     if (!trimmed.startsWith(prefix)) {
       throw new Error('코드 형식이 올바르지 않습니다 (' + prefix + ' 로 시작해야 합니다).');
     }
@@ -254,8 +254,9 @@
       .then(function (offer) { return pc.setLocalDescription(offer); })
       .then(function () { return waitForIceGathering(pc); })
       .then(function () {
+        var ld = pc.localDescription;
         var code = encodePayload('OH-OFFER-', {
-          sdp: pc.localDescription,
+          sdp: { type: ld.type, sdp: ld.sdp },
           seed: session.roomSeed,
           turnTimerSec: session.turnTimerSec,
           hostHero: session.localHeroClassId
@@ -270,43 +271,48 @@
     if (typeof RTCPeerConnection === 'undefined') {
       return Promise.reject(new Error('이 브라우저는 WebRTC P2P를 지원하지 않습니다.'));
     }
-    disconnect();
-    var data = decodePayload('OH-OFFER-', offerCode);
-    var options = opts || {};
-    session.role = 'GUEST';
-    session.roomSeed = Number(data.seed) || 20260707;
-    session.turnTimerSec = Number(data.turnTimerSec) || MP_RULES.defaultTurnTimerSec;
-    session.remoteHeroClassId = data.hostHero || 'paladin';
-    session.localHeroClassId = options.heroClassId || 'berserker';
+    return Promise.resolve().then(function () {
+      disconnect();
+      var data = decodePayload('OH-OFFER-', offerCode);
+      var options = opts || {};
+      session.role = 'GUEST';
+      session.roomSeed = Number(data.seed) || 20260707;
+      session.turnTimerSec = Number(data.turnTimerSec) || MP_RULES.defaultTurnTimerSec;
+      session.remoteHeroClassId = data.hostHero || 'paladin';
+      session.localHeroClassId = options.heroClassId || 'berserker';
 
-    var pc = new RTCPeerConnection(ICE_CONFIG);
-    session.pc = pc;
-    pc.ondatachannel = function (ev) {
-      wireDataChannel(ev.channel);
-    };
+      var pc = new RTCPeerConnection(ICE_CONFIG);
+      session.pc = pc;
+      pc.ondatachannel = function (ev) {
+        wireDataChannel(ev.channel);
+      };
 
-    return pc.setRemoteDescription(data.sdp)
-      .then(function () { return pc.createAnswer(); })
-      .then(function (answer) { return pc.setLocalDescription(answer); })
-      .then(function () { return waitForIceGathering(pc); })
-      .then(function () {
-        var ansCode = encodePayload('OH-ANS-', {
-          sdp: pc.localDescription,
-          guestHero: session.localHeroClassId
+      return pc.setRemoteDescription(data.sdp)
+        .then(function () { return pc.createAnswer(); })
+        .then(function (answer) { return pc.setLocalDescription(answer); })
+        .then(function () { return waitForIceGathering(pc); })
+        .then(function () {
+          var ld = pc.localDescription;
+          var ansCode = encodePayload('OH-ANS-', {
+            sdp: { type: ld.type, sdp: ld.sdp },
+            guestHero: session.localHeroClassId
+          });
+          session.lastAnswerCode = ansCode;
+          emitStatus('WAITING_HOST', '응답 코드 생성 완료 — 방장에게 전달하세요.');
+          return ansCode;
         });
-        session.lastAnswerCode = ansCode;
-        emitStatus('WAITING_HOST', '응답 코드 생성 완료 — 방장에게 전달하세요.');
-        return ansCode;
-      });
+    });
   }
 
   function applyGuestAnswer(answerCode) {
     if (!session.pc || session.role !== 'HOST') {
       return Promise.reject(new Error('먼저 방을 생성해야 합니다.'));
     }
-    var data = decodePayload('OH-ANS-', answerCode);
-    session.remoteHeroClassId = data.guestHero || 'berserker';
-    return session.pc.setRemoteDescription(data.sdp);
+    return Promise.resolve().then(function () {
+      var data = decodePayload('OH-ANS-', answerCode);
+      session.remoteHeroClassId = data.guestHero || 'berserker';
+      return session.pc.setRemoteDescription(data.sdp);
+    });
   }
 
   function startMultiplayerMatch() {
