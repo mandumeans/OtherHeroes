@@ -68,6 +68,7 @@
       role: heroDef.role,
       icon: heroDef.icon,
       spriteFrame: heroDef.spriteFrame,
+      abyssFrame: typeof heroDef.abyssFrame === 'number' ? heroDef.abyssFrame : undefined,
       atk: heroDef.atk,
       hp: heroDef.maxHp,
       maxHp: heroDef.maxHp,
@@ -180,6 +181,7 @@
         name: '어비스 드래곤',
         category: 'WORLD_BOSS',
         spriteFrame: 12, // Dragon frame
+        abyssFrame: 3,
         tier: 5,
         atk: state.dragonRolePlayer === 'HEAD' ? 14 : 11,
         hp: 220,

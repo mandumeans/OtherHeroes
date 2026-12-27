@@ -471,10 +471,30 @@
           return;
         }
 
+        function loadAbyssAndStart() {
+          var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
+          if (!ab || !ab.dataUri || scene.textures.exists('abyss_sprites')) {
+            scene.scene.start('WorldScene');
+            return;
+          }
+          var abImg = new Image();
+          abImg.onload = function () {
+            if (!scene.textures.exists('abyss_sprites')) {
+              scene.textures.addSpriteSheet('abyss_sprites', abImg, {
+                frameWidth: ab.frameWidth || 96,
+                frameHeight: ab.frameHeight || 96
+              });
+            }
+            scene.scene.start('WorldScene');
+          };
+          abImg.onerror = function () { scene.scene.start('WorldScene'); };
+          abImg.src = ab.dataUri;
+        }
+
         function loadSanctuaryAndStart() {
           var sancEntry = bundle.PNG_TEXTURES.central_sanctuary_clean;
           if (!sancEntry || !sancEntry.dataUri || scene.textures.exists('central_sanctuary')) {
-            scene.scene.start('WorldScene');
+            loadAbyssAndStart();
             return;
           }
           var sancImg = new Image();
@@ -482,10 +502,10 @@
             if (!scene.textures.exists('central_sanctuary')) {
               scene.textures.addImage('central_sanctuary', sancImg);
             }
-            scene.scene.start('WorldScene');
+            loadAbyssAndStart();
           };
           sancImg.onerror = function () {
-            scene.scene.start('WorldScene');
+            loadAbyssAndStart();
           };
           sancImg.src = sancEntry.dataUri;
         }
@@ -575,6 +595,9 @@
       }
 
       resolveEntityTexture(entity, T, fallbackFrame) {
+        if (entity && typeof entity.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites')) {
+          return { texture: 'abyss_sprites', frame: T.clamp(entity.abyssFrame, 0, 3), isExt: true };
+        }
         var hasExt = Boolean(this.textures && this.textures.exists('spritesheet_ext'));
         var extF = T && T.SPRITE_EXT_FRAMES ? T.SPRITE_EXT_FRAMES : null;
         if (hasExt && entity) {
@@ -2171,7 +2194,11 @@
             0.98
           );
 
-          hView.sprite.setFrame(T.clamp(hero.spriteFrame, 0, 15));
+          if (typeof hero.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites')) {
+            hView.sprite.setTexture('abyss_sprites', T.clamp(hero.abyssFrame, 0, 3));
+          } else {
+            hView.sprite.setTexture('spritesheet_clean', T.clamp(hero.spriteFrame, 0, 15));
+          }
           hView.sprite.setDisplaySize(isMe ? 56 : 54, isMe ? 56 : 54);
           hView.baseScaleX = hView.sprite.scaleX;
           hView.baseScaleY = hView.sprite.scaleY;

@@ -5096,12 +5096,22 @@
       var pool = AT.getHeroesByFaction(abyssUiState.faction);
       var syn = AT.resolvePartySynergy(abyssUiState.faction, abyssUiState.selectedIds);
 
+      function getAbyssPortraitStyle(heroObj, sizePx) {
+        var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
+        if (ab && ab.dataUri && typeof heroObj.abyssFrame === 'number') {
+          var col = heroObj.abyssFrame % 2;
+          var row = Math.floor(heroObj.abyssFrame / 2);
+          return 'width:' + sizePx + 'px;height:' + sizePx + 'px;background-image:url(\'' + ab.dataUri + '\');background-size:200% 200%;background-position:' + (col * 100) + '% ' + (row * 100) + '%;';
+        }
+        return getAtlasSpriteStyle('spritesheet_clean', heroObj.spriteFrame, sizePx);
+      }
+
       var poolHtml = '<div class="abyss-hero-grid">';
       for (var i = 0; i < pool.length; i++) {
         var h = pool[i];
         var picked = abyssUiState.selectedIds.indexOf(h.id) !== -1;
         poolHtml += '<button type="button" class="abyss-hero-card ab-hero-btn' + (picked ? ' equipped' : '') + '" data-ab-hero="' + escapeHtml(h.id) + '">' +
-          '<div class="pixel-sprite abyss-hero-portrait" style="' + getAtlasSpriteStyle('spritesheet_clean', h.spriteFrame, 48) + '"></div>' +
+          '<div class="pixel-sprite abyss-hero-portrait" style="' + getAbyssPortraitStyle(h, 48) + '"></div>' +
           '<div class="abyss-hero-info">' +
             '<strong>' + escapeHtml(h.name) + (picked ? ' ✓' : '') + '</strong>' +
             '<span>' + escapeHtml(h.title) + ' · ⚔' + h.atk + ' ♥' + h.maxHp + ' 🛡' + h.maxArmor + '</span>' +
