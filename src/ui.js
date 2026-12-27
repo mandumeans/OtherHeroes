@@ -5094,12 +5094,17 @@
       var pool = AT.getHeroesByFaction(abyssUiState.faction);
       var syn = AT.resolvePartySynergy(abyssUiState.faction, abyssUiState.selectedIds);
 
-      var poolHtml = '<div class="cosmetic-pills">';
+      var poolHtml = '<div class="abyss-hero-grid">';
       for (var i = 0; i < pool.length; i++) {
         var h = pool[i];
         var picked = abyssUiState.selectedIds.indexOf(h.id) !== -1;
-        poolHtml += '<button type="button" class="cosmetic-pill ab-hero-btn' + (picked ? ' equipped' : '') + '" data-ab-hero="' + escapeHtml(h.id) + '">' +
-          escapeHtml(h.icon + ' ' + h.name + ' (' + h.title + ')') + (picked ? ' ✓' : '') +
+        poolHtml += '<button type="button" class="abyss-hero-card ab-hero-btn' + (picked ? ' equipped' : '') + '" data-ab-hero="' + escapeHtml(h.id) + '">' +
+          '<div class="pixel-sprite abyss-hero-portrait" style="' + getAtlasSpriteStyle('spritesheet_clean', h.spriteFrame, 48) + '"></div>' +
+          '<div class="abyss-hero-info">' +
+            '<strong>' + escapeHtml(h.name) + (picked ? ' ✓' : '') + '</strong>' +
+            '<span>' + escapeHtml(h.title) + ' · ⚔' + h.atk + ' ♥' + h.maxHp + ' 🛡' + h.maxArmor + '</span>' +
+            '<small>' + escapeHtml(h.skillName + ': ' + h.skillDesc) + '</small>' +
+          '</div>' +
         '</button>';
       }
       poolHtml += '</div>';
@@ -5169,8 +5174,13 @@
       for (var pi = 0; pi < g.playerParty.length; pi++) {
         var u = g.playerParty[pi];
         partyHtml += '<div class="abyss-unit-card' + (u.alive ? '' : ' dead') + '">' +
-          '<strong>' + escapeHtml(u.icon + ' ' + u.name) + '</strong>' +
-          '<span>⚔ ' + u.atk + ' · ♥ ' + u.hp + '/' + u.maxHp + ' · 🛡 ' + u.armor + '</span>' +
+          '<div class="abyss-unit-card-row">' +
+            '<div class="pixel-sprite abyss-hero-portrait" style="' + getAtlasSpriteStyle('spritesheet_clean', u.spriteFrame, 40) + 'flex:0 0 40px;"></div>' +
+            '<div class="abyss-hero-info">' +
+              '<strong>' + escapeHtml(u.name) + '</strong>' +
+              '<span>⚔ ' + u.atk + ' · ♥ ' + u.hp + '/' + u.maxHp + ' · 🛡 ' + u.armor + '</span>' +
+            '</div>' +
+          '</div>' +
         '</div>';
       }
       partyHtml += '</div>';
