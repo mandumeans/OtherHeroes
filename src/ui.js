@@ -4497,7 +4497,9 @@
 
     var closeMpBtn = byId('btn-close-mp-p2p');
     if (closeMpBtn) {
-      closeMpBtn.addEventListener('click', closeMpP2pModal);
+      closeMpBtn.addEventListener('click', function () {
+        closeMpP2pModal(true);
+      });
     }
 
     var mpModal = byId('mp-p2p-modal');
@@ -5250,9 +5252,13 @@
     modal.classList.remove('hidden');
   }
 
-  function closeMpP2pModal() {
+  function closeMpP2pModal(returnToSelect) {
     var modal = byId('mp-p2p-modal');
     if (modal) modal.classList.add('hidden');
+    var P2P = (typeof window !== 'undefined' && window.OtherHeroesP2P) ? window.OtherHeroesP2P : null;
+    if (returnToSelect && (!P2P || !P2P.getSessionInfo().active)) {
+      openHeroSelectModal();
+    }
   }
 
   function openAchievementsModal(tabKey) {
