@@ -741,7 +741,8 @@
         name: defeated.fullName || defeated.name || '영웅',
         x: Number.isFinite(defeated.x) ? defeated.x : (combatResult && defeatedId === combatResult.attackerId ? combatResult.attackerX : (combatResult ? combatResult.defenderX : prevPlayer.x)),
         y: Number.isFinite(defeated.y) ? defeated.y : (combatResult && defeatedId === combatResult.attackerId ? combatResult.attackerY : (combatResult ? combatResult.defenderY : prevPlayer.y)),
-        spriteFrame: Number.isFinite(defeated.spriteFrame) ? defeated.spriteFrame : 0
+        spriteFrame: Number.isFinite(defeated.spriteFrame) ? defeated.spriteFrame : 0,
+        abyssFrame: typeof defeated.abyssFrame === 'number' ? defeated.abyssFrame : undefined
       }
     };
   }
@@ -5051,7 +5052,7 @@
     view: 'prologue', // 'prologue' | 'setup' | 'play'
     prologueIdx: 0,
     faction: 'LIGHT',
-    selectedIds: ['healer', 'paladin', 'archmage'],
+    selectedIds: ['paladin', 'archmage', 'healer'],
     game: null
   };
 

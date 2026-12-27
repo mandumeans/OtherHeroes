@@ -290,6 +290,13 @@
     var chosenIds = Array.isArray(options.heroIds) && options.heroIds.length === 3
       ? options.heroIds.slice(0, 3)
       : [fPool[0].id, fPool[1].id, fPool[2].id];
+    // Never force Healer as controllable front-line leader if a Tank/DPS is in the party!
+    if (chosenIds[0] === 'healer') {
+      var swapIdx = chosenIds[1] !== 'healer' ? 1 : 2;
+      var tmpId = chosenIds[0];
+      chosenIds[0] = chosenIds[swapIdx];
+      chosenIds[swapIdx] = tmpId;
+    }
     var rPool = AT.getHeroesByFaction(rivalFactionId);
     var rivalIds = [rPool[0].id, rPool[1].id, rPool[2].id];
 
@@ -616,6 +623,15 @@
         } else if (isWalkable(state, chaser.x, sy) && !getEnemyAt(state, chaser.x, sy) && !(chaser.x === leader.x && sy === leader.y)) {
           chaser.y = sy;
         }
+      }
+    }
+
+    // 2b. AI Healer Companion (Seraphina) automatically heals wounded leader every 3 turns!
+    for (var hc = 1; hc < state.playerParty.length; hc++) {
+      var comp = state.playerParty[hc];
+      if (comp && comp.alive && comp.role === 'HEALER' && state.turn % 3 === 0 && leader.alive && leader.hp < Math.floor(leader.maxHp * 0.8)) {
+        leader.hp = clamp(leader.hp + 6, 1, leader.maxHp);
+        pushBroadcast(state, 'DIPLOMACY', '✨ [동료 치유] ' + comp.name + '이(가) 리더의 체력을 +6 회복했습니다!');
       }
     }
 

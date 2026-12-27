@@ -2360,7 +2360,13 @@
 
         var shadow = this.add.ellipse(wx, wy + 12, 36, 12, 0x05040a, 0.52);
         shadow.setDepth(30);
-        var fallenSprite = this.add.image(wx, wy, 'spritesheet_clean', T.clamp(fallen.spriteFrame, 0, 15));
+        var fallenUseAbyss = typeof fallen.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites');
+        var fallenSprite = this.add.image(
+          wx,
+          wy,
+          fallenUseAbyss ? 'abyss_sprites' : 'spritesheet_clean',
+          fallenUseAbyss ? T.clamp(fallen.abyssFrame, 0, 3) : T.clamp(fallen.spriteFrame, 0, 15)
+        );
         fallenSprite.setDisplaySize(56, 56);
         fallenSprite.setOrigin(0.5, 0.66);
         fallenSprite.setDepth(32);
