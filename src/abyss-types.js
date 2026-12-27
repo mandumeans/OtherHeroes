@@ -80,6 +80,22 @@
     Object.freeze({ id: 'syn_raider_blitz', faction: 'DARK', requires: ['berserker', 'rogue'], name: '약탈자의 맹공', desc: '적 전체 18 연쇄 강타 + 골드 +40G', power: 18, heal: 0, armor: 0, bonusGold: 40 })
   ]);
 
+  var ABYSS_RELICS = Object.freeze([
+    Object.freeze({ id: 'rel_blade', icon: '⚔️', name: '심연의 검기', desc: '파티 전원 공격력 +4', atk: 4, maxHp: 0, maxArmor: 0, synPower: 0, synCdReduce: 0, healBonus: 0 }),
+    Object.freeze({ id: 'rel_chalice', icon: '🏆', name: '성녀의 성배', desc: '후방 치유량 +6 · 전원 최대 HP +8', atk: 0, maxHp: 8, maxArmor: 0, synPower: 0, synCdReduce: 0, healBonus: 6 }),
+    Object.freeze({ id: 'rel_aegis', icon: '🛡️', name: '불굴의 갑주', desc: '전원 최대 HP +14 · 최대 방어도 +4', atk: 0, maxHp: 14, maxArmor: 4, synPower: 0, synCdReduce: 0, healBonus: 0 }),
+    Object.freeze({ id: 'rel_storm', icon: '⚡', name: '연쇄 번개', desc: '협동기 피해 +15 · 전원 공격력 +2', atk: 2, maxHp: 0, maxArmor: 0, synPower: 15, synCdReduce: 0, healBonus: 0 }),
+    Object.freeze({ id: 'rel_hourglass', icon: '⏳', name: '가속의 모래시계', desc: '협동기 쿨타임 1턴 단축 · 방어도 +2', atk: 0, maxHp: 0, maxArmor: 2, synPower: 0, synCdReduce: 1, healBonus: 0 }),
+    Object.freeze({ id: 'rel_plunder', icon: '💰', name: '약탈자의 주머니', desc: '즉시 +120G · 물약 +2개 보충 · 공 +2', atk: 2, maxHp: 0, maxArmor: 0, synPower: 0, synCdReduce: 0, healBonus: 0, bonusGold: 120, bonusPotions: 2 }),
+    Object.freeze({ id: 'rel_crown', icon: '👑', name: '심연의 왕관', desc: '전원 공 +3 · 체 +10 · 방 +3', atk: 3, maxHp: 10, maxArmor: 3, synPower: 0, synCdReduce: 0, healBonus: 0 })
+  ]);
+
+  var FLOOR_GATEKEEPERS = Object.freeze({
+    1: Object.freeze({ name: 'B1F 납골당 군주 (수호자)', spriteFrame: 10, atk: 9, hp: 52, armor: 3 }),
+    2: Object.freeze({ name: 'B2F 수로 히드라 (수호자)', spriteFrame: 12, atk: 12, hp: 74, armor: 4 }),
+    4: Object.freeze({ name: 'B4F 심연의 문지기 (수호자)', spriteFrame: 12, atk: 16, hp: 110, armor: 6 })
+  });
+
   var FLOORS = Object.freeze([
     Object.freeze({ floor: 1, code: 'B1F', name: '왕궁 지하 납골당', rooms: 4, enemyAtk: 10, enemyHp: 42, desc: '바하무트의 흔적이 남은 지하 입구. 반대 진영의 발자국이 어렴풋이 보인다.' }),
     Object.freeze({ floor: 2, code: 'B2F', name: '침수된 마법 수로', rooms: 4, enemyAtk: 13, enemyHp: 56, desc: '어둠 속에서 추격자들이 흔적을 쫓아온다. 반대 진영도 빠르게 내려가고 있다.' }),
@@ -124,6 +140,8 @@
     PROLOGUE_SLIDES: PROLOGUE_SLIDES,
     ABYSS_HEROES: ABYSS_HEROES,
     SYNERGY_SKILLS: SYNERGY_SKILLS,
+    ABYSS_RELICS: ABYSS_RELICS,
+    FLOOR_GATEKEEPERS: FLOOR_GATEKEEPERS,
     FLOORS: FLOORS,
     getHeroById: getHeroById,
     getHeroesByFaction: getHeroesByFaction,

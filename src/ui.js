@@ -579,6 +579,17 @@
     });
 
     renderAll();
+    if (nextState && nextState.mode === 'ABYSS_DUNGEON') {
+      if (Array.isArray(nextState.pendingRelicChoices) && nextState.pendingRelicChoices.length > 0) {
+        stopAutoExplore();
+        stopAutoTargetOrder();
+        openAbyssModal('relic_pick');
+      } else if (nextState.pendingScoutEvent) {
+        stopAutoExplore();
+        stopAutoTargetOrder();
+        openAbyssModal('scout_event');
+      }
+    }
     return nextState;
   }
 
@@ -5189,6 +5200,52 @@
           renderAll();
           showToast('🐉 B1F 심연의 미궁 출정! 방향키/클릭으로 3인 파티를 이동하세요!', 'tone-gold');
         });
+      }
+    } else if (abyssUiState.view === 'relic_pick' && uiState.gameState && Array.isArray(uiState.gameState.pendingRelicChoices)) {
+      if (titleEl) titleEl.textContent = '👑 층 수호자 격파! 심연의 유물 선택 (3지선다)';
+      var rList = uiState.gameState.pendingRelicChoices;
+      var rHtml = '<div class="abyss-hero-grid">';
+      for (var ri = 0; ri < rList.length; ri++) {
+        var rel = rList[ri];
+        rHtml += '<button type="button" class="abyss-hero-card ab-relic-pick" data-rel-id="' + escapeHtml(rel.id) + '">' +
+          '<div style="font-size:28px;flex:0 0 36px;text-align:center;">' + escapeHtml(rel.icon) + '</div>' +
+          '<div class="abyss-hero-info"><strong>' + escapeHtml(rel.name) + '</strong><small>' + escapeHtml(rel.desc) + '</small></div>' +
+        '</button>';
+      }
+      rHtml += '</div>';
+      body.innerHTML = '<div class="cosmetic-section"><h4>계단 봉인이 해제되었습니다! 파티를 강화할 심연의 유물 1개를 선택하세요.</h4>' + rHtml + '</div>';
+      var rBtns = body.querySelectorAll('.ab-relic-pick');
+      for (var rb = 0; rb < rBtns.length; rb++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var rid = btn.getAttribute('data-rel-id');
+            modal.classList.add('hidden');
+            dispatchAction({ type: 'PICK_ABYSS_RELIC', payload: { relicId: rid } });
+          });
+        })(rBtns[rb]);
+      }
+    } else if (abyssUiState.view === 'scout_event' && uiState.gameState && uiState.gameState.pendingScoutEvent) {
+      var sev = uiState.gameState.pendingScoutEvent;
+      if (titleEl) titleEl.textContent = '👁️ B' + sev.floor + 'F 반대 진영 정찰대 조우!';
+      body.innerHTML =
+        '<div class="abyss-prologue-box">' +
+          '<h3>' + escapeHtml(sev.rivalName) + ' 선봉 정찰대와 마주쳤습니다!</h3>' +
+          '<p>어둠 속에서 반대 진영의 정찰병들이 보물과 지도를 챙기고 있습니다. 어떻게 대응하시겠습니까?</p>' +
+        '</div>' +
+        '<div class="abyss-hero-grid">' +
+          '<button type="button" class="abyss-hero-card ab-scout-btn" data-sc="RAID"><div class="abyss-hero-info"><strong>⚔️ 기습 약탈</strong><small>+90G · 전원 공격력 +1 (리더 HP -6)</small></div></button>' +
+          '<button type="button" class="abyss-hero-card ab-scout-btn" data-sc="EXCHANGE"><div class="abyss-hero-info"><strong>🗺️ 정보 교환</strong><small>현재 층 전체 안개 해제 (수호자·보물·계단 위치 공개)</small></div></button>' +
+          '<button type="button" class="abyss-hero-card ab-scout-btn" data-sc="TAUNT"><div class="abyss-hero-info"><strong>🔥 도발 후 지나가기</strong><small>전투 투지 상승: 파티 전원 공격력 +2</small></div></button>' +
+        '</div>';
+      var sBtns = body.querySelectorAll('.ab-scout-btn');
+      for (var sb = 0; sb < sBtns.length; sb++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var sc = btn.getAttribute('data-sc');
+            modal.classList.add('hidden');
+            dispatchAction({ type: 'RESOLVE_SCOUT_EVENT', payload: { choice: sc } });
+          });
+        })(sBtns[sb]);
       }
     } else if (abyssUiState.view === 'play' && abyssUiState.game) {
       var g = abyssUiState.game;

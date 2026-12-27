@@ -207,6 +207,28 @@
       return;
     }
 
+    // Floor Gatekeeper Mini-Boss (B1F, B2F, B4F) — must be slain to unseal stairs & earn 3-choice Abyss Relic!
+    state.stairsSealed = (state.floor < 5);
+    var gkDef = AT.FLOOR_GATEKEEPERS && AT.FLOOR_GATEKEEPERS[state.floor];
+    if (gkDef) {
+      state.monsters.push({
+        id: 'abyss_gatekeeper_f' + state.floor,
+        name: gkDef.name,
+        category: 'WORLD_BOSS',
+        isGatekeeper: true,
+        spriteFrame: gkDef.spriteFrame,
+        tier: state.floor + 1,
+        atk: gkDef.atk,
+        hp: gkDef.hp,
+        maxHp: gkDef.hp,
+        armor: gkDef.armor,
+        maxArmor: gkDef.armor,
+        x: 13,
+        y: 13,
+        alive: true
+      });
+    }
+
     // Standard chasing dungeon monsters
     var spots = [
       { x: 9, y: 8 },
@@ -328,6 +350,14 @@
       rivalParty: rivalParty,
       playerSynergy: AT.resolvePartySynergy(factionId, chosenIds),
       synergyCooldown: 0,
+      synPowerBonus: 0,
+      synCdReduce: 0,
+      healBonus: 0,
+      collectedRelics: [],
+      pendingRelicChoices: null,
+      pendingScoutEvent: null,
+      scoutDoneFloors: {},
+      stairsSealed: true,
       gold: 80,
       b3ClashOutcome: null,
       dragonRolePlayer: null,
@@ -413,6 +443,20 @@
     }
   }
 
+  function rollRelicChoices(state, AT) {
+    var pool = (AT.ABYSS_RELICS || []).filter(function (r) {
+      return (state.collectedRelics || []).indexOf(r.id) === -1;
+    });
+    if (pool.length < 3) pool = (AT.ABYSS_RELICS || []).slice();
+    var rng = makeRng(state.seed + state.floor * 131 + state.turn * 17);
+    var out = [];
+    while (out.length < 3 && pool.length > 0) {
+      var idx = Math.floor(rng() * pool.length);
+      out.push(pool.splice(idx, 1)[0]);
+    }
+    return out;
+  }
+
   function dispatchAbyssAction(prevState, action) {
     var AT = getAbyssTypes();
     var state = JSON.parse(JSON.stringify(prevState));
@@ -421,11 +465,64 @@
     var leader = state.playerParty[0];
     if (!leader || !leader.alive) return state;
 
+    var pay = action.payload || action;
+
+    // Instant non-turn-consuming modal resolutions (Relic 3-choice & Scout 3-choice)
+    if (action.type === 'PICK_ABYSS_RELIC' && Array.isArray(state.pendingRelicChoices)) {
+      var chosen = null;
+      for (var ri0 = 0; ri0 < state.pendingRelicChoices.length; ri0++) {
+        if (state.pendingRelicChoices[ri0].id === pay.relicId) { chosen = state.pendingRelicChoices[ri0]; break; }
+      }
+      if (!chosen) chosen = state.pendingRelicChoices[0];
+      if (chosen) {
+        if (!Array.isArray(state.collectedRelics)) state.collectedRelics = [];
+        state.collectedRelics.push(chosen.id);
+        state.synPowerBonus = (state.synPowerBonus || 0) + (chosen.synPower || 0);
+        state.synCdReduce = (state.synCdReduce || 0) + (chosen.synCdReduce || 0);
+        state.healBonus = (state.healBonus || 0) + (chosen.healBonus || 0);
+        if (chosen.bonusGold) state.gold += chosen.bonusGold;
+        if (chosen.bonusPotions) leader.potions = clamp((leader.potions || 0) + chosen.bonusPotions, 0, 5);
+        for (var u0 = 0; u0 < state.playerParty.length; u0++) {
+          var pu = state.playerParty[u0];
+          pu.atk += (chosen.atk || 0);
+          pu.maxHp += (chosen.maxHp || 0);
+          if (pu.alive) pu.hp = clamp(pu.hp + (chosen.maxHp || 0), 1, pu.maxHp);
+          pu.maxArmor += (chosen.maxArmor || 0);
+          if (pu.alive) pu.armor = clamp(pu.armor + (chosen.maxArmor || 0), 0, pu.maxArmor);
+        }
+        pushBroadcast(state, 'SPIRIT_RELIC', '👑 [심연 유물 획득!] ' + chosen.icon + ' 『' + chosen.name + '』 — ' + chosen.desc);
+      }
+      state.pendingRelicChoices = null;
+      syncCompatHeroesList(state);
+      return state;
+    }
+
+    if (action.type === 'RESOLVE_SCOUT_EVENT' && state.pendingScoutEvent) {
+      var choice = pay.choice || 'EXCHANGE';
+      if (choice === 'RAID') {
+        state.gold += 90;
+        for (var u1 = 0; u1 < state.playerParty.length; u1++) state.playerParty[u1].atk += 1;
+        damageHero(leader, 6);
+        pushBroadcast(state, 'PLUNDER', '⚔️ [정찰대 기습 약탈!] +90G · 전원 공격력 +1 획득! (리더 경상 -6 HP)');
+      } else if (choice === 'EXCHANGE') {
+        for (var fy = 0; fy < state.height; fy++) {
+          for (var fx = 0; fx < state.width; fx++) {
+            if (state.grid[fy][fx].fog === 0) state.grid[fy][fx].fog = 1;
+          }
+        }
+        pushBroadcast(state, 'DIPLOMACY', '🗺️ [정보 교환!] 현재 층의 모든 안개가 걷혀 수호자·보물·계단 위치가 드러났습니다!');
+      } else {
+        for (var u2 = 0; u2 < state.playerParty.length; u2++) state.playerParty[u2].atk += 2;
+        pushBroadcast(state, 'ALLIANCE', '🔥 [도발!] 투지가 끓어올라 파티 전원 공격력 +2 상승!');
+      }
+      state.pendingScoutEvent = null;
+      syncCompatHeroesList(state);
+      return state;
+    }
+
     state.turn += 1;
     state.lastCombatResult = null;
     if (state.synergyCooldown > 0) state.synergyCooldown -= 1;
-
-    var pay = action.payload || action;
 
     if (action.type === 'AUTO_EXPLORE_STEP') {
       state.autoExploreStopReason = null;
@@ -456,7 +553,7 @@
             tCell.tileId === TILE.TREASURE ||
             (needHeal && tCell.tileId === TILE.SPRING) ||
             hasEnemy ||
-            tCell.tileId === TILE.STAIRS;
+            (!state.stairsSealed && tCell.tileId === TILE.STAIRS);
           if (isGoal) {
             chosenDir = fDir;
             break;
@@ -491,19 +588,20 @@
     if (action.type === 'USE_HERO_POWER' || action.type === 'USE_SYNERGY') {
       if (state.synergyCooldown > 0) return state;
       var syn = state.playerSynergy;
-      state.synergyCooldown = 4;
+      state.synergyCooldown = Math.max(2, 4 - (state.synCdReduce || 0));
+      var synTotalPow = (syn.power || 0) + (state.synPowerBonus || 0);
       for (var p = 0; p < state.playerParty.length; p++) {
         var u = state.playerParty[p];
         if (!u.alive) continue;
-        if (syn.heal) u.hp = clamp(u.hp + syn.heal, 1, u.maxHp);
+        if (syn.heal) u.hp = clamp(u.hp + syn.heal + (state.healBonus || 0), 1, u.maxHp);
         if (syn.armor) u.armor = clamp(u.armor + syn.armor, 0, u.maxArmor);
       }
-      if (syn.power > 0) {
+      if (synTotalPow > 0) {
         for (var m = 0; m < state.monsters.length; m++) {
           var mon = state.monsters[m];
           if (!mon.alive) continue;
           if (Math.max(Math.abs(leader.x - mon.x), Math.abs(leader.y - mon.y)) <= 4) {
-            mon.hp = Math.max(0, mon.hp - syn.power);
+            mon.hp = Math.max(0, mon.hp - synTotalPow);
             if (mon.hp <= 0) mon.alive = false;
           }
         }
@@ -549,11 +647,20 @@
           defenderAfter: { hp: target.hp, died: !target.alive }
         };
 
+        // Check Floor Gatekeeper Slain -> Unseal Stairs & Offer 3-Choice Abyss Relic!
+        if (target.isGatekeeper && !target.alive) {
+          state.stairsSealed = false;
+          state.pendingRelicChoices = rollRelicChoices(state, AT);
+          pushBroadcast(state, 'BOSS_SLAIN', '🔓 [층 수호자 격파!] ' + target.name + ' 처치! 계단 봉인이 해제되고 심연의 유물 3지선다가 열렸습니다!');
+        }
+
         // Check B3F Rival Clash Win!
         if (hit.kind === 'RIVAL') {
           var rivalLeft = state.rivalParty.some(function (rv) { return rv.alive; });
           if (!rivalLeft) {
             state.b3ClashOutcome = 'PLAYER_WIN';
+            state.stairsSealed = false;
+            state.pendingRelicChoices = rollRelicChoices(state, AT);
             state.gold += 120;
             leader.gold = state.gold;
             for (var b = 0; b < state.playerParty.length; b++) {
@@ -561,7 +668,7 @@
               state.playerParty[b].maxArmor += 2;
               state.playerParty[b].armor = state.playerParty[b].maxArmor;
             }
-            pushBroadcast(state, 'VICTORY', '🏆 [B3F 힘싸움 승리!] 반대 진영이 퇴각하며 +120G와 장비(공+3/방+2)를 떨어뜨렸습니다!');
+            pushBroadcast(state, 'VICTORY', '🏆 [B3F 힘싸움 승리!] 반대 진영이 퇴각하며 +120G·장비(공+3/방+2)와 심연 유물을 남겼습니다!');
           }
         }
 
@@ -603,7 +710,20 @@
           }
           pushBroadcast(state, 'DIPLOMACY', '⛲ 치유의 샘 발견! 3인 파티 전원 체력·방어도 완전 회복!');
         } else if (cell.tileId === TILE.STAIRS && state.floor < 5) {
-          descendToNextFloor(state);
+          if (state.stairsSealed) {
+            pushBroadcast(state, 'CORONATION_WARNING', '🔒 계단이 봉인되어 있습니다! 이 층의 수호자(보스)를 처치해야 내려갈 수 있습니다.');
+          } else {
+            descendToNextFloor(state);
+          }
+        }
+
+        // B1F~B2F Rival Faction Scout Encounter in Central Plaza!
+        if ((state.floor === 1 || state.floor === 2) && !state.scoutDoneFloors[state.floor] && nx >= 7 && nx <= 10 && ny >= 7 && ny <= 10) {
+          state.scoutDoneFloors[state.floor] = true;
+          state.pendingScoutEvent = {
+            floor: state.floor,
+            rivalName: AT.FACTIONS[state.rivalFaction].name
+          };
         }
       }
     }
@@ -634,7 +754,7 @@
     for (var hc = 1; hc < state.playerParty.length; hc++) {
       var comp = state.playerParty[hc];
       if (comp && comp.alive && comp.role === 'HEALER' && state.turn % 2 === 0 && leader.alive && leader.hp < leader.maxHp) {
-        leader.hp = clamp(leader.hp + 9, 1, leader.maxHp);
+        leader.hp = clamp(leader.hp + 9 + (state.healBonus || 0), 1, leader.maxHp);
         leader.armor = clamp(leader.armor + 3, 0, leader.maxArmor);
         pushBroadcast(state, 'DIPLOMACY', '✨ [후방 치유] ' + comp.name + '이(가) 뒤에서 전열 ' + leader.name + '의 HP +9 · 방어도 +3을 지원했습니다!');
       }
