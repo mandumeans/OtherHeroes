@@ -529,9 +529,9 @@
 
     var terminalCombat = createTerminalCombatDescriptor(prevState, nextState);
 
-    // If player died and engine hasn't run post-mortem yet, immediately fast-forward Post-Mortem Chronicle!
+    // If player died in Stage 1 and engine hasn't run post-mortem yet, immediately fast-forward Post-Mortem Chronicle!
     var nextPlayer = getPlayerHero(nextState);
-    if ((nextState.status === 'PLAYER_DEAD' || (nextPlayer && !nextPlayer.alive)) && !nextState.postMortemChronicle) {
+    if (nextState.mode !== 'ABYSS_DUNGEON' && (nextState.status === 'PLAYER_DEAD' || (nextPlayer && !nextPlayer.alive)) && !nextState.postMortemChronicle) {
       var pmState = Engine.dispatch(nextState, { type: T.ACTIONS.SIMULATE_POST_MORTEM }, uiState.rng);
       if (pmState) nextState = pmState;
       nextPlayer = getPlayerHero(nextState);

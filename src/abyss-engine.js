@@ -421,8 +421,9 @@
     var pay = action.payload || action;
 
     if (action.type === 'AUTO_EXPLORE_STEP') {
+      state.autoExploreStopReason = null;
       if (leader.hp <= Math.floor(leader.maxHp * 0.28)) {
-        state.lastAutoExploreStopReason = 'LOW_HP';
+        state.autoExploreStopReason = 'LOW_HP';
         return state;
       }
       // BFS to nearest unexplored tile, treasure, spring (if wounded), enemy, or stairs
@@ -457,10 +458,10 @@
         }
       }
       if (!chosenDir) {
-        state.lastAutoExploreStopReason = 'NO_MORE_TARGETS';
+        state.autoExploreStopReason = 'NO_MORE_TARGETS';
         return state;
       }
-      state.lastAutoExploreStopReason = null;
+      state.autoExploreStopReason = null;
       return dispatchAbyssAction(prevState, { type: 'MOVE_OR_BUMP', dx: chosenDir.dx, dy: chosenDir.dy });
     }
 
