@@ -4491,7 +4491,7 @@
     var mpBtn = byId('btn-mp-p2p');
     if (mpBtn) {
       mpBtn.addEventListener('click', function () {
-        openMpP2pModal('host');
+        openMpP2pModal('room');
       });
     }
 
@@ -4515,6 +4515,8 @@
     if (typeof window !== 'undefined' && window.OtherHeroesP2P) {
       window.OtherHeroesP2P.setListeners({
         onStatusChange: function (info) {
+          var topMpBtn = byId('btn-mp-p2p');
+          if (topMpBtn) topMpBtn.classList.toggle('hidden', !(info && info.active));
           if (info && info.detail) showToast('🌐 [P2P] ' + info.detail, info.active ? 'tone-emerald' : 'tone-gold');
           var m = byId('mp-p2p-modal');
           if (m && !m.classList.contains('hidden')) {
@@ -4871,11 +4873,43 @@
     overlay.classList.remove('hidden');
   }
 
+    var playModeSwitch = byId('play-mode-switch');
+    uiState.playMode = 'SINGLE';
+    function applyPlayModeUI(mode) {
+      uiState.playMode = mode === 'MULTI' ? 'MULTI' : 'SINGLE';
+      if (playModeSwitch) {
+        var mBtns = playModeSwitch.querySelectorAll('[data-play-mode]');
+        for (var mi = 0; mi < mBtns.length; mi++) {
+          mBtns[mi].classList.toggle('active', mBtns[mi].getAttribute('data-play-mode') === uiState.playMode);
+        }
+      }
+      var dRow = byId('difficulty-select-row');
+      if (dRow) dRow.classList.toggle('hidden', uiState.playMode === 'MULTI');
+      var sBtn = byId('btn-start-expedition');
+      if (sBtn) sBtn.textContent = uiState.playMode === 'MULTI' ? '🌐 P2P 로비 열기' : '출정';
+    }
+    if (playModeSwitch) {
+      playModeSwitch.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-play-mode]');
+        if (!btn) return;
+        applyPlayModeUI(btn.getAttribute('data-play-mode'));
+        var Audio = getAudio();
+        if (Audio) Audio.playUiClick();
+      });
+    }
+
     var startExpBtn = byId('btn-start-expedition');
     if (startExpBtn) {
       startExpBtn.addEventListener('click', function () {
         var seedInput = byId('seed-input');
         var seedVal = seedInput ? seedInput.value : '';
+        if (uiState.playMode === 'MULTI') {
+          var parsedS = parseInt(String(seedVal || '').trim(), 10);
+          if (Number.isFinite(parsedS) && parsedS !== 0) uiState.currentSeed = parsedS;
+          closeHeroSelectModal();
+          openMpP2pModal('host');
+          return;
+        }
         markPlayedOnceForDifficulty();
         startNewContinent(uiState.selectedHeroClassId, seedVal);
         maybeShowTutorial('map');
