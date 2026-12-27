@@ -53,6 +53,8 @@
     turnTimerSec: MP_RULES.defaultTurnTimerSec,
     localHeroClassId: 'paladin',
     remoteHeroClassId: 'berserker',
+    lastOfferCode: '',
+    lastAnswerCode: '',
     pc: null,
     dc: null,
     pendingActions: {},
@@ -252,13 +254,15 @@
       .then(function (offer) { return pc.setLocalDescription(offer); })
       .then(function () { return waitForIceGathering(pc); })
       .then(function () {
-        emitStatus('WAITING_ANSWER', '초대 코드 생성 완료 — 친구에게 전달 후 응답 코드를 입력하세요.');
-        return encodePayload('OH-OFFER-', {
+        var code = encodePayload('OH-OFFER-', {
           sdp: pc.localDescription,
           seed: session.roomSeed,
           turnTimerSec: session.turnTimerSec,
           hostHero: session.localHeroClassId
         });
+        session.lastOfferCode = code;
+        emitStatus('WAITING_ANSWER', '초대 코드 생성 완료 — 친구에게 전달 후 응답 코드를 입력하세요.');
+        return code;
       });
   }
 
@@ -286,11 +290,13 @@
       .then(function (answer) { return pc.setLocalDescription(answer); })
       .then(function () { return waitForIceGathering(pc); })
       .then(function () {
-        emitStatus('WAITING_HOST', '응답 코드 생성 완료 — 방장에게 전달하세요.');
-        return encodePayload('OH-ANS-', {
+        var ansCode = encodePayload('OH-ANS-', {
           sdp: pc.localDescription,
           guestHero: session.localHeroClassId
         });
+        session.lastAnswerCode = ansCode;
+        emitStatus('WAITING_HOST', '응답 코드 생성 완료 — 방장에게 전달하세요.');
+        return ansCode;
       });
   }
 
@@ -351,6 +357,8 @@
     session.dc = null;
     session.active = false;
     session.role = null;
+    session.lastOfferCode = '';
+    session.lastAnswerCode = '';
     session.pendingActions = {};
     emitStatus('IDLE', '싱글 플레이 모드');
   }
@@ -373,7 +381,9 @@
       turnSecondsLeft: session.turnSecondsLeft,
       currentTurn: session.currentTurn,
       localHeroClassId: session.localHeroClassId,
-      remoteHeroClassId: session.remoteHeroClassId
+      remoteHeroClassId: session.remoteHeroClassId,
+      lastOfferCode: session.lastOfferCode || '',
+      lastAnswerCode: session.lastAnswerCode || ''
     };
   }
 

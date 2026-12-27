@@ -4521,8 +4521,8 @@
           if (topMpBtn) topMpBtn.classList.toggle('hidden', !(info && info.active));
           if (info && info.detail) showToast('🌐 [P2P] ' + info.detail, info.active ? 'tone-emerald' : 'tone-gold');
           var m = byId('mp-p2p-modal');
-          if (m && !m.classList.contains('hidden')) {
-            openMpP2pModal(info.active ? 'room' : 'host');
+          if (m && !m.classList.contains('hidden') && info && info.active) {
+            openMpP2pModal('room');
           }
         },
         onMessage: function (msg) {
@@ -5138,7 +5138,7 @@
             '<label>턴 타이머(초): <input type="number" class="mp-timer-input" value="' + info.turnTimerSec + '" min="10" max="60" style="width:68px;"></label>' +
             '<button type="button" class="primary-button mp-btn-create-offer">초대 코드 생성</button>' +
           '</div>' +
-          '<textarea class="mp-code-box mp-offer-out" readonly placeholder="초대 코드 생성 버튼을 누르면 여기에 코드가 표시됩니다."></textarea>' +
+          '<textarea class="mp-code-box mp-offer-out" readonly placeholder="초대 코드 생성 버튼을 누르면 여기에 코드가 표시됩니다.">' + escapeHtml(info.lastOfferCode || '') + '</textarea>' +
         '</div>' +
         '<div class="cosmetic-section"><h4>2단계: 친구의 응답 코드 붙여넣기</h4>' +
           '<textarea class="mp-code-box mp-ans-in" placeholder="친구에게 받은 OH-ANS-... 코드를 붙여넣으세요."></textarea>' +
@@ -5185,7 +5185,7 @@
           '<div class="mp-row"><button type="button" class="primary-button mp-btn-make-ans">응답 코드 생성</button></div>' +
         '</div>' +
         '<div class="cosmetic-section"><h4>2단계: 생성된 응답 코드를 방장에게 전달</h4>' +
-          '<textarea class="mp-code-box mp-ans-out" readonly placeholder="생성된 OH-ANS-... 코드를 복사해 방장에게 보내세요."></textarea>' +
+          '<textarea class="mp-code-box mp-ans-out" readonly placeholder="생성된 OH-ANS-... 코드를 복사해 방장에게 보내세요.">' + escapeHtml(info.lastAnswerCode || '') + '</textarea>' +
         '</div>';
 
       var makeAnsBtn = body.querySelector('.mp-btn-make-ans');
