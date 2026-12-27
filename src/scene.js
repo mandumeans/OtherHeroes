@@ -1234,13 +1234,23 @@
         var tombIdx = 0;
         var traceIdx = 0;
 
+        var stateW = T.safeInt(state.width, this.mapWidth);
+        var stateH = T.safeInt(state.height, this.mapHeight);
+
         for (var y = 0; y < this.mapHeight; y++) {
           for (var x = 0; x < this.mapWidth; x++) {
+            var img = this.tileImages[y][x];
+            var shroud = this.fogOverlays[y][x];
+            if (x >= stateW || y >= stateH) {
+              img.setVisible(false);
+              shroud.setVisible(false);
+              continue;
+            }
+            img.setVisible(true);
+            shroud.setVisible(true);
             var cell = getTileCell(state, x, y);
             var tileId = getTileId(cell);
             var fog = getTileFog(state, x, y, cell);
-            var img = this.tileImages[y][x];
-            var shroud = this.fogOverlays[y][x];
 
             var safeFrame = T.clamp(tileId, 0, 15);
             img.setFrame(safeFrame);

@@ -522,7 +522,9 @@
     var prevGears = prevPlayer && Array.isArray(prevPlayer.equipments) ? prevPlayer.equipments.length : 0;
     var prevBroadcastLen = Array.isArray(prevState.broadcasts) ? prevState.broadcasts.length : 0;
 
-    var nextState = Engine.dispatch(prevState, action, uiState.rng);
+    var nextState = (prevState.mode === 'ABYSS_DUNGEON' && typeof window !== 'undefined' && window.OtherHeroesAbyssEngine)
+      ? window.OtherHeroesAbyssEngine.dispatchAbyssAction(prevState, action)
+      : Engine.dispatch(prevState, action, uiState.rng);
     if (!nextState) return prevState;
 
     var terminalCombat = createTerminalCombatDescriptor(prevState, nextState);
@@ -5161,8 +5163,20 @@
       var stBtn = body.querySelector('.ab-btn-start');
       if (stBtn) {
         stBtn.addEventListener('click', function () {
-          abyssUiState.game = AE.createAbyssState({ faction: abyssUiState.faction, heroIds: abyssUiState.selectedIds });
-          openAbyssModal('play');
+          var abyssSt = AE.createAbyssState({ faction: abyssUiState.faction, heroIds: abyssUiState.selectedIds });
+          uiState.gameState = abyssSt;
+          var m = byId('abyss-modal');
+          if (m) m.classList.add('hidden');
+          closeHeroSelectModal();
+          setMobileTab('map');
+          var sceneApi = getSceneApi();
+          var ws = sceneApi ? sceneApi.getWorldScene() : null;
+          if (ws) {
+            ws.lastAnimatedCombatKey = null;
+            ws.syncState(abyssSt, { forceCenter: true, skipCombatAnim: true });
+          }
+          renderAll();
+          showToast('🐉 B1F 심연의 미궁 출정! 방향키/클릭으로 3인 파티를 이동하세요!', 'tone-gold');
         });
       }
     } else if (abyssUiState.view === 'play' && abyssUiState.game) {

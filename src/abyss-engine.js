@@ -1,7 +1,11 @@
 /**
- * Other Heroes (그 외의 영웅들) — Phase 3 (v3.0) Pure Deterministic Abyssal Dungeon Engine (`src/abyss-engine.js`)
- * Implements B1F~B5F Multi-Floor Dungeon, Pursuit Pressure, Light vs Dark 3v3 Faction Clash on B3F
- * (loser retreats & loses gold/gear), and B5F Abyss Dragon Allied Raid (Head vs Tail + Reconciliation Ending).
+ * Other Heroes (그 외의 영웅들) — Phase 3 (v3.0) Real 2D Tilemap Abyssal Dungeon Engine (`src/abyss-engine.js`)
+ * Pure deterministic 2D grid dungeon (18x18 per floor, B1F~B5F):
+ *  - Procedural dungeon rooms & corridors with 3-stage Fog of War
+ *  - 3-hero squad formation (leader + 2 AI companions following on adjacent tiles)
+ *  - Enemy squads & chasers that actively follow player footprints every turn
+ *  - B3F 3v3 Rival Faction Clash on the map (loser retreats & loses gold/gear)
+ *  - B5F Abyss Dragon Allied Raid on the map (Head vs Tail + Reconciliation Ending)
  * Zero-CORS UMD: Safe in Browser (`file://`) and Node.js (`require`).
  */
 (function (root, factory) {
@@ -18,6 +22,20 @@
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function (root) {
   'use strict';
 
+  var MAP_W = 18;
+  var MAP_H = 18;
+
+  // Reuse tileset_clean frame IDs: 2=MOUNTAIN(Wall), 5=RUINS(Floor), 4=WATER, 3=WASTELAND(Lava), 6=SHRINE(Treasure), 7=HEALING_SPRING, 14=BOSS_DUNGEON(Stairs)
+  var TILE = Object.freeze({
+    WALL: 2,
+    FLOOR: 5,
+    WATER: 4,
+    LAVA: 3,
+    TREASURE: 6,
+    SPRING: 7,
+    STAIRS: 14
+  });
+
   function getAbyssTypes() {
     if (root && root.OtherHeroesAbyssTypes) return root.OtherHeroesAbyssTypes;
     if (typeof require === 'function') {
@@ -32,354 +50,535 @@
     return Math.max(min, Math.min(max, Math.trunc(n)));
   }
 
-  function buildPartyUnit(heroDef, bonusAtk, bonusHp, bonusArmor) {
-    var maxHp = heroDef.maxHp + (bonusHp || 0);
-    var maxArmor = heroDef.maxArmor + (bonusArmor || 0);
-    return {
-      id: heroDef.id,
-      name: heroDef.name,
-      title: heroDef.title,
-      icon: heroDef.icon,
-      role: heroDef.role,
-      spriteFrame: heroDef.spriteFrame,
-      atk: heroDef.atk + (bonusAtk || 0),
-      hp: maxHp,
-      maxHp: maxHp,
-      armor: maxArmor,
-      maxArmor: maxArmor,
-      alive: true
+  function makeRng(seed) {
+    var s = (Number(seed) || 20260707) >>> 0;
+    return function () {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
     };
   }
 
-  function sumPartyPower(party) {
-    var total = 0;
-    for (var i = 0; i < party.length; i++) {
-      var u = party[i];
-      if (!u) continue;
-      total += u.atk * 3 + u.maxHp + u.maxArmor * 2;
-    }
-    return total;
+  function buildUnit(heroDef, x, y, isLeader) {
+    return {
+      id: heroDef.id,
+      classId: heroDef.id,
+      name: heroDef.name,
+      fullName: heroDef.name + ' (' + heroDef.title + ')',
+      className: heroDef.title,
+      role: heroDef.role,
+      icon: heroDef.icon,
+      spriteFrame: heroDef.spriteFrame,
+      atk: heroDef.atk,
+      hp: heroDef.maxHp,
+      maxHp: heroDef.maxHp,
+      armor: heroDef.maxArmor,
+      maxArmor: heroDef.maxArmor,
+      x: x,
+      y: y,
+      alive: true,
+      isPlayer: Boolean(isLeader),
+      level: 1,
+      xp: 0,
+      gold: 80,
+      potions: 2,
+      notoriety: 0,
+      equipments: [],
+      spiritRelics: []
+    };
   }
 
-  function sumPartyAtk(party) {
-    var atk = 0;
-    for (var i = 0; i < party.length; i++) {
-      if (party[i] && party[i].alive) atk += party[i].atk;
-    }
-    return atk;
-  }
-
-  function applyDamageToParty(party, rawDmg) {
-    var alive = party.filter(function (u) { return u.alive; });
-    if (alive.length === 0) return 0;
-    var perUnit = Math.max(1, Math.ceil(rawDmg / alive.length));
-    var totalHpLost = 0;
-    for (var i = 0; i < alive.length; i++) {
-      var u = alive[i];
-      var rem = perUnit;
-      if (u.armor > 0) {
-        var abs = Math.min(u.armor, rem);
-        u.armor -= abs;
-        rem -= abs;
+  function generateFloorGrid(floor, rng) {
+    var grid = [];
+    for (var y = 0; y < MAP_H; y++) {
+      var row = [];
+      for (var x = 0; x < MAP_W; x++) {
+        row.push({ tileId: TILE.WALL, fog: 0, footprintTurn: 0 });
       }
-      if (rem > 0) {
-        var before = u.hp;
-        u.hp = Math.max(0, u.hp - rem);
-        totalHpLost += (before - u.hp);
-        if (u.hp <= 0) u.alive = false;
+      grid.push(row);
+    }
+
+    function carveRect(x0, y0, w, h, tid) {
+      for (var yy = y0; yy < y0 + h; yy++) {
+        for (var xx = x0; xx < x0 + w; xx++) {
+          if (xx > 0 && xx < MAP_W - 1 && yy > 0 && yy < MAP_H - 1) {
+            grid[yy][xx].tileId = tid !== undefined ? tid : TILE.FLOOR;
+          }
+        }
       }
     }
-    return totalHpLost;
+
+    if (floor === 5) {
+      // B5F Grand Boss Arena (Abyss Dragon Lair)
+      carveRect(2, 2, 14, 14, TILE.FLOOR);
+      grid[3][3].tileId = TILE.SPRING;
+      grid[14][14].tileId = TILE.SPRING;
+      return { grid: grid, spawn: { x: 4, y: 9 }, stairs: null, bossPos: { x: 9, y: 9 }, allySpawn: { x: 14, y: 9 } };
+    }
+
+    // 4 interconnected rooms + central plaza (for 3v3 clashes!)
+    carveRect(2, 2, 5, 5, TILE.FLOOR);       // Top-Left Spawn Room
+    carveRect(11, 2, 5, 5, TILE.FLOOR);      // Top-Right Room
+    carveRect(6, 6, 6, 6, TILE.FLOOR);       // Central 6x6 Squad Clash Plaza
+    carveRect(2, 11, 5, 5, TILE.FLOOR);      // Bottom-Left Room
+    carveRect(11, 11, 5, 5, TILE.FLOOR);     // Bottom-Right Stairs Room
+
+    // Corridors connecting rooms
+    carveRect(6, 4, 6, 2, TILE.FLOOR);
+    carveRect(4, 6, 2, 6, TILE.FLOOR);
+    carveRect(12, 6, 2, 6, TILE.FLOOR);
+    carveRect(6, 12, 6, 2, TILE.FLOOR);
+
+    // Floor hazards/features
+    if (floor === 2) {
+      grid[8][8].tileId = TILE.WATER;
+      grid[9][9].tileId = TILE.WATER;
+    } else if (floor === 3) {
+      grid[7][7].tileId = TILE.LAVA;
+      grid[10][10].tileId = TILE.LAVA;
+    }
+
+    grid[3][13].tileId = TILE.TREASURE;
+    grid[13][3].tileId = TILE.SPRING;
+    grid[14][14].tileId = TILE.STAIRS;
+
+    return {
+      grid: grid,
+      spawn: { x: 3, y: 3 },
+      stairs: { x: 14, y: 14 },
+      plaza: { x: 9, y: 9 }
+    };
   }
 
-  function healParty(party, hpAmt, armorAmt) {
-    for (var i = 0; i < party.length; i++) {
-      var u = party[i];
-      if (!u.alive) continue;
-      if (hpAmt > 0) u.hp = clamp(u.hp + hpAmt, 1, u.maxHp);
-      if (armorAmt > 0) u.armor = clamp(u.armor + armorAmt, 0, u.maxArmor);
+  function updateFog(state) {
+    var leader = state.playerParty[0];
+    if (!leader) return;
+    for (var y = 0; y < state.height; y++) {
+      for (var x = 0; x < state.width; x++) {
+        if (state.grid[y][x].fog === 2) state.grid[y][x].fog = 1;
+        var dist = Math.max(Math.abs(leader.x - x), Math.abs(leader.y - y));
+        if (dist <= 4 || state.floor === 5) {
+          state.grid[y][x].fog = 2;
+        }
+      }
     }
+  }
+
+  function spawnFloorEntities(state, layout) {
+    var AT = getAbyssTypes();
+    var fDef = AT.FLOORS[state.floor - 1] || AT.FLOORS[0];
+    state.monsters = [];
+
+    if (state.floor === 5) {
+      // B5F Abyss Dragon (Boss) + Allied Rival Party on opposite side!
+      var pPow = state.playerParty.reduce(function (s, u) { return s + u.atk * 3 + u.maxHp; }, 0) + (state.b3ClashOutcome === 'PLAYER_WIN' ? 30 : 0);
+      var rPow = state.rivalParty.reduce(function (s, u) { return s + u.atk * 3 + u.maxHp; }, 0) + (state.b3ClashOutcome === 'RIVAL_WIN' ? 30 : 0);
+      state.dragonRolePlayer = pPow >= rPow ? 'HEAD' : 'TAIL';
+      state.dragonRoleRival = pPow >= rPow ? 'TAIL' : 'HEAD';
+
+      state.monsters.push({
+        id: 'abyss_dragon_boss',
+        name: '어비스 드래곤',
+        category: 'WORLD_BOSS',
+        spriteFrame: 12, // Dragon frame
+        tier: 5,
+        atk: state.dragonRolePlayer === 'HEAD' ? 14 : 11,
+        hp: 220,
+        maxHp: 220,
+        armor: 6,
+        maxArmor: 6,
+        x: layout.bossPos.x,
+        y: layout.bossPos.y,
+        alive: true
+      });
+      // Place allied rival party on the opposite side of the dragon!
+      for (var ri = 0; ri < state.rivalParty.length; ri++) {
+        state.rivalParty[ri].alive = true;
+        state.rivalParty[ri].hp = state.rivalParty[ri].maxHp;
+        state.rivalParty[ri].x = clamp(layout.allySpawn.x, 1, MAP_W - 2);
+        state.rivalParty[ri].y = clamp(layout.allySpawn.y - 1 + ri, 1, MAP_H - 2);
+      }
+      return;
+    }
+
+    // Standard chasing dungeon monsters
+    var spots = [
+      { x: 9, y: 8 },
+      { x: 12, y: 4 },
+      { x: 4, y: 12 },
+      { x: 12, y: 12 }
+    ];
+    for (var i = 0; i < spots.length; i++) {
+      state.monsters.push({
+        id: 'abyss_mon_f' + state.floor + '_' + i,
+        name: fDef.code + ' 심연 추격자',
+        category: 'CHASER',
+        spriteFrame: (state.floor % 2 === 0) ? 10 : 9,
+        tier: state.floor,
+        atk: Math.max(5, Math.floor(fDef.enemyAtk * 0.65)),
+        hp: Math.floor(fDef.enemyHp * 0.55),
+        maxHp: Math.floor(fDef.enemyHp * 0.55),
+        armor: state.floor,
+        maxArmor: state.floor,
+        x: spots[i].x,
+        y: spots[i].y,
+        alive: true
+      });
+    }
+
+    // B3F Rival Faction 3-Hero Squad in the Central Plaza!
+    if (state.floor === 3 && !state.b3ClashOutcome) {
+      for (var r = 0; r < state.rivalParty.length; r++) {
+        state.rivalParty[r].alive = true;
+        state.rivalParty[r].hp = state.rivalParty[r].maxHp;
+        state.rivalParty[r].x = 8 + r;
+        state.rivalParty[r].y = 9;
+      }
+    } else {
+      // Off-map on non-clash floors
+      for (var r2 = 0; r2 < state.rivalParty.length; r2++) {
+        state.rivalParty[r2].x = -1;
+        state.rivalParty[r2].y = -1;
+      }
+    }
+  }
+
+  function syncCompatHeroesList(state) {
+    // Expose `state.heroes` so Phaser WorldScene renders player party + rival party natively!
+    var list = [];
+    for (var i = 0; i < state.playerParty.length; i++) {
+      list.push(state.playerParty[i]);
+    }
+    if (state.floor === 3 || state.floor === 5) {
+      for (var j = 0; j < state.rivalParty.length; j++) {
+        if (state.rivalParty[j].x >= 0) list.push(state.rivalParty[j]);
+      }
+    }
+    state.heroes = list;
+    state.playerId = state.playerParty[0].id;
   }
 
   function createAbyssState(opts) {
     var AT = getAbyssTypes();
     var options = opts || {};
+    var seed = Number(options.seed) || 20260707;
+    var rng = makeRng(seed);
     var factionId = options.faction === 'DARK' ? 'DARK' : 'LIGHT';
     var rivalFactionId = factionId === 'DARK' ? 'LIGHT' : 'DARK';
 
-    var factionPool = AT.getHeroesByFaction(factionId);
+    var fPool = AT.getHeroesByFaction(factionId);
     var chosenIds = Array.isArray(options.heroIds) && options.heroIds.length === 3
       ? options.heroIds.slice(0, 3)
-      : [factionPool[0].id, factionPool[1].id, factionPool[2].id];
+      : [fPool[0].id, fPool[1].id, fPool[2].id];
+    var rPool = AT.getHeroesByFaction(rivalFactionId);
+    var rivalIds = [rPool[0].id, rPool[1].id, rPool[2].id];
 
-    var rivalPool = AT.getHeroesByFaction(rivalFactionId);
-    var rivalIds = [rivalPool[0].id, rivalPool[1].id, rivalPool[2].id];
+    var layout = generateFloorGrid(1, rng);
+    var playerParty = [
+      buildUnit(AT.getHeroById(chosenIds[0]), layout.spawn.x, layout.spawn.y, true),
+      buildUnit(AT.getHeroById(chosenIds[1]), layout.spawn.x - 1, layout.spawn.y, false),
+      buildUnit(AT.getHeroById(chosenIds[2]), layout.spawn.x, layout.spawn.y - 1, false)
+    ];
+    var rivalParty = rivalIds.map(function (id) { return buildUnit(AT.getHeroById(id), -1, -1, false); });
 
-    var playerParty = chosenIds.map(function (id) { return buildPartyUnit(AT.getHeroById(id), 0, 0, 0); });
-    var rivalParty = rivalIds.map(function (id) { return buildPartyUnit(AT.getHeroById(id), 0, 0, 0); });
-
-    var playerSynergy = AT.resolvePartySynergy(factionId, chosenIds);
-    var rivalSynergy = AT.resolvePartySynergy(rivalFactionId, rivalIds);
-
-    return {
+    var state = {
       mode: 'ABYSS_DUNGEON',
-      status: 'EXPLORING', // 'EXPLORING' | 'COMBAT' | 'FLOOR_CLEAR' | 'RECONCILIATION_VICTORY' | 'DEFEAT'
+      status: 'PLAYING',
+      seed: seed,
       turn: 1,
       floor: 1,
-      room: 1,
-      maxRoomsOnFloor: AT.FLOORS[0].rooms,
-      pursuitGauge: 15,
-      gold: 80,
-      gearBonusAtk: 0,
-      gearBonusArmor: 0,
+      width: MAP_W,
+      height: MAP_H,
+      grid: layout.grid,
+      cityStates: [],
+      worldRelics: [],
+      monsters: [],
+      heroes: [],
+      playerId: playerParty[0].id,
       faction: factionId,
       rivalFaction: rivalFactionId,
       playerParty: playerParty,
       rivalParty: rivalParty,
-      playerSynergy: playerSynergy,
-      rivalSynergy: rivalSynergy,
+      playerSynergy: AT.resolvePartySynergy(factionId, chosenIds),
       synergyCooldown: 0,
-      b3ClashOutcome: null, // 'PLAYER_WIN' | 'RIVAL_WIN'
-      dragonRolePlayer: null, // 'HEAD' | 'TAIL'
-      dragonRoleRival: null, // 'TAIL' | 'HEAD'
-      activeEncounter: null,
-      logs: [
-        '📜 ' + AT.FACTIONS[factionId].name + ' 3인 원정대가 B1F 『왕궁 지하 납골당』에 진입했습니다.',
-        '👀 멀리서 ' + AT.FACTIONS[rivalFactionId].name + '의 횃불 흔적이 어렴풋이 포착됩니다.'
-      ]
+      gold: 80,
+      b3ClashOutcome: null,
+      dragonRolePlayer: null,
+      dragonRoleRival: null,
+      broadcasts: [
+        { turn: 1, category: 'CENTRAL_RAID', text: '🐉 B1F 『왕궁 지하 납골당』 진입! 방향키/클릭으로 탐험하고 계단(우측 하단)으로 내려가세요.' },
+        { turn: 1, category: 'ALLIANCE', text: '👣 반대 진영(' + AT.FACTIONS[rivalFactionId].name + ')의 흔적이 미궁 아래로 이어집니다.' }
+      ],
+      lastCombatResult: null
     };
+
+    spawnFloorEntities(state, layout);
+    updateFog(state);
+    syncCompatHeroesList(state);
+    return state;
   }
 
-  function pushLog(state, text) {
-    state.logs.unshift('T' + state.turn + ' · ' + text);
-    if (state.logs.length > 30) state.logs.length = 30;
+  function isWalkable(state, x, y) {
+    if (x < 0 || x >= state.width || y < 0 || y >= state.height) return false;
+    return state.grid[y][x].tileId !== TILE.WALL;
   }
 
-  function spawnFloorEncounter(state, kind) {
+  function getEnemyAt(state, x, y) {
+    for (var i = 0; i < state.monsters.length; i++) {
+      var m = state.monsters[i];
+      if (m.alive && m.x === x && m.y === y) return { kind: 'MONSTER', entity: m };
+    }
+    if (state.floor === 3 && !state.b3ClashOutcome) {
+      for (var r = 0; r < state.rivalParty.length; r++) {
+        var rv = state.rivalParty[r];
+        if (rv.alive && rv.x === x && rv.y === y) return { kind: 'RIVAL', entity: rv };
+      }
+    }
+    return null;
+  }
+
+  function partyTotalAtk(party) {
+    var sum = 0;
+    for (var i = 0; i < party.length; i++) {
+      if (party[i].alive) sum += party[i].atk;
+    }
+    return sum;
+  }
+
+  function damageHero(u, dmg) {
+    var rem = Math.max(1, dmg);
+    if (u.armor > 0) {
+      var ab = Math.min(u.armor, rem);
+      u.armor -= ab;
+      rem -= ab;
+    }
+    u.hp = Math.max(0, u.hp - rem);
+    if (u.hp <= 0) u.alive = false;
+  }
+
+  function pushBroadcast(state, cat, text) {
+    state.broadcasts.push({ turn: state.turn, category: cat, text: text });
+  }
+
+  function descendToNextFloor(state) {
     var AT = getAbyssTypes();
-    var fDef = AT.FLOORS[state.floor - 1] || AT.FLOORS[0];
-    if (kind === 'RIVAL_CLASH') {
-      var rAtk = Math.round(sumPartyAtk(state.rivalParty) * 0.72);
-      var rHp = 95;
-      state.activeEncounter = {
-        kind: 'RIVAL_CLASH',
-        name: AT.FACTIONS[state.rivalFaction].name + ' 3인 원정대',
-        icon: state.rivalFaction === 'DARK' ? '💀' : '🛡️',
-        atk: rAtk,
-        hp: rHp,
-        maxHp: rHp,
-        desc: '지하 3층 광장에서 숙적 진영과 정면 충돌! 패배 시 전리품을 빼앗기고 도주합니다.'
-      };
-      state.status = 'COMBAT';
-      pushLog(state, '⚔️ [B3F 정면 충돌!] ' + state.activeEncounter.name + '와(과) 3 vs 3 힘싸움이 시작되었습니다!');
-      return;
+    state.floor += 1;
+    var rng = makeRng(state.seed + state.floor * 97);
+    var layout = generateFloorGrid(state.floor, rng);
+    state.grid = layout.grid;
+    state.playerParty[0].x = layout.spawn.x;
+    state.playerParty[0].y = layout.spawn.y;
+    state.playerParty[1].x = clamp(layout.spawn.x - 1, 1, MAP_W - 2);
+    state.playerParty[1].y = layout.spawn.y;
+    state.playerParty[2].x = layout.spawn.x;
+    state.playerParty[2].y = clamp(layout.spawn.y - 1, 1, MAP_H - 2);
+    for (var i = 0; i < state.playerParty.length; i++) {
+      if (state.playerParty[i].alive) {
+        state.playerParty[i].hp = clamp(state.playerParty[i].hp + 8, 1, state.playerParty[i].maxHp);
+        state.playerParty[i].armor = state.playerParty[i].maxArmor;
+      }
     }
-    if (kind === 'ABYSS_DRAGON') {
-      var pPower = sumPartyPower(state.playerParty) + (state.b3ClashOutcome === 'PLAYER_WIN' ? 30 : 0);
-      var rPower = sumPartyPower(state.rivalParty) + (state.b3ClashOutcome === 'RIVAL_WIN' ? 30 : 0);
-      var playerStronger = pPower >= rPower;
-      state.dragonRolePlayer = playerStronger ? 'HEAD' : 'TAIL';
-      state.dragonRoleRival = playerStronger ? 'TAIL' : 'HEAD';
-      state.activeEncounter = {
-        kind: 'ABYSS_DRAGON',
-        name: '심연의 지배자 어비스 드래곤',
-        icon: '🐉',
-        atk: playerStronger ? 26 : 19,
-        hp: 260,
-        maxHp: 260,
-        allyDps: playerStronger ? 16 : 22,
-        desc: playerStronger
-          ? '강한 팀인 아군이 『머리(Head)』를 정면 담당하고, 반대 진영이 『꼬리(Tail)』를 협공합니다!'
-          : '강한 팀인 반대 진영이 『머리(Head)』를 맡고, 아군이 『꼬리(Tail)』를 노려 협공합니다!'
-      };
-      state.status = 'COMBAT';
-      pushLog(state, '🤝 [임시 연합 체결!] 양 진영이 어비스 드래곤을 향해 협공을 개시합니다! (아군: ' + (playerStronger ? '머리 담당' : '꼬리 담당') + ')');
-      return;
+    spawnFloorEntities(state, layout);
+    var fDef = AT.FLOORS[state.floor - 1];
+    pushBroadcast(state, 'CENTRAL_RAID', '🪜 ' + fDef.code + ' 『' + fDef.name + '』 진입! ' + fDef.desc);
+    if (state.floor === 5) {
+      pushBroadcast(state, 'ALLIANCE', '🤝 양 진영 임시 연합! 아군이 『' + (state.dragonRolePlayer === 'HEAD' ? '머리' : '꼬리') + '』, ' + AT.FACTIONS[state.rivalFaction].shortName + '이 『' + (state.dragonRoleRival === 'HEAD' ? '머리' : '꼬리') + '』를 맡아 협공합니다!');
     }
-
-    var isAmbush = kind === 'AMBUSH';
-    var hp = fDef.enemyHp + (isAmbush ? 14 : 0);
-    var atk = fDef.enemyAtk + (isAmbush ? 3 : 0);
-    state.activeEncounter = {
-      kind: isAmbush ? 'AMBUSH' : 'SQUAD',
-      name: isAmbush ? (fDef.code + ' 심연 추격대 (기습!)') : (fDef.code + ' 심연 수호 무리'),
-      icon: isAmbush ? '👁️' : '👹',
-      atk: atk,
-      hp: hp,
-      maxHp: hp,
-      desc: isAmbush ? '발자국을 쫓아온 추격대가 매복해 있었습니다!' : '미궁 통로를 지키는 심연 몬스터 무리입니다.'
-    };
-    state.status = 'COMBAT';
-    pushLog(state, (isAmbush ? '⚠️ ' : '⚔️ ') + state.activeEncounter.name + '와(과) 교전 개시!');
   }
 
   function dispatchAbyssAction(prevState, action) {
     var AT = getAbyssTypes();
     var state = JSON.parse(JSON.stringify(prevState));
-    if (!action || state.status === 'RECONCILIATION_VICTORY' || state.status === 'DEFEAT') return state;
+    if (!action || state.status !== 'PLAYING') return state;
+
+    var leader = state.playerParty[0];
+    if (!leader || !leader.alive) return state;
 
     state.turn += 1;
+    state.lastCombatResult = null;
     if (state.synergyCooldown > 0) state.synergyCooldown -= 1;
 
-    if (action.type === 'EXPLORE' && state.status === 'EXPLORING') {
-      state.room += 1;
-      state.pursuitGauge = clamp(state.pursuitGauge + 28, 0, 100);
-      var fDef = AT.FLOORS[state.floor - 1] || AT.FLOORS[0];
+    var pay = action.payload || action;
 
-      // B3F final room triggers Rival Faction 3v3 Clash!
-      if (state.floor === 3 && state.room >= state.maxRoomsOnFloor && !state.b3ClashOutcome) {
-        spawnFloorEncounter(state, 'RIVAL_CLASH');
-        return state;
+    // 1. Synergy Skill (Hero Power button / Space)
+    if (action.type === 'USE_HERO_POWER' || action.type === 'USE_SYNERGY') {
+      if (state.synergyCooldown > 0) return state;
+      var syn = state.playerSynergy;
+      state.synergyCooldown = 4;
+      for (var p = 0; p < state.playerParty.length; p++) {
+        var u = state.playerParty[p];
+        if (!u.alive) continue;
+        if (syn.heal) u.hp = clamp(u.hp + syn.heal, 1, u.maxHp);
+        if (syn.armor) u.armor = clamp(u.armor + syn.armor, 0, u.maxArmor);
       }
-
-      if (state.pursuitGauge >= 100) {
-        state.pursuitGauge = 20;
-        spawnFloorEncounter(state, 'AMBUSH');
-        return state;
-      }
-
-      if (state.room % 2 === 0) {
-        spawnFloorEncounter(state, 'SQUAD');
-      } else {
-        // Treasure / Indirect rival sighting
-        var foundGold = 35 + state.floor * 15;
-        state.gold += foundGold;
-        state.gearBonusAtk += 1;
-        for (var i = 0; i < state.playerParty.length; i++) {
-          state.playerParty[i].atk += 1;
-        }
-        pushLog(state, '💎 심연 보물상자 발견! +' + foundGold + 'G · 파티 전원 공격력 +1');
-        if (state.floor <= 2) {
-          pushLog(state, '👣 [전령] ' + AT.FACTIONS[state.rivalFaction].name + '도 ' + fDef.code + ' 깊은 곳으로 이동 중입니다.');
-        }
-        if (state.room >= state.maxRoomsOnFloor) {
-          state.status = 'FLOOR_CLEAR';
-          pushLog(state, '🪜 ' + fDef.code + ' 돌파 완료! 다음 층 계단이 열렸습니다.');
-        }
-      }
-      return state;
-    }
-
-    if (action.type === 'REST_CAMP' && (state.status === 'EXPLORING' || state.status === 'FLOOR_CLEAR')) {
-      healParty(state.playerParty, 10, 4);
-      state.pursuitGauge = clamp(state.pursuitGauge + 20, 0, 100);
-      pushLog(state, '⛺ 임시 야영: 아군 전원 HP +10 / 방어도 +4 회복 (추격 압박 +20%)');
-      if (state.pursuitGauge >= 100 && state.status === 'EXPLORING') {
-        state.pursuitGauge = 20;
-        spawnFloorEncounter(state, 'AMBUSH');
-      }
-      return state;
-    }
-
-    if (action.type === 'DESCEND_FLOOR' && state.status === 'FLOOR_CLEAR') {
-      if (state.floor < 5) {
-        state.floor += 1;
-        state.room = 1;
-        state.pursuitGauge = 15;
-        var nextF = AT.FLOORS[state.floor - 1];
-        state.maxRoomsOnFloor = nextF.rooms;
-        healParty(state.playerParty, 8, 6);
-        pushLog(state, '🪜 ' + nextF.code + ' 『' + nextF.name + '』 진입! ' + nextF.desc);
-        if (nextF.isBossFloor) {
-          spawnFloorEncounter(state, 'ABYSS_DRAGON');
-        } else {
-          state.status = 'EXPLORING';
-        }
-      }
-      return state;
-    }
-
-    if ((action.type === 'FIGHT_ATTACK' || action.type === 'USE_SYNERGY') && state.status === 'COMBAT' && state.activeEncounter) {
-      var enc = state.activeEncounter;
-      var useSyn = action.type === 'USE_SYNERGY' && state.synergyCooldown <= 0;
-      var dmg = sumPartyAtk(state.playerParty);
-
-      if (useSyn) {
-        var syn = state.playerSynergy;
-        dmg += (syn.power || 15);
-        healParty(state.playerParty, syn.heal || 0, syn.armor || 0);
-        if (syn.bonusGold) state.gold += syn.bonusGold;
-        state.synergyCooldown = 4;
-        pushLog(state, '✨ [협동기 발동!] 『' + syn.name + '』 — ' + dmg + ' 합동 피해!');
-      } else {
-        pushLog(state, '⚔️ 3인 일제 공격으로 ' + enc.name + '에게 ' + dmg + ' 피해!');
-      }
-
-      enc.hp = Math.max(0, enc.hp - dmg);
-
-      // Allied rival party assists against Abyss Dragon!
-      if (enc.kind === 'ABYSS_DRAGON' && enc.hp > 0) {
-        var allyHit = enc.allyDps || 18;
-        enc.hp = Math.max(0, enc.hp - allyHit);
-        pushLog(state, '🤝 ' + AT.FACTIONS[state.rivalFaction].shortName + '(' + (state.dragonRoleRival === 'HEAD' ? '머리' : '꼬리') + ')이(가) 협공으로 ' + allyHit + ' 추가 피해!');
-      }
-
-      if (enc.hp <= 0) {
-        if (enc.kind === 'ABYSS_DRAGON') {
-          state.activeEncounter = null;
-          state.status = 'RECONCILIATION_VICTORY';
-          pushLog(state, '🐉💥 어비스 드래곤 격파! 빛과 어둠 두 진영이 전우애로 화해하며 심연의 미궁을 봉인했습니다!');
-          return state;
-        }
-        if (enc.kind === 'RIVAL_CLASH') {
-          state.b3ClashOutcome = 'PLAYER_WIN';
-          state.gold += 120;
-          state.gearBonusAtk += 3;
-          state.gearBonusArmor += 2;
-          for (var w = 0; w < state.playerParty.length; w++) {
-            state.playerParty[w].atk += 3;
-            state.playerParty[w].maxArmor += 2;
-            state.playerParty[w].armor = state.playerParty[w].maxArmor;
+      if (syn.power > 0) {
+        for (var m = 0; m < state.monsters.length; m++) {
+          var mon = state.monsters[m];
+          if (!mon.alive) continue;
+          if (Math.max(Math.abs(leader.x - mon.x), Math.abs(leader.y - mon.y)) <= 4) {
+            mon.hp = Math.max(0, mon.hp - syn.power);
+            if (mon.hp <= 0) mon.alive = false;
           }
-          state.activeEncounter = null;
-          state.status = 'FLOOR_CLEAR';
-          pushLog(state, '🏆 [B3F 힘싸움 승리!] 반대 진영이 퇴각하며 +120G와 장비(공+3/방+2)를 떨어뜨렸습니다!');
-          return state;
         }
-        var lootG = 30 + state.floor * 12;
-        state.gold += lootG;
-        state.activeEncounter = null;
-        if (state.room >= state.maxRoomsOnFloor) {
-          state.status = 'FLOOR_CLEAR';
-          pushLog(state, '🪜 격파 완료 (+' + lootG + 'G)! 다음 층 계단이 열렸습니다.');
-        } else {
-          state.status = 'EXPLORING';
-          pushLog(state, '✅ 교전 승리! +' + lootG + 'G 획득.');
-        }
-        return state;
       }
+      pushBroadcast(state, 'PENTAGON_FORGE', '✨ [협동기 발동!] 『' + syn.name + '』 — ' + syn.desc);
+    } else if (action.type === 'REST') {
+      for (var ri = 0; ri < state.playerParty.length; ri++) {
+        if (state.playerParty[ri].alive) {
+          state.playerParty[ri].hp = clamp(state.playerParty[ri].hp + 5, 1, state.playerParty[ri].maxHp);
+          state.playerParty[ri].armor = clamp(state.playerParty[ri].armor + 2, 0, state.playerParty[ri].maxArmor);
+        }
+      }
+    } else if (action.type === 'MOVE_OR_BUMP') {
+      var dx = clamp(pay.dx, -1, 1);
+      var dy = clamp(pay.dy, -1, 1);
+      var nx = leader.x + dx;
+      var ny = leader.y + dy;
+      if (!isWalkable(state, nx, ny)) return prevState;
 
-      // Enemy counter-attack
-      var lost = applyDamageToParty(state.playerParty, enc.atk);
-      pushLog(state, '💥 ' + enc.name + '의 반격! 파티 총 HP -' + lost);
+      var hit = getEnemyAt(state, nx, ny);
+      if (hit) {
+        // 3-Hero Squad Attack!
+        var totalAtk = Math.max(leader.atk, Math.round(partyTotalAtk(state.playerParty) * 0.72));
+        var target = hit.entity;
+        var dealt = Math.max(1, totalAtk - Math.floor((target.armor || 0) * 0.4));
+        target.hp = Math.max(0, target.hp - dealt);
+        if (target.hp <= 0) target.alive = false;
 
-      var anyAlive = state.playerParty.some(function (u) { return u.alive; });
-      if (!anyAlive) {
-        if (enc.kind === 'RIVAL_CLASH') {
-          // B3F Rival Clash defeat: retreat instead of permadeath, lose gold & gear!
-          state.b3ClashOutcome = 'RIVAL_WIN';
-          var lostGold = Math.floor(state.gold * 0.4);
-          state.gold = Math.max(0, state.gold - lostGold);
-          for (var r = 0; r < state.playerParty.length; r++) {
-            state.playerParty[r].alive = true;
-            state.playerParty[r].hp = Math.max(8, Math.ceil(state.playerParty[r].maxHp * 0.55));
-            state.playerParty[r].armor = state.playerParty[r].maxArmor;
+        if (target.alive) {
+          damageHero(leader, target.atk);
+        }
+        state.lastCombatResult = {
+          turn: state.turn,
+          attackerId: leader.id,
+          defenderId: target.id,
+          attackerX: leader.x,
+          attackerY: leader.y,
+          defenderX: target.x,
+          defenderY: target.y,
+          attackerStrike: { hpDamage: dealt, armorDamage: 0, blockedByShield: false },
+          defenderStrike: target.alive ? { hpDamage: target.atk, armorDamage: 0, blockedByShield: false } : null,
+          attackerAfter: { hp: leader.hp, died: !leader.alive },
+          defenderAfter: { hp: target.hp, died: !target.alive }
+        };
+
+        // Check B3F Rival Clash Win!
+        if (hit.kind === 'RIVAL') {
+          var rivalLeft = state.rivalParty.some(function (rv) { return rv.alive; });
+          if (!rivalLeft) {
+            state.b3ClashOutcome = 'PLAYER_WIN';
+            state.gold += 120;
+            leader.gold = state.gold;
+            for (var b = 0; b < state.playerParty.length; b++) {
+              state.playerParty[b].atk += 3;
+              state.playerParty[b].maxArmor += 2;
+              state.playerParty[b].armor = state.playerParty[b].maxArmor;
+            }
+            pushBroadcast(state, 'VICTORY', '🏆 [B3F 힘싸움 승리!] 반대 진영이 퇴각하며 +120G와 장비(공+3/방+2)를 떨어뜨렸습니다!');
           }
-          state.activeEncounter = null;
-          state.status = 'FLOOR_CLEAR';
-          pushLog(state, '🏃 [B3F 힘싸움 패배 — 전략적 도주!] -' + lostGold + 'G를 빼앗기고 퇴각했습니다. 최하층에서 설욕하세요!');
+        }
+
+        // Check B5F Abyss Dragon Slain -> Reconciliation Ending!
+        if (target.id === 'abyss_dragon_boss' && !target.alive) {
+          state.status = 'VICTORY';
+          state.winner = { isPlayer: true, name: leader.fullName, reason: '🤝 어비스 드래곤 토벌 & 양 진영 화해 엔딩!' };
+          pushBroadcast(state, 'VICTORY', '🐉💥 어비스 드래곤 격파! 빛과 어둠 두 진영이 전우애로 화해하며 심연의 미궁을 봉인했습니다!');
+          updateFog(state);
+          syncCompatHeroesList(state);
           return state;
         }
-        state.status = 'DEFEAT';
-        pushLog(state, '💀 원정대가 심연 속에서 쓰러졌습니다...');
+      } else {
+        // Move formation: companions follow leader's previous trail!
+        var prevX = leader.x;
+        var prevY = leader.y;
+        var prev1X = state.playerParty[1].x;
+        var prev1Y = state.playerParty[1].y;
+        leader.x = nx;
+        leader.y = ny;
+        state.grid[prevY][prevX].footprintTurn = state.turn;
+        if (state.playerParty[1].alive) { state.playerParty[1].x = prevX; state.playerParty[1].y = prevY; }
+        if (state.playerParty[2].alive) { state.playerParty[2].x = prev1X; state.playerParty[2].y = prev1Y; }
+
+        var cell = state.grid[ny][nx];
+        if (cell.tileId === TILE.TREASURE) {
+          cell.tileId = TILE.FLOOR;
+          state.gold += 60;
+          leader.gold = state.gold;
+          for (var t = 0; t < state.playerParty.length; t++) state.playerParty[t].atk += 2;
+          pushBroadcast(state, 'SPIRIT_RELIC', '💎 심연 보물상자 획득! +60G · 3인 파티 전원 공격력 +2');
+        } else if (cell.tileId === TILE.SPRING) {
+          cell.tileId = TILE.FLOOR;
+          for (var s = 0; s < state.playerParty.length; s++) {
+            if (state.playerParty[s].alive) {
+              state.playerParty[s].hp = state.playerParty[s].maxHp;
+              state.playerParty[s].armor = state.playerParty[s].maxArmor;
+            }
+          }
+          pushBroadcast(state, 'DIPLOMACY', '⛲ 치유의 샘 발견! 3인 파티 전원 체력·방어도 완전 회복!');
+        } else if (cell.tileId === TILE.STAIRS && state.floor < 5) {
+          descendToNextFloor(state);
+        }
       }
-      return state;
     }
 
+    // 2. Enemy Chasers move 1 step toward player's footprint/leader each turn!
+    for (var mi = 0; mi < state.monsters.length; mi++) {
+      var chaser = state.monsters[mi];
+      if (!chaser.alive || chaser.id === 'abyss_dragon_boss') continue;
+      var dist = Math.abs(chaser.x - leader.x) + Math.abs(chaser.y - leader.y);
+      if (dist === 1) {
+        damageHero(leader, chaser.atk);
+      } else if (dist <= 7) {
+        var sx = chaser.x + (leader.x > chaser.x ? 1 : (leader.x < chaser.x ? -1 : 0));
+        var sy = chaser.y + (leader.y > chaser.y ? 1 : (leader.y < chaser.y ? -1 : 0));
+        if (isWalkable(state, sx, chaser.y) && !getEnemyAt(state, sx, chaser.y) && !(sx === leader.x && chaser.y === leader.y)) {
+          chaser.x = sx;
+        } else if (isWalkable(state, chaser.x, sy) && !getEnemyAt(state, chaser.x, sy) && !(chaser.x === leader.x && sy === leader.y)) {
+          chaser.y = sy;
+        }
+      }
+    }
+
+    // 3. B5F Allied Rival Party assists against Abyss Dragon every turn!
+    if (state.floor === 5) {
+      var boss = state.monsters[0];
+      if (boss && boss.alive) {
+        var allyHit = state.dragonRoleRival === 'HEAD' ? 18 : 13;
+        boss.hp = Math.max(0, boss.hp - allyHit);
+        if (boss.hp <= 0) {
+          boss.alive = false;
+          state.status = 'VICTORY';
+          state.winner = { isPlayer: true, name: leader.fullName, reason: '🤝 어비스 드래곤 토벌 & 양 진영 화해 엔딩!' };
+          pushBroadcast(state, 'VICTORY', '🐉💥 양 진영 협공으로 어비스 드래곤 격파! 두 진영이 화해하며 심연을 봉인했습니다!');
+        }
+      }
+    }
+
+    // 4. Leader defeat check (B3F clash = retreat & lose gold; otherwise Defeat)
+    if (!leader.alive) {
+      if (state.floor === 3 && !state.b3ClashOutcome) {
+        state.b3ClashOutcome = 'RIVAL_WIN';
+        var lostG = Math.floor(state.gold * 0.4);
+        state.gold = Math.max(0, state.gold - lostG);
+        leader.gold = state.gold;
+        leader.alive = true;
+        leader.hp = Math.ceil(leader.maxHp * 0.6);
+        leader.x = 3;
+        leader.y = 3;
+        for (var rv2 = 0; rv2 < state.rivalParty.length; rv2++) { state.rivalParty[rv2].x = -1; state.rivalParty[rv2].y = -1; }
+        pushBroadcast(state, 'PLUNDER', '🏃 [B3F 힘싸움 패배 — 도주!] -' + lostG + 'G를 빼앗기고 입구로 퇴각했습니다. B5F에서 설욕하세요!');
+      } else {
+        state.status = 'PLAYER_DEAD';
+        pushBroadcast(state, 'HERO_SLAIN', '💀 원정대가 심연 속에서 쓰러졌습니다...');
+      }
+    }
+
+    updateFog(state);
+    syncCompatHeroesList(state);
     return state;
   }
 
   return Object.freeze({
+    TILE: TILE,
     createAbyssState: createAbyssState,
     dispatchAbyssAction: dispatchAbyssAction
   });
