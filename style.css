@@ -5181,3 +5181,18 @@ body.blood-moon-active::after {
 }
 
 
+
+/* Stage 2 Abyssal Dungeon Modal & Stage Selector */
+.stage-select-bar { display: inline-flex; gap: 6px; background: rgba(15, 23, 42, 0.85); padding: 4px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.25); }
+.stage-btn { background: transparent; color: #cbd5e1; border: 1px solid transparent; border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.stage-btn.active { background: rgba(234, 179, 8, 0.22); color: #fde047; border-color: rgba(234, 179, 8, 0.55); }
+.stage-btn.locked { opacity: 0.55; }
+.abyss-modal-card { max-width: 760px; width: min(95vw, 760px); }
+.abyss-prologue-box { background: linear-gradient(160deg, rgba(88, 28, 135, 0.25), rgba(15, 23, 42, 0.92)); border: 1px solid rgba(192, 132, 252, 0.45); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.abyss-prologue-box h3 { margin: 0; color: #fde047; font-size: 16px; }
+.abyss-prologue-box p { margin: 0; color: #e2e8f0; line-height: 1.65; font-size: 13.5px; }
+.abyss-party-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.abyss-unit-card { background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.abyss-unit-card.dead { opacity: 0.42; border-color: #ef4444; }
+.abyss-enc-box { background: linear-gradient(160deg, rgba(153, 27, 27, 0.28), rgba(15, 23, 42, 0.92)); border: 1px solid rgba(248, 113, 113, 0.55); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.abyss-log-box { max-height: 130px; overflow-y: auto; background: rgba(2, 6, 23, 0.78); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px; padding: 8px 10px; font-size: 11.5px; color: #cbd5e1; display: flex; flex-direction: column; gap: 4px; }

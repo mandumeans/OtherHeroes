@@ -4488,6 +4488,31 @@
       });
     }
 
+    var openStage2Btn = byId('btn-open-stage2');
+    if (openStage2Btn) {
+      openStage2Btn.addEventListener('click', function () {
+        var Ach = (typeof window !== 'undefined' && window.OtherHeroesAchievements) ? window.OtherHeroesAchievements : null;
+        var unlocked = Boolean(Ach && Ach.isUnlocked('win_easy'));
+        if (!unlocked) {
+          var Audio = getAudio();
+          if (Audio) Audio.playError();
+          showToast('🔒 Stage 1(대륙 연대기) 쉬움(EASY) 이상 우승 시 Stage 2가 해금됩니다!', 'tone-crimson');
+          return;
+        }
+        closeHeroSelectModal();
+        openAbyssModal('prologue');
+      });
+    }
+
+    var closeAbyssBtn = byId('btn-close-abyss');
+    if (closeAbyssBtn) {
+      closeAbyssBtn.addEventListener('click', function () {
+        var m = byId('abyss-modal');
+        if (m) m.classList.add('hidden');
+        openHeroSelectModal();
+      });
+    }
+
     var achBtn = byId('btn-achievements');
     if (achBtn) {
       achBtn.addEventListener('click', function () {
@@ -5018,6 +5043,189 @@
         openHeroSelectModal();
       });
     }
+  }
+
+  var abyssUiState = {
+    view: 'prologue', // 'prologue' | 'setup' | 'play'
+    prologueIdx: 0,
+    faction: 'LIGHT',
+    selectedIds: ['healer', 'paladin', 'archmage'],
+    game: null
+  };
+
+  function openAbyssModal(viewKey) {
+    var modal = byId('abyss-modal');
+    var body = byId('abyss-modal-body');
+    var titleEl = byId('abyss-modal-title');
+    var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
+    var AE = (typeof window !== 'undefined' && window.OtherHeroesAbyssEngine) ? window.OtherHeroesAbyssEngine : null;
+    if (!modal || !body || !AT || !AE) return;
+
+    if (viewKey) abyssUiState.view = viewKey;
+
+    if (abyssUiState.view === 'prologue') {
+      var slide = AT.PROLOGUE_SLIDES[abyssUiState.prologueIdx] || AT.PROLOGUE_SLIDES[0];
+      if (titleEl) titleEl.textContent = '📜 프롤로그 — 심연의 미궁';
+      var isLast = abyssUiState.prologueIdx >= AT.PROLOGUE_SLIDES.length - 1;
+      body.innerHTML =
+        '<div class="abyss-prologue-box">' +
+          '<small style="color:#c084fc;font-weight:700;">' + escapeHtml(slide.step) + '</small>' +
+          '<h3>' + escapeHtml(slide.title) + '</h3>' +
+          '<p>' + escapeHtml(slide.text) + '</p>' +
+        '</div>' +
+        '<div class="ach-backup-row">' +
+          '<button type="button" class="secondary-button ab-btn-skip">프롤로그 건너뛰기</button>' +
+          '<button type="button" class="primary-button ab-btn-next">' + (isLast ? '진영 · 파티 편성으로 →' : '다음 →') + '</button>' +
+        '</div>';
+
+      var skipBtn = body.querySelector('.ab-btn-skip');
+      if (skipBtn) skipBtn.addEventListener('click', function () { abyssUiState.prologueIdx = 0; openAbyssModal('setup'); });
+      var nextBtn = body.querySelector('.ab-btn-next');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function () {
+          if (isLast) { abyssUiState.prologueIdx = 0; openAbyssModal('setup'); }
+          else { abyssUiState.prologueIdx += 1; openAbyssModal('prologue'); }
+        });
+      }
+    } else if (abyssUiState.view === 'setup') {
+      if (titleEl) titleEl.textContent = '🐉 Stage 2 · 진영 & 3인 원정대 편성';
+      var fLight = AT.FACTIONS.LIGHT;
+      var fDark = AT.FACTIONS.DARK;
+      var pool = AT.getHeroesByFaction(abyssUiState.faction);
+      var syn = AT.resolvePartySynergy(abyssUiState.faction, abyssUiState.selectedIds);
+
+      var poolHtml = '<div class="cosmetic-pills">';
+      for (var i = 0; i < pool.length; i++) {
+        var h = pool[i];
+        var picked = abyssUiState.selectedIds.indexOf(h.id) !== -1;
+        poolHtml += '<button type="button" class="cosmetic-pill ab-hero-btn' + (picked ? ' equipped' : '') + '" data-ab-hero="' + escapeHtml(h.id) + '">' +
+          escapeHtml(h.icon + ' ' + h.name + ' (' + h.title + ')') + (picked ? ' ✓' : '') +
+        '</button>';
+      }
+      poolHtml += '</div>';
+
+      body.innerHTML =
+        '<div class="cosmetic-section"><h4>1. 진영 선택 (반대 진영은 B3F 숙적 · B5F 연합군으로 출현)</h4>' +
+          '<div class="cosmetic-pills">' +
+            '<button type="button" class="cosmetic-pill ab-fac-btn' + (abyssUiState.faction === 'LIGHT' ? ' equipped' : '') + '" data-ab-fac="LIGHT">🛡️ ' + escapeHtml(fLight.name) + '</button>' +
+            '<button type="button" class="cosmetic-pill ab-fac-btn' + (abyssUiState.faction === 'DARK' ? ' equipped' : '') + '" data-ab-fac="DARK">💀 ' + escapeHtml(fDark.name) + '</button>' +
+          '</div>' +
+          '<small style="display:block;margin-top:6px;color:#94a3b8;">' + escapeHtml(AT.FACTIONS[abyssUiState.faction].desc) + '</small>' +
+        '</div>' +
+        '<div class="cosmetic-section"><h4>2. 3인 파티 선택 (' + abyssUiState.selectedIds.length + ' / 3)</h4>' + poolHtml + '</div>' +
+        '<div class="cosmetic-section"><h4>✨ 활성화 협동기: ' + escapeHtml(syn.name) + '</h4><small style="color:#cbd5e1;">' + escapeHtml(syn.desc) + '</small></div>' +
+        '<div class="ach-backup-row">' +
+          '<button type="button" class="secondary-button ab-btn-reprologue">프롤로그 다시 보기</button>' +
+          '<button type="button" class="primary-button ab-btn-start"' + (abyssUiState.selectedIds.length === 3 ? '' : ' disabled') + '>🐉 B1F 심연의 미궁 출정</button>' +
+        '</div>';
+
+      var facBtns = body.querySelectorAll('.ab-fac-btn');
+      for (var fi = 0; fi < facBtns.length; fi++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var nf = btn.getAttribute('data-ab-fac') === 'DARK' ? 'DARK' : 'LIGHT';
+            if (nf !== abyssUiState.faction) {
+              abyssUiState.faction = nf;
+              var np = AT.getHeroesByFaction(nf);
+              abyssUiState.selectedIds = [np[0].id, np[1].id, np[2].id];
+              openAbyssModal('setup');
+            }
+          });
+        })(facBtns[fi]);
+      }
+
+      var hBtns = body.querySelectorAll('.ab-hero-btn');
+      for (var hi = 0; hi < hBtns.length; hi++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var hid = btn.getAttribute('data-ab-hero');
+            var idx = abyssUiState.selectedIds.indexOf(hid);
+            if (idx !== -1) {
+              abyssUiState.selectedIds.splice(idx, 1);
+            } else if (abyssUiState.selectedIds.length < 3) {
+              abyssUiState.selectedIds.push(hid);
+            }
+            openAbyssModal('setup');
+          });
+        })(hBtns[hi]);
+      }
+
+      var repBtn = body.querySelector('.ab-btn-reprologue');
+      if (repBtn) repBtn.addEventListener('click', function () { abyssUiState.prologueIdx = 0; openAbyssModal('prologue'); });
+
+      var stBtn = body.querySelector('.ab-btn-start');
+      if (stBtn) {
+        stBtn.addEventListener('click', function () {
+          abyssUiState.game = AE.createAbyssState({ faction: abyssUiState.faction, heroIds: abyssUiState.selectedIds });
+          openAbyssModal('play');
+        });
+      }
+    } else if (abyssUiState.view === 'play' && abyssUiState.game) {
+      var g = abyssUiState.game;
+      var fInfo = AT.FLOORS[g.floor - 1] || AT.FLOORS[0];
+      if (titleEl) titleEl.textContent = '🐉 ' + fInfo.code + ' · ' + fInfo.name + ' (T' + g.turn + ')';
+
+      var partyHtml = '<div class="abyss-party-grid">';
+      for (var pi = 0; pi < g.playerParty.length; pi++) {
+        var u = g.playerParty[pi];
+        partyHtml += '<div class="abyss-unit-card' + (u.alive ? '' : ' dead') + '">' +
+          '<strong>' + escapeHtml(u.icon + ' ' + u.name) + '</strong>' +
+          '<span>⚔ ' + u.atk + ' · ♥ ' + u.hp + '/' + u.maxHp + ' · 🛡 ' + u.armor + '</span>' +
+        '</div>';
+      }
+      partyHtml += '</div>';
+
+      var centerHtml = '';
+      if (g.status === 'RECONCILIATION_VICTORY') {
+        centerHtml = '<div class="abyss-prologue-box">' +
+          '<h3>🤝✨ 어비스 드래곤 토벌 & 양 진영 화해 엔딩!</h3>' +
+          '<p>' + escapeHtml(AT.FACTIONS[g.faction].name) + '(' + (g.dragonRolePlayer === 'HEAD' ? '머리 담당' : '꼬리 담당') + ')과 ' +
+          escapeHtml(AT.FACTIONS[g.rivalFaction].name) + '(' + (g.dragonRoleRival === 'HEAD' ? '머리 담당' : '꼬리 담당') + ')이 힘을 합쳐 어비스 드래곤을 쓰러뜨렸습니다! 두 숙적 진영은 전우애로 화해하며 심연의 미궁을 영원히 봉인했습니다.</p>' +
+          '<div class="ach-backup-row"><button type="button" class="primary-button ab-btn-restart">새 원정 편성</button></div>' +
+        '</div>';
+      } else if (g.status === 'DEFEAT') {
+        centerHtml = '<div class="abyss-enc-box"><strong>💀 원정대 전멸</strong><p>심연의 미궁에서 쓰러졌습니다.</p><button type="button" class="primary-button ab-btn-restart">다시 편성하기</button></div>';
+      } else if (g.status === 'COMBAT' && g.activeEncounter) {
+        var enc = g.activeEncounter;
+        centerHtml = '<div class="abyss-enc-box">' +
+          '<strong>' + escapeHtml(enc.icon + ' ' + enc.name) + ' — ♥ ' + enc.hp + ' / ' + enc.maxHp + ' · ⚔ ' + enc.atk + '</strong>' +
+          '<small style="color:#fecaca;">' + escapeHtml(enc.desc) + '</small>' +
+          '<div class="ach-backup-row">' +
+            '<button type="button" class="primary-button ab-act-btn" data-ab-act="FIGHT_ATTACK">⚔️ 3인 일제 공격</button>' +
+            '<button type="button" class="secondary-button ab-act-btn" data-ab-act="USE_SYNERGY"' + (g.synergyCooldown > 0 ? ' disabled' : '') + '>✨ 협동기: ' + escapeHtml(g.playerSynergy.name) + (g.synergyCooldown > 0 ? ' (' + g.synergyCooldown + '턴)' : '') + '</button>' +
+          '</div>' +
+        '</div>';
+      } else {
+        centerHtml = '<div class="cosmetic-section">' +
+          '<h4>' + escapeHtml(fInfo.code + ' 진행도: ' + g.room + ' / ' + g.maxRoomsOnFloor + ' · 💰 ' + g.gold + 'G · 👁️ 추격 압박 ' + g.pursuitGauge + '%') + '</h4>' +
+          '<small style="display:block;margin-bottom:8px;color:#cbd5e1;">' + escapeHtml(fInfo.desc) + '</small>' +
+          '<div class="ach-backup-row">' +
+            (g.status === 'FLOOR_CLEAR'
+              ? '<button type="button" class="primary-button ab-act-btn" data-ab-act="DESCEND_FLOOR">🪜 다음 층으로 내려가기 (B' + (g.floor + 1) + 'F)</button>'
+              : '<button type="button" class="primary-button ab-act-btn" data-ab-act="EXPLORE">🧭 다음 방 전진</button>') +
+            '<button type="button" class="secondary-button ab-act-btn" data-ab-act="REST_CAMP">⛺ 임시 야영 (HP +10 / 추격 +20%)</button>' +
+          '</div>' +
+        '</div>';
+      }
+
+      var logHtml = '<div class="abyss-log-box">' + g.logs.map(function (l) { return '<div>' + escapeHtml(l) + '</div>'; }).join('') + '</div>';
+      body.innerHTML = partyHtml + centerHtml + logHtml;
+
+      var actBtns = body.querySelectorAll('.ab-act-btn');
+      for (var ai = 0; ai < actBtns.length; ai++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            abyssUiState.game = AE.dispatchAbyssAction(abyssUiState.game, { type: btn.getAttribute('data-ab-act') });
+            openAbyssModal('play');
+          });
+        })(actBtns[ai]);
+      }
+
+      var restBtn = body.querySelector('.ab-btn-restart');
+      if (restBtn) restBtn.addEventListener('click', function () { openAbyssModal('setup'); });
+    }
+
+    modal.classList.remove('hidden');
   }
 
   function openAchievementsModal(tabKey) {
