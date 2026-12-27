@@ -1282,7 +1282,18 @@
             var targetAlpha = 0;
 
             if (fog === T.FOG_STATES.VISIBLE) {
-              img.clearTint();
+              if (state.mode === 'ABYSS_DUNGEON') {
+                if (tileId === 2) {
+                  img.setTint(0x282138); // Obsidian dungeon wall
+                } else if (tileId === 5) {
+                  var floorTints = [0x6f6885, 0x56708a, 0x7d5860, 0x5c4b75, 0x4b406b];
+                  img.setTint(floorTints[Math.max(0, Math.min(4, (state.floor || 1) - 1))]);
+                } else {
+                  img.clearTint();
+                }
+              } else {
+                img.clearTint();
+              }
               targetAlpha = 0;
             } else if (fog === T.FOG_STATES.EXPLORED) {
               img.setTint(0x6e6a82);
@@ -1354,15 +1365,19 @@
         var sealed = Boolean(state.centralSanctuarySealed);
         if (this.centralSanctuaryDecor) {
           var sd = this.centralSanctuaryDecor;
-          var centerVisible = state.grid && state.grid[17] && state.grid[17][17] && state.grid[17][17].fog >= T.FOG_STATES.EXPLORED;
-          sd.container.setVisible(Boolean(centerVisible || !sealed));
-          if (sd.centerSprite) {
-            if (sealed) {
-              sd.centerSprite.setTint(0x7c6fa0);
-              sd.centerSprite.setAlpha(0.66);
-            } else {
-              sd.centerSprite.setTint(0x94a3b8);
-              sd.centerSprite.setAlpha(0.72);
+          if (state.mode === 'ABYSS_DUNGEON') {
+            sd.container.setVisible(false);
+          } else {
+            var centerVisible = state.grid && state.grid[17] && state.grid[17][17] && state.grid[17][17].fog >= T.FOG_STATES.EXPLORED;
+            sd.container.setVisible(Boolean(centerVisible || !sealed));
+            if (sd.centerSprite) {
+              if (sealed) {
+                sd.centerSprite.setTint(0x7c6fa0);
+                sd.centerSprite.setAlpha(0.66);
+              } else {
+                sd.centerSprite.setTint(0x94a3b8);
+                sd.centerSprite.setAlpha(0.72);
+              }
             }
           }
         }
@@ -2185,12 +2200,13 @@
             hView.groundShadow.setSize(34, 11);
           }
 
+          var isAbyssAlly = Boolean(hero.isAbyssAlly);
           var truceLeft = !isMe && player && player.truces ? T.safeInt(player.truces[hero.id], 0) : 0;
           var bounty = T.safeInt(hero.notoriety, 0);
           hView.tokenFrame.setRadius(isMe ? 25 : 24);
           hView.tokenFrame.setStrokeStyle(
             isMe ? 2.8 : 2.3,
-            isMe ? 0x48c78e : (truceLeft > 0 ? 0x5aa9e6 : (bounty >= 100 ? 0xe05252 : 0xd4af37)),
+            isMe ? 0x48c78e : (isAbyssAlly ? 0x34d399 : (truceLeft > 0 ? 0x5aa9e6 : (bounty >= 100 ? 0xe05252 : 0xd4af37))),
             0.98
           );
 

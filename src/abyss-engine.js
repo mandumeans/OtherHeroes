@@ -81,8 +81,13 @@
       level: 1,
       xp: 0,
       gold: 80,
-      potions: 2,
+      potions: 3,
+      maxPotions: 3,
       notoriety: 0,
+      xpToNext: 50,
+      combatRole: 'GUARDIAN',
+      heroPower: null,
+      heroPowerCooldown: 0,
       equipments: [],
       spiritRelics: []
     };
@@ -245,14 +250,28 @@
   }
 
   function syncCompatHeroesList(state) {
-    // Expose `state.heroes` so Phaser WorldScene renders player party + rival party natively!
+    // Expose `state.heroes` and HUD fields so Phaser WorldScene & UI HUD render natively with zero NaN/undefined!
+    var leader = state.playerParty[0];
+    if (leader && state.playerSynergy) {
+      leader.heroPower = {
+        name: '✨ ' + state.playerSynergy.name,
+        description: state.playerSynergy.desc,
+        cooldown: 4
+      };
+      leader.heroPowerCooldown = state.synergyCooldown || 0;
+      leader.gold = state.gold || 0;
+    }
     var list = [];
     for (var i = 0; i < state.playerParty.length; i++) {
+      state.playerParty[i].isAbyssAlly = !state.playerParty[i].isPlayer;
       list.push(state.playerParty[i]);
     }
     if (state.floor === 3 || state.floor === 5) {
       for (var j = 0; j < state.rivalParty.length; j++) {
-        if (state.rivalParty[j].x >= 0) list.push(state.rivalParty[j]);
+        if (state.rivalParty[j].x >= 0) {
+          state.rivalParty[j].isAbyssAlly = (state.floor === 5);
+          list.push(state.rivalParty[j]);
+        }
       }
     }
     state.heroes = list;
@@ -400,6 +419,65 @@
     if (state.synergyCooldown > 0) state.synergyCooldown -= 1;
 
     var pay = action.payload || action;
+
+    if (action.type === 'AUTO_EXPLORE_STEP') {
+      if (leader.hp <= Math.floor(leader.maxHp * 0.28)) {
+        state.lastAutoExploreStopReason = 'LOW_HP';
+        return state;
+      }
+      // BFS to nearest unexplored tile, treasure, spring (if wounded), enemy, or stairs
+      var dirs = [{ dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 }];
+      var visited = {};
+      var queue = [{ x: leader.x, y: leader.y, firstDir: null }];
+      visited[leader.x + ',' + leader.y] = true;
+      var chosenDir = null;
+      var needHeal = leader.hp < Math.floor(leader.maxHp * 0.72);
+      var qHead = 0;
+      while (qHead < queue.length && !chosenDir) {
+        var cur = queue[qHead++];
+        for (var d = 0; d < dirs.length; d++) {
+          var tx = cur.x + dirs[d].dx;
+          var ty = cur.y + dirs[d].dy;
+          var key = tx + ',' + ty;
+          if (visited[key] || !isWalkable(state, tx, ty)) continue;
+          visited[key] = true;
+          var fDir = cur.firstDir || dirs[d];
+          var tCell = state.grid[ty][tx];
+          var hasEnemy = Boolean(getEnemyAt(state, tx, ty));
+          var isGoal = tCell.fog === 0 ||
+            tCell.tileId === TILE.TREASURE ||
+            (needHeal && tCell.tileId === TILE.SPRING) ||
+            hasEnemy ||
+            tCell.tileId === TILE.STAIRS;
+          if (isGoal) {
+            chosenDir = fDir;
+            break;
+          }
+          queue.push({ x: tx, y: ty, firstDir: fDir });
+        }
+      }
+      if (!chosenDir) {
+        state.lastAutoExploreStopReason = 'NO_MORE_TARGETS';
+        return state;
+      }
+      state.lastAutoExploreStopReason = null;
+      return dispatchAbyssAction(prevState, { type: 'MOVE_OR_BUMP', dx: chosenDir.dx, dy: chosenDir.dy });
+    }
+
+    if (action.type === 'USE_POTION') {
+      if (leader.potions > 0 && leader.hp < leader.maxHp) {
+        leader.potions -= 1;
+        for (var ph = 0; ph < state.playerParty.length; ph++) {
+          if (state.playerParty[ph].alive) {
+            state.playerParty[ph].hp = clamp(state.playerParty[ph].hp + 12, 1, state.playerParty[ph].maxHp);
+          }
+        }
+        pushBroadcast(state, 'DIPLOMACY', '🧪 치유 물약 사용! 3인 파티 전원 HP +12 회복.');
+      }
+      updateFog(state);
+      syncCompatHeroesList(state);
+      return state;
+    }
 
     // 1. Synergy Skill (Hero Power button / Space)
     if (action.type === 'USE_HERO_POWER' || action.type === 'USE_SYNERGY') {
