@@ -4531,10 +4531,37 @@
           }
         },
         onStartMatch: function (msg) {
-          closeMpP2pModal();
+          closeMpP2pModal(false);
           var info = window.OtherHeroesP2P.getSessionInfo();
-          var myHero = info.role === 'HOST' ? (msg.hostHero || 'paladin') : (msg.guestHero || 'berserker');
-          startNewContinent(myHero, msg.seed);
+          var st = startNewContinent(msg.hostHero || 'paladin', msg.seed);
+          if (st && info.role === 'GUEST' && msg.guestHero && msg.guestHero !== msg.hostHero) {
+            var guestTarget = null;
+            for (var gi = 0; gi < st.heroes.length; gi++) {
+              if (st.heroes[gi].classId === msg.guestHero) {
+                guestTarget = st.heroes[gi];
+              }
+            }
+            if (guestTarget) {
+              for (var hj = 0; hj < st.heroes.length; hj++) {
+                st.heroes[hj].isPlayer = (st.heroes[hj].id === guestTarget.id);
+              }
+              st.playerId = guestTarget.id;
+              // Reveal initial fog around Guest's spawn position
+              var T = getTypes();
+              if (T && Array.isArray(st.grid)) {
+                for (var fy = 0; fy < st.height; fy++) {
+                  for (var fx = 0; fx < st.width; fx++) {
+                    var dist = T.chebyshevDist ? T.chebyshevDist(guestTarget.x, guestTarget.y, fx, fy) : Math.max(Math.abs(guestTarget.x - fx), Math.abs(guestTarget.y - fy));
+                    st.grid[fy][fx].fog = dist <= 3 ? T.FOG_STATES.VISIBLE : T.FOG_STATES.UNEXPLORED;
+                  }
+                }
+              }
+              var sceneApi = getSceneApi();
+              var ws = sceneApi ? sceneApi.getWorldScene() : null;
+              if (ws) ws.syncState(st, { forceCenter: true, skipCombatAnim: true });
+              renderAll();
+            }
+          }
           showToast('🌐 P2P 멀티 대륙 시작! (시드 #' + msg.seed + ' · 턴 타이머 ' + msg.turnTimerSec + '초)', 'tone-emerald');
         },
         onTurnResolved: function (bundle) {
@@ -5208,6 +5235,20 @@
         });
       }
     } else {
+      var T = getTypes();
+      var heroPickHtml = '<div class="cosmetic-pills">';
+      if (T && Array.isArray(T.HERO_CLASSES)) {
+        for (var hi = 0; hi < T.HERO_CLASSES.length; hi++) {
+          var hc = T.HERO_CLASSES[hi];
+          var isMine = hc.id === info.localHeroClassId;
+          var isOther = hc.id === info.remoteHeroClassId;
+          heroPickHtml += '<button type="button" class="cosmetic-pill mp-hero-pick' + (isMine ? ' equipped' : '') + '" data-mp-hero="' + escapeHtml(hc.id) + '"' + (isOther || !info.active ? ' disabled' : '') + '>' +
+            escapeHtml(hc.name) + (isMine ? ' (내 영웅)' : (isOther ? ' (상대)' : '')) +
+            '</button>';
+        }
+      }
+      heroPickHtml += '</div>';
+
       var pingHtml = '<div class="cosmetic-pills">';
       for (var p = 0; p < P2P.DIPLO_PINGS.length; p++) {
         var pg = P2P.DIPLO_PINGS[p];
@@ -5216,11 +5257,23 @@
       pingHtml += '</div>';
 
       body.innerHTML = statusBar +
+        '<div class="cosmetic-section"><h4>영웅 선택 (중복 불가 · 서로 다른 위치에 스폰)</h4>' + heroPickHtml + '</div>' +
         '<div class="cosmetic-section"><h4>실시간 외교 핑 (P2P 연결 시 활성화)</h4>' + pingHtml + '</div>' +
         '<div class="mp-row">' +
           '<button type="button" class="primary-button mp-btn-start-match"' + (info.active && info.role === 'HOST' ? '' : ' disabled') + '>🌐 멀티 대륙 출정 (방장 전용)</button>' +
           '<button type="button" class="secondary-button mp-btn-disconnect">싱글 모드로 복귀 (연결 해제)</button>' +
         '</div>';
+
+      var heroBtns = body.querySelectorAll('.mp-hero-pick');
+      for (var hb = 0; hb < heroBtns.length; hb++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            if (P2P.selectLocalHero(btn.getAttribute('data-mp-hero'))) {
+              openMpP2pModal('room');
+            }
+          });
+        })(heroBtns[hb]);
+      }
 
       var pingBtns = body.querySelectorAll('.mp-ping-btn');
       for (var pb = 0; pb < pingBtns.length; pb++) {

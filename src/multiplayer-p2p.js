@@ -187,6 +187,11 @@
       startTurnTimer();
       return;
     }
+    if (msg.type === 'HERO_SELECT') {
+      session.remoteHeroClassId = msg.heroClassId || session.remoteHeroClassId;
+      emitStatus(session.status, '상대가 영웅을 변경했습니다.');
+      return;
+    }
     if (msg.type === 'DIPLO_PING' || msg.type === 'CHAT') {
       if (typeof session.listeners.onMessage === 'function') {
         session.listeners.onMessage(msg);
@@ -279,7 +284,11 @@
       session.roomSeed = Number(data.seed) || 20260707;
       session.turnTimerSec = Number(data.turnTimerSec) || MP_RULES.defaultTurnTimerSec;
       session.remoteHeroClassId = data.hostHero || 'paladin';
-      session.localHeroClassId = options.heroClassId || 'berserker';
+      var chosenGuest = options.heroClassId || 'berserker';
+      if (chosenGuest === session.remoteHeroClassId) {
+        chosenGuest = session.remoteHeroClassId === 'paladin' ? 'berserker' : 'paladin';
+      }
+      session.localHeroClassId = chosenGuest;
 
       var pc = new RTCPeerConnection(ICE_CONFIG);
       session.pc = pc;
@@ -313,6 +322,13 @@
       session.remoteHeroClassId = data.guestHero || 'berserker';
       return session.pc.setRemoteDescription(data.sdp);
     });
+  }
+
+  function selectLocalHero(heroClassId) {
+    if (!heroClassId || heroClassId === session.remoteHeroClassId) return false;
+    session.localHeroClassId = heroClassId;
+    sendPacket({ type: 'HERO_SELECT', role: session.role, heroClassId: heroClassId });
+    return true;
   }
 
   function startMultiplayerMatch() {
@@ -401,6 +417,7 @@
     createHostOffer: createHostOffer,
     acceptHostOfferAndCreateAnswer: acceptHostOfferAndCreateAnswer,
     applyGuestAnswer: applyGuestAnswer,
+    selectLocalHero: selectLocalHero,
     startMultiplayerMatch: startMultiplayerMatch,
     submitLocalAction: submitLocalAction,
     sendDiploPing: sendDiploPing,
