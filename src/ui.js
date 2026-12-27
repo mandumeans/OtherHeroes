@@ -512,6 +512,19 @@
 
     var options = opts || {};
     if (uiState.terminalCinematicActive) return uiState.gameState;
+    // In active P2P multiplayer, route local actions through Simultaneous Turn Lockstep!
+    if (
+      !options.fromP2pBundle &&
+      typeof window !== 'undefined' &&
+      window.OtherHeroesP2P &&
+      window.OtherHeroesP2P.getSessionInfo().active &&
+      action &&
+      action.type !== T.ACTIONS.SIMULATE_POST_MORTEM
+    ) {
+      window.OtherHeroesP2P.submitLocalAction(action);
+      showToast('🌐 행동 제출 완료 — 상대 턴 대기 중...', 'tone-gold');
+      return uiState.gameState;
+    }
     if (isMobileViewport()) {
       hideHoverTooltip();
     }
@@ -4534,24 +4547,24 @@
           closeMpP2pModal(false);
           var info = window.OtherHeroesP2P.getSessionInfo();
           var st = startNewContinent(msg.hostHero || 'paladin', msg.seed);
-          if (st && info.role === 'GUEST' && msg.guestHero && msg.guestHero !== msg.hostHero) {
-            var guestTarget = null;
+          if (st) {
+            var hostHeroObj = null;
+            var guestHeroObj = null;
             for (var gi = 0; gi < st.heroes.length; gi++) {
-              if (st.heroes[gi].classId === msg.guestHero) {
-                guestTarget = st.heroes[gi];
-              }
+              if (st.heroes[gi].classId === (msg.hostHero || 'paladin')) hostHeroObj = st.heroes[gi];
+              if (st.heroes[gi].classId === (msg.guestHero || 'berserker')) guestHeroObj = st.heroes[gi];
             }
-            if (guestTarget) {
+            if (info.role === 'GUEST' && guestHeroObj && hostHeroObj && guestHeroObj.id !== hostHeroObj.id) {
               for (var hj = 0; hj < st.heroes.length; hj++) {
-                st.heroes[hj].isPlayer = (st.heroes[hj].id === guestTarget.id);
+                st.heroes[hj].isPlayer = (st.heroes[hj].id === guestHeroObj.id);
               }
-              st.playerId = guestTarget.id;
-              // Reveal initial fog around Guest's spawn position
+              st.playerId = guestHeroObj.id;
+              st.remoteHumanHeroIds = [hostHeroObj.id];
               var T = getTypes();
               if (T && Array.isArray(st.grid)) {
                 for (var fy = 0; fy < st.height; fy++) {
                   for (var fx = 0; fx < st.width; fx++) {
-                    var dist = T.chebyshevDist ? T.chebyshevDist(guestTarget.x, guestTarget.y, fx, fy) : Math.max(Math.abs(guestTarget.x - fx), Math.abs(guestTarget.y - fy));
+                    var dist = T.chebyshevDist ? T.chebyshevDist(guestHeroObj.x, guestHeroObj.y, fx, fy) : Math.max(Math.abs(guestHeroObj.x - fx), Math.abs(guestHeroObj.y - fy));
                     st.grid[fy][fx].fog = dist <= 3 ? T.FOG_STATES.VISIBLE : T.FOG_STATES.UNEXPLORED;
                   }
                 }
@@ -4560,15 +4573,23 @@
               var ws = sceneApi ? sceneApi.getWorldScene() : null;
               if (ws) ws.syncState(st, { forceCenter: true, skipCombatAnim: true });
               renderAll();
+            } else if (info.role === 'HOST' && guestHeroObj) {
+              st.remoteHumanHeroIds = [guestHeroObj.id];
             }
           }
-          showToast('🌐 P2P 멀티 대륙 시작! (시드 #' + msg.seed + ' · 턴 타이머 ' + msg.turnTimerSec + '초)', 'tone-emerald');
+          showToast('🌐 P2P 멀티 대륙 시작! (시드 #' + msg.seed + ' · 동시 턴 ' + msg.turnTimerSec + '초)', 'tone-emerald');
         },
         onTurnResolved: function (bundle) {
           var info = window.OtherHeroesP2P.getSessionInfo();
           var myAct = info.role === 'HOST' ? bundle.hostAction : bundle.guestAction;
+          var otherAct = info.role === 'HOST' ? bundle.guestAction : bundle.hostAction;
+          var remoteIds = uiState.gameState && Array.isArray(uiState.gameState.remoteHumanHeroIds) ? uiState.gameState.remoteHumanHeroIds : [];
+          var remoteId = remoteIds.length > 0 ? remoteIds[0] : null;
           if (myAct && myAct.type) {
-            dispatchAction(myAct);
+            var syncedAction = Object.assign({}, myAct, {
+              remoteActions: remoteId && otherAct ? [{ heroId: remoteId, action: otherAct }] : []
+            });
+            dispatchAction(syncedAction, { fromP2pBundle: true });
           }
         }
       });

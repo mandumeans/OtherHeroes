@@ -332,6 +332,7 @@
         };
       }),
       vanishedRelics: state.vanishedRelics.slice(),
+      remoteHumanHeroIds: Array.isArray(state.remoteHumanHeroIds) ? state.remoteHumanHeroIds.slice() : [],
       broadcasts: state.broadcasts.slice(),
       activeEncounter: state.activeEncounter ? cloneMapObject(state.activeEncounter) : null,
       activeCoalitionOffer: state.activeCoalitionOffer ? cloneMapObject(state.activeCoalitionOffer) : null,
@@ -7302,10 +7303,42 @@
       return;
     }
 
-    // 3. Autonomous Turn for All 7 AI Rivals
+    // 2b. Execute queued remote human P2P actions (if any) before AI rivals act
+    if (Array.isArray(state._pendingRemoteActions) && state._pendingRemoteActions.length > 0) {
+      var rActs = state._pendingRemoteActions;
+      state._pendingRemoteActions = null;
+      for (var ra = 0; ra < rActs.length; ra++) {
+        var rItem = rActs[ra];
+        if (!rItem || !rItem.heroId || !rItem.action) continue;
+        var rHero = getHeroById(state, rItem.heroId);
+        if (!rHero || !rHero.alive) continue;
+        var rAct = rItem.action;
+        var rPay = rAct.payload || rAct;
+        if (rAct.type === Types.ACTIONS.MOVE_OR_BUMP) {
+          var rdx = Types.safeInt(rPay.dx, 0);
+          var rdy = Types.safeInt(rPay.dy, 0);
+          if (rdx !== 0 || rdy !== 0) executeHeroMoveOrBump(state, rHero, rdx, rdy, rng);
+        } else if (rAct.type === Types.ACTIONS.REST) {
+          var rMeta = Types.TILE_METADATA[state.grid[rHero.y][rHero.x].tileId];
+          rHero.hp = Types.clamp(rHero.hp + Math.max(1, rMeta ? Types.safeInt(rMeta.restHeal, 1) : 1), 1, rHero.maxHp);
+        } else if (rAct.type === Types.ACTIONS.USE_POTION && rHero.potions > 0 && rHero.hp < rHero.maxHp) {
+          rHero.potions -= 1;
+          rHero.hp = Types.clamp(rHero.hp + Types.PROGRESSION.potions.healAmount, 1, rHero.maxHp);
+        } else if (rAct.type === Types.ACTIONS.USE_HERO_POWER) {
+          executeHeroPower(state, rHero, rPay, rng);
+        } else if (rAct.type === Types.ACTIONS.DASH_PURSUIT) {
+          executeDashPursuit(state, rHero, rPay, rng);
+        } else if (rAct.type === Types.ACTIONS.USE_TELEPORT_SCROLL) {
+          executeUseTeleportScroll(state, rHero, rng);
+        }
+      }
+    }
+
+    // 3. Autonomous Turn for All AI Rivals (skip remote human P2P heroes!)
     for (var i = 0; i < state.heroes.length; i++) {
       var ai = state.heroes[i];
       if (!ai.alive || ai.isPlayer) continue;
+      if (Array.isArray(state.remoteHumanHeroIds) && state.remoteHumanHeroIds.indexOf(ai.id) !== -1) continue;
       runAiTurnWithDragonSoul(state, ai, rng);
 
       if (!player.alive) {
@@ -7622,6 +7655,10 @@
       }
       sanitizeState(state);
       return finalizeClonedState(state);
+    }
+
+    if (action && Array.isArray(action.remoteActions) && action.remoteActions.length > 0) {
+      state._pendingRemoteActions = action.remoteActions;
     }
 
     if (action.type === Types.ACTIONS.USE_TELEPORT_SCROLL) {
