@@ -940,14 +940,22 @@
 
     // Stage 2 Solo Hardcore Abyssal Dungeon Contextual 16-Bit SFX
     if (nextState.mode === 'ABYSS_DUNGEON') {
-      var prevColRel = Array.isArray(prevState.collectedRelics) ? prevState.collectedRelics.length : 0;
-      var nextColRel = Array.isArray(nextState.collectedRelics) ? nextState.collectedRelics.length : 0;
-      if (nextColRel > prevColRel) {
+      var sumRelLv = function (stObj) {
+        var list = (stObj && Array.isArray(stObj.collectedRelics)) ? stObj.collectedRelics : [];
+        var sum = 0;
+        for (var q = 0; q < list.length; q++) sum += (list[q] && list[q].level ? list[q].level : 1);
+        return sum;
+      };
+      var prevSumLv = sumRelLv(prevState);
+      var nextSumLv = sumRelLv(nextState);
+      if (nextSumLv > prevSumLv) {
         if (Audio) {
           if (Audio.playRelicChime) Audio.playRelicChime();
           else Audio.playRelicFound();
         }
-        showToast('👑 심연 유물 획득!', 'tone-gold');
+        var prevCnt = Array.isArray(prevState.collectedRelics) ? prevState.collectedRelics.length : 0;
+        var nextCnt = Array.isArray(nextState.collectedRelics) ? nextState.collectedRelics.length : 0;
+        showToast(nextCnt > prevCnt ? '⚡ 신규 심연 기믹 장착!' : '⚡ 심연 기믹 진화 완료!', 'tone-gold');
       }
       if ((nextState.pendingAltarEvent && !prevState.pendingAltarEvent) || (nextState.pendingMerchantEvent && !prevState.pendingMerchantEvent)) {
         stopAutoExplore();
@@ -2653,7 +2661,8 @@
     if (suzEl) {
       if (state.mode === 'ABYSS_DUNGEON') {
         var abRelCnt = Array.isArray(state.collectedRelics) ? state.collectedRelics.length : 0;
-        suzEl.textContent = '👑 유물 ' + abRelCnt + '개';
+        var abMaxSl = state.maxGimmickSlots || 4;
+        suzEl.textContent = '⚡ 기믹 ' + abRelCnt + '/' + abMaxSl;
       } else {
         suzEl.textContent = '👑 종주 ' + suzCount + '/5';
       }
@@ -2696,7 +2705,8 @@
     if (mhhSub) {
       if (state.mode === 'ABYSS_DUNGEON') {
         var abRelM = Array.isArray(state.collectedRelics) ? state.collectedRelics.length : 0;
-        mhhSub.textContent = 'B' + T.safeInt(state.floor, 1) + 'F · 💰' + T.safeInt(player.gold, 0) + 'G · 👑' + abRelM + (state.stairsSealed ? ' · 🔒' : ' · 🔓');
+        var abMaxM = state.maxGimmickSlots || 4;
+        mhhSub.textContent = 'B' + T.safeInt(state.floor, 1) + 'F · 💰' + T.safeInt(player.gold, 0) + 'G · ⚡' + abRelM + '/' + abMaxM + (state.stairsSealed ? ' · 🔒' : ' · 🔓');
       } else {
         var relCntM = Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0;
         mhhSub.textContent = 'Lv.' + lvl + ' · 💰' + T.safeInt(player.gold, 0) + 'G · 👑' + suzCount + ' · ✨' + relCntM;
@@ -3031,20 +3041,24 @@
           '</div>';
       }
       var colList = Array.isArray(state.collectedRelics) ? state.collectedRelics : [];
+      var maxSlotsHud = state.maxGimmickSlots || 4;
       var vanishedBadgeA = byId('vanished-relics-badge');
-      if (vanishedBadgeA) vanishedBadgeA.textContent = '심연 유물 ' + colList.length + '개';
+      if (vanishedBadgeA) vanishedBadgeA.textContent = '기믹 슬롯 ' + colList.length + ' / ' + maxSlotsHud;
       var cmdTabRelicsA = byId('cmd-tab-relics');
-      if (cmdTabRelicsA) cmdTabRelicsA.textContent = String(colList.length);
+      if (cmdTabRelicsA) cmdTabRelicsA.textContent = colList.length + '/' + maxSlotsHud;
       var relicSlotsA = byId('spirit-relic-slots');
       if (relicSlotsA) {
         if (colList.length === 0) {
-          relicSlotsA.innerHTML = '<div class="empty-relic-hint">획득한 심연 유물 없음 (층 수호자 격파 시 3지선다)</div>';
+          relicSlotsA.innerHTML = '<div class="empty-relic-hint">장착된 심연 기믹 없음 (0/' + maxSlotsHud + ' · 암시장 상인 또는 수호자 격파로 획득)</div>';
         } else {
           var relHtml = '';
           for (var ar = 0; ar < colList.length; ar++) {
             var rObj = colList[ar];
             if (!rObj || !rObj.name) continue;
-            relHtml += '<div class="relic-slot-card abyss-relic-chip"><span class="abyss-relic-ico">' + escapeHtml(rObj.icon || '👑') + '</span><div><strong>' + escapeHtml(rObj.name) + '</strong><small>' + escapeHtml(rObj.desc || '') + '</small></div></div>';
+            var rLv = rObj.level || 1;
+            var rMax = rObj.maxLevel || 1;
+            var rTag = rMax === 1 ? '★ MAX' : ('Lv.' + rLv + '/' + rMax + (rLv >= rMax ? ' MAX' : ''));
+            relHtml += '<div class="relic-slot-card abyss-relic-chip"><span class="abyss-relic-ico">' + escapeHtml(rObj.icon || '⚡') + '</span><div><strong>' + escapeHtml(rObj.name) + ' <span class="abyss-slot-pill">' + escapeHtml(rTag) + '</span></strong><small>' + escapeHtml(rObj.visualTag || rObj.desc || '') + '</small></div></div>';
           }
           relicSlotsA.innerHTML = relHtml;
         }
@@ -4379,11 +4393,12 @@
         for (var cr2 = 0; cr2 < colRel2.length; cr2++) {
           var rd = colRel2[cr2];
           if (rd && rd.name) {
-            relBadgesHtml += '<span class="abyss-ending-relic-pill">' + escapeHtml((rd.icon || '👑') + ' ' + rd.name) + '</span>';
+            var rdLvTxt = (rd.maxLevel && rd.maxLevel > 1) ? (' Lv.' + (rd.level || 1) + '/' + rd.maxLevel) : ' ★';
+            relBadgesHtml += '<span class="abyss-ending-relic-pill">' + escapeHtml((rd.icon || '⚡') + ' ' + rd.name + rdLvTxt) + '</span>';
           }
         }
       } else {
-        relBadgesHtml = '<span class="abyss-ending-relic-pill muted">획득한 유물 없음</span>';
+        relBadgesHtml = '<span class="abyss-ending-relic-pill muted">장착한 기믹 없음</span>';
       }
 
       body.innerHTML =
@@ -5691,42 +5706,65 @@
         });
       }
     } else if (abyssUiState.view === 'relic_pick' && uiState.gameState && Array.isArray(uiState.gameState.pendingRelicChoices)) {
-      if (titleEl) titleEl.textContent = '👑 심연의 유물 각성 — 눈에 보이는 전투 기믹 선택';
+      if (titleEl) titleEl.textContent = '👑 수호자 토벌 보상 — 전설~영웅 기믹 선택';
       var rList = uiState.gameState.pendingRelicChoices;
       var curHRel = getPlayerHero(uiState.gameState);
+      var usedSlR = Array.isArray(uiState.gameState.collectedRelics) ? uiState.gameState.collectedRelics.length : 0;
+      var maxSlR = uiState.gameState.maxGimmickSlots || (AT && AT.MAX_GIMMICK_SLOTS) || 4;
       var kwNamesKo = { LIFESTEAL: '🩸 흡혈 각성', PIERCE: '🗡️ 관통 각성', FIRST_STRIKE: '⚡ 선제타격', DIVINE_SHIELD: '🛡️ 보호막' };
-      var rHtml = '<div class="sts-card-grid sts-cols-3">';
+      var buildLevelPipsHtml = function (curLv, nextLv, maxLv) {
+        if (maxLv <= 1) return '<div class="sts-lvl-track"><span class="sts-lvl-max-tag">★ 즉시 완성 (MAX)</span></div>';
+        var pips = '';
+        for (var p = 1; p <= maxLv; p++) {
+          var cls = p <= curLv ? 'filled' : (p === nextLv ? 'next' : 'empty');
+          pips += '<span class="sts-lvl-pip ' + cls + '"></span>';
+        }
+        return '<div class="sts-lvl-track">' + pips + '<span class="sts-lvl-txt">Lv.' + curLv + ' → <b>Lv.' + nextLv + '/' + maxLv + '</b></span></div>';
+      };
+
+      var rColsCls = rList.length === 1 ? 'sts-cols-1' : (rList.length === 2 ? 'sts-cols-2' : 'sts-cols-3');
+      var rHtml = '<div class="sts-card-grid ' + rColsCls + '">';
       for (var ri = 0; ri < rList.length; ri++) {
         var rel = rList[ri];
-        var tierCls = rel.tier || 'rare';
-        var badgeTxt = rel.badge || '● 희귀';
+        var tierCls = rel.tier || 'epic';
+        var badgeTxt = rel.badge || '◆ 영웅';
         var artAtlas = rel.artAtlas || 'spritesheet_ext_clean';
         var artFrame = typeof rel.artFrame === 'number' ? rel.artFrame : 4;
         var flavorTxt = rel.flavor || '고대 심연의 힘';
+        var curLvR = Number(rel.currentLevel) || 0;
+        var nextLvR = Number(rel.nextLevel) || 1;
+        var maxLvR = Number(rel.maxLevel) || 1;
+        var isUpgR = Boolean(rel.isUpgrade);
+        var evoTagR = rel.isOverflowFallback
+          ? '<div class="sts-evolve-pill is-max">🌟 슬롯 완강 초월 각성</div>'
+          : (isUpgR
+            ? '<div class="sts-evolve-pill is-upgrade">⚡ 진화! Lv.' + curLvR + ' → Lv.' + nextLvR + (nextLvR >= maxLvR ? ' (초월 완성!)' : '') + '</div>'
+            : '<div class="sts-evolve-pill is-new">✦ 신규 장착 (슬롯 ' + (usedSlR + 1) + '/' + maxSlR + ')</div>');
+
         var deltaChips = '';
         if (rel.atk && curHRel) deltaChips += '<span class="sts-delta-chip delta-atk">⚔ ' + curHRel.atk + ' → <b>' + (curHRel.atk + rel.atk) + '</b></span>';
         if (rel.maxHp && curHRel) deltaChips += '<span class="sts-delta-chip delta-hp">♥ ' + curHRel.maxHp + ' → <b>' + (curHRel.maxHp + rel.maxHp) + '</b></span>';
         if (rel.maxArmor && curHRel) deltaChips += '<span class="sts-delta-chip delta-arm">🛡 ' + curHRel.maxArmor + ' → <b>' + Math.min(18, curHRel.maxArmor + rel.maxArmor) + '</b></span>';
         if (rel.keyword) deltaChips += '<span class="sts-delta-chip delta-kw">' + escapeHtml(kwNamesKo[rel.keyword] || rel.keyword) + '</span>';
-        if (rel.powerCdReduce) deltaChips += '<span class="sts-delta-chip delta-kw">⏳ 영능 쿨 -' + rel.powerCdReduce + '턴</span>';
         if (rel.dashCdReduce) deltaChips += '<span class="sts-delta-chip delta-kw">💨 질주 쿨 -' + rel.dashCdReduce + '턴</span>';
-        if (rel.healBonus) deltaChips += '<span class="sts-delta-chip delta-hp">✨ 회복 +' + rel.healBonus + '</span>';
         if (rel.trapImmune) deltaChips += '<span class="sts-delta-chip delta-kw">🔧 함정·용암 면역</span>';
 
         rHtml +=
-          '<button type="button" class="sts-card tier-' + tierCls + ' ab-relic-pick" style="--card-idx:' + ri + ';" data-rel-id="' + escapeHtml(rel.id) + '">' +
+          '<button type="button" class="sts-card tier-' + tierCls + (isUpgR ? ' is-upgrade-card' : '') + ' ab-relic-pick" style="--card-idx:' + ri + ';" data-rel-id="' + escapeHtml(rel.id) + '">' +
             '<span class="sts-shimmer" aria-hidden="true"></span>' +
-            '<div class="sts-card-ribbon">' + escapeHtml(badgeTxt) + '</div>' +
+            '<div class="sts-card-ribbon">' + escapeHtml(badgeTxt) + (isUpgR ? ' · 진화' : '') + '</div>' +
             '<div class="sts-medallion">' +
               '<span class="sts-medallion-ring" aria-hidden="true"></span>' +
               '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(artAtlas, artFrame, 74) + '"></div>' +
             '</div>' +
             '<div class="sts-card-name">' + escapeHtml(rel.name) + '</div>' +
+            buildLevelPipsHtml(curLvR, nextLvR, maxLvR) +
+            evoTagR +
             '<div class="sts-card-flavor">"' + escapeHtml(flavorTxt) + '"</div>' +
-            (rel.visualTag ? '<div class="sts-cost-strip cost-safe">' + escapeHtml(rel.visualTag) + '</div>' : '') +
+            (rel.upgradeNote ? '<div class="sts-cost-strip cost-safe">' + escapeHtml(rel.upgradeNote) + '</div>' : '') +
             '<div class="sts-card-desc">' + escapeHtml(rel.desc) + '</div>' +
             '<div class="sts-delta-row">' + deltaChips + '</div>' +
-            '<div class="sts-card-cta">✦ 이 기믹 각성 (오라 장착) ✦</div>' +
+            '<div class="sts-card-cta">' + (isUpgR ? ('⚡ Lv.' + nextLvR + ' 진화 선택') : '✦ 이 기믹 각성 (무료) ✦') + '</div>' +
           '</button>';
       }
       rHtml += '</div>';
@@ -5734,9 +5772,13 @@
         '<div class="sts-banner banner-relic">' +
           '<div class="pixel-sprite sts-banner-thumb" style="' + getAbyssTileStyle(8, 62) + '"></div>' +
           '<div class="sts-banner-copy">' +
-            '<span class="sts-banner-eyebrow">GATEKEEPER VANQUISHED · STAIRS UNSEALED</span>' +
-            '<h3>층 수호자의 심연 유물 3종이 공명합니다!</h3>' +
-            '<p>하강 계단 봉인이 해제되었습니다. 빌드를 완성할 단 하나의 유물을 선택하세요.</p>' +
+            '<span class="sts-banner-eyebrow">GATEKEEPER VANQUISHED · LEGENDARY ~ EPIC REWARD</span>' +
+            '<h3>수호자의 심연 기믹이 공명합니다! (전설~영웅 중 1종 선택)</h3>' +
+            '<p>하강 계단 봉인이 해제되었습니다. 전설은 즉시 완성, 영웅은 3강 진화 시 전설을 초월합니다!</p>' +
+          '</div>' +
+          '<div class="sts-gold-pouch sts-slot-badge">' +
+            '<small>기믹 슬롯</small>' +
+            '<strong>⚡ ' + usedSlR + ' / ' + maxSlR + '</strong>' +
           '</div>' +
         '</div>' + rHtml;
 
@@ -5831,67 +5873,108 @@
       var mev = uiState.gameState.pendingMerchantEvent;
       var curHero = getPlayerHero(uiState.gameState);
       var disc = mev.discountRatio || 1.0;
-      if (titleEl) titleEl.textContent = '🛒 B' + mev.floor + 'F 지하 암시장 상인';
-      var mItems = Array.isArray(mev.items) ? mev.items : AT.MERCHANT_ITEMS;
-      var SHOP_ART = {
-        buy_weapon:   { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'legendary', badge: '★ 전설', flavor: '어둠 속에서 단조한 전설급 병기' },
-        buy_armor:    { atlas: 'spritesheet_ext_clean', frame: 9,  tier: 'epic',      badge: '◆ 영웅', flavor: '보스 브레스도 견디는 흑요석 판금' },
-        buy_vitality: { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'rare',      badge: '● 희귀', flavor: '심연의 생기를 벼려 넣은 비약 각인' },
-        buy_potion:   { atlas: 'spritesheet_clean',     frame: 7,  tier: 'common',    badge: '· 일반', flavor: '위급할 때 생명을 잇는 치유 물약' }
+      var usedSlM = Array.isArray(uiState.gameState.collectedRelics) ? uiState.gameState.collectedRelics.length : 0;
+      var maxSlM = uiState.gameState.maxGimmickSlots || (AT && AT.MAX_GIMMICK_SLOTS) || 4;
+      if (titleEl) titleEl.textContent = '🛒 B' + mev.floor + 'F 지하 암시장 기믹 상인';
+      var mOffers = Array.isArray(mev.offers) ? mev.offers : [];
+      var kwNamesShop = { LIFESTEAL: '🩸 흡혈 각성', PIERCE: '🗡️ 관통 각성', FIRST_STRIKE: '⚡ 선제타격', DIVINE_SHIELD: '🛡️ 보호막' };
+      var buildShopPipsHtml = function (curLv, nextLv, maxLv) {
+        if (maxLv <= 1) return '<div class="sts-lvl-track"><span class="sts-lvl-max-tag">★ 즉시 완성</span></div>';
+        var pips = '';
+        for (var p = 1; p <= maxLv; p++) {
+          var cls = p <= curLv ? 'filled' : (p === nextLv ? 'next' : 'empty');
+          pips += '<span class="sts-lvl-pip ' + cls + '"></span>';
+        }
+        return '<div class="sts-lvl-track">' + pips + '<span class="sts-lvl-txt">Lv.' + curLv + ' → <b>Lv.' + nextLv + '/' + maxLv + '</b></span></div>';
       };
 
-      var mHtml = '<div class="sts-card-grid sts-cols-4">';
-      for (var mi = 0; mi < mItems.length; mi++) {
-        var it = mItems[mi];
-        var sArt = SHOP_ART[it.id] || { atlas: 'spritesheet_clean', frame: 15, tier: 'common', badge: '· 일반', flavor: '암시장 보급품' };
-        var cost = Math.round(it.cost * disc);
-        var isPotFull = Boolean(it.potions && curHero && curHero.potions >= curHero.maxPotions);
+      var mColsCls = mOffers.length === 1 ? 'sts-cols-1' : (mOffers.length === 2 ? 'sts-cols-2' : 'sts-cols-3');
+      var mHtml = '<div class="sts-card-grid ' + mColsCls + '">';
+      for (var mi = 0; mi < mOffers.length; mi++) {
+        var of = mOffers[mi];
+        var tierClsM = of.tier || 'rare';
+        var badgeM = of.badge || '● 희귀';
+        var artAtlasM = of.artAtlas || 'spritesheet_ext_clean';
+        var artFrameM = typeof of.artFrame === 'number' ? of.artFrame : 5;
+        var baseCostM = of.shopCost || (tierClsM === 'epic' ? 80 : 50);
+        var cost = Math.round(baseCostM * disc);
         var lackGold = Boolean(!curHero || curHero.gold < cost);
-        var canAfford = !lackGold && !isPotFull;
+        var curLvM = Number(of.currentLevel) || 0;
+        var nextLvM = Number(of.nextLevel) || 1;
+        var maxLvM = Number(of.maxLevel) || 1;
+        var isUpgM = Boolean(of.isUpgrade);
+        var slotsBlocked = Boolean(!isUpgM && !of.isOverflowFallback && usedSlM >= maxSlM);
+        var canAfford = !lackGold && !slotsBlocked;
+
+        var evoTagM = of.isOverflowFallback
+          ? '<div class="sts-evolve-pill is-max">🌟 슬롯 완강 초월 각성</div>'
+          : (isUpgM
+            ? '<div class="sts-evolve-pill is-upgrade">⚡ 진화! Lv.' + curLvM + ' → Lv.' + nextLvM + (nextLvM >= maxLvM ? ' (초월 완성!)' : '') + '</div>'
+            : '<div class="sts-evolve-pill is-new">✦ 신규 장착 (슬롯 ' + Math.min(maxSlM, usedSlM + 1) + '/' + maxSlM + ')</div>');
 
         var sDelta = '';
-        if (it.atk && curHero) sDelta += '<span class="sts-delta-chip delta-atk">⚔ ' + curHero.atk + ' → <b>' + (curHero.atk + it.atk) + '</b></span>';
-        if (it.maxArmor && curHero) sDelta += '<span class="sts-delta-chip delta-arm">🛡 ' + curHero.maxArmor + ' → <b>' + Math.min(18, curHero.maxArmor + it.maxArmor) + '</b> (풀충전)</span>';
-        if (it.maxHp && curHero) sDelta += '<span class="sts-delta-chip delta-hp">♥ 최대 ' + curHero.maxHp + ' → <b>' + (curHero.maxHp + it.maxHp) + '</b></span>';
-        if (it.potions && curHero) sDelta += '<span class="sts-delta-chip delta-hp">🧪 ' + curHero.potions + ' → <b>' + Math.min(curHero.maxPotions, curHero.potions + it.potions) + '/' + curHero.maxPotions + '</b></span>';
+        if (of.atk && curHero) sDelta += '<span class="sts-delta-chip delta-atk">⚔ ' + curHero.atk + ' → <b>' + (curHero.atk + of.atk) + '</b></span>';
+        if (of.maxArmor && curHero) sDelta += '<span class="sts-delta-chip delta-arm">🛡 ' + curHero.maxArmor + ' → <b>' + Math.min(18, curHero.maxArmor + of.maxArmor) + '</b></span>';
+        if (of.maxHp && curHero) sDelta += '<span class="sts-delta-chip delta-hp">♥ ' + curHero.maxHp + ' → <b>' + (curHero.maxHp + of.maxHp) + '</b></span>';
+        if (of.keyword) sDelta += '<span class="sts-delta-chip delta-kw">' + escapeHtml(kwNamesShop[of.keyword] || of.keyword) + '</span>';
+        if (of.dashCdReduce) sDelta += '<span class="sts-delta-chip delta-kw">💨 질주 쿨 -' + of.dashCdReduce + '턴</span>';
+        if (of.trapImmune) sDelta += '<span class="sts-delta-chip delta-kw">🔧 함정·용암 면역</span>';
 
         var priceHtml = disc < 1
-          ? ('<s class="sts-old-price">' + it.cost + 'G</s> <b class="sts-sale-price">💰 ' + cost + 'G</b>')
+          ? ('<s class="sts-old-price">' + baseCostM + 'G</s> <b class="sts-sale-price">💰 ' + cost + 'G</b>')
           : ('<b>💰 ' + cost + 'G</b>');
-        var ctaLabel = isPotFull ? '물약 가득 참' : (lackGold ? ('골드 부족 (' + cost + 'G)') : (priceHtml + ' · 구매'));
+        var ctaLabel = slotsBlocked
+          ? ('슬롯 가득 참 (' + usedSlM + '/' + maxSlM + ')')
+          : (lackGold ? ('골드 부족 (' + cost + 'G)') : (priceHtml + (isUpgM ? (' · Lv.' + nextLvM + ' 진화') : ' · 기믹 구매')));
 
         mHtml +=
-          '<button type="button" class="sts-card sts-shop-card tier-' + sArt.tier + ' ab-shop-btn' + (canAfford ? '' : ' is-disabled') + '" style="--card-idx:' + mi + ';" data-shop-id="' + escapeHtml(it.id) + '"' + (canAfford ? '' : ' disabled') + '>' +
+          '<button type="button" class="sts-card sts-shop-card tier-' + tierClsM + (isUpgM ? ' is-upgrade-card' : '') + ' ab-shop-btn' + (canAfford ? '' : ' is-disabled') + '" style="--card-idx:' + mi + ';" data-shop-id="' + escapeHtml(of.id) + '"' + (canAfford ? '' : ' disabled') + '>' +
             '<span class="sts-shimmer" aria-hidden="true"></span>' +
-            '<div class="sts-card-ribbon">' + escapeHtml(sArt.badge) + (disc < 1 ? ' · -30%' : '') + '</div>' +
+            '<div class="sts-card-ribbon">' + escapeHtml(badgeM) + (isUpgM ? ' · 진화' : '') + (disc < 1 ? ' · -30%' : '') + '</div>' +
             '<div class="sts-medallion">' +
               '<span class="sts-medallion-ring" aria-hidden="true"></span>' +
-              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(sArt.atlas, sArt.frame, 68) + '"></div>' +
+              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(artAtlasM, artFrameM, 68) + '"></div>' +
             '</div>' +
-            '<div class="sts-card-name">' + escapeHtml(it.name) + '</div>' +
-            '<div class="sts-card-flavor">"' + escapeHtml(sArt.flavor) + '"</div>' +
+            '<div class="sts-card-name">' + escapeHtml(of.name) + '</div>' +
+            buildShopPipsHtml(curLvM, nextLvM, maxLvM) +
+            evoTagM +
+            '<div class="sts-card-flavor">"' + escapeHtml(of.flavor || '심연의 암시장 기믹') + '"</div>' +
+            (of.upgradeNote ? '<div class="sts-cost-strip cost-safe">' + escapeHtml(of.upgradeNote) + '</div>' : '') +
+            '<div class="sts-card-desc">' + escapeHtml(of.desc || '') + '</div>' +
             '<div class="sts-delta-row">' + sDelta + '</div>' +
             '<div class="sts-card-cta sts-price-cta">' + ctaLabel + '</div>' +
           '</button>';
       }
       mHtml += '</div>';
 
+      var rerollLeft = mev.rerollsLeft || 0;
+      var rerollCost = mev.rerollCost || Math.round(((AT && AT.SHOP_REROLL_COST) || 20) * disc);
+      var canReroll = rerollLeft > 0 && curHero && curHero.gold >= rerollCost;
+      var potCost = mev.potionCost || Math.round(((AT && AT.SHOP_POTION_COST) || 30) * disc);
+      var potFull = Boolean(curHero && curHero.potions >= curHero.maxPotions);
+      var canBuyPot = Boolean(curHero && !potFull && curHero.gold >= potCost);
+
       body.innerHTML =
         '<div class="sts-banner banner-merchant">' +
           '<div class="pixel-sprite sts-banner-thumb" style="' + getAbyssTileStyle(11, 62) + '"></div>' +
           '<div class="sts-banner-copy">' +
-            '<span class="sts-banner-eyebrow">BLACK MARKET · B' + mev.floor + 'F' + (disc < 1 ? ' · 👑 외교관 30% 할인!' : '') + '</span>' +
-            '<h3>"살아서 내려가고 싶으면 좋은 물건을 챙겨가라고, 영웅."</h3>' +
-            '<p>원하는 만큼 구매한 뒤 탐험을 계속할 수 있습니다.' + (curHero ? (' · 현재 ⚔' + curHero.atk + ' ♥' + curHero.hp + '/' + curHero.maxHp + ' 🛡' + curHero.armor + '/' + curHero.maxArmor) : '') + '</p>' +
+            '<span class="sts-banner-eyebrow">BLACK MARKET GIMMICKS · B' + mev.floor + 'F' + (disc < 1 ? ' · 👑 외교관 30% 할인!' : '') + '</span>' +
+            '<h3>"장비 따윈 안 팔아. 네 전투를 바꿀 기믹 3종 중 1개를 골라라."</h3>' +
+            '<p>층당 1종 구매 · ● 희귀는 5강 초월, ◆ 영웅은 3강 각성 시 전설을 능가합니다! (최대 ' + maxSlM + '슬롯)</p>' +
           '</div>' +
           '<div class="sts-gold-pouch">' +
-            '<small>보유 골드</small>' +
+            '<small>보유 골드 · 슬롯</small>' +
             '<strong>💰 ' + (curHero ? curHero.gold : 0) + 'G</strong>' +
+            '<span class="sts-pouch-slot">⚡ ' + usedSlM + ' / ' + maxSlM + ' 슬롯</span>' +
           '</div>' +
         '</div>' +
         mHtml +
         '<div class="sts-shop-footer">' +
-          '<button type="button" class="primary-button ab-shop-close">🚪 거래 마치고 탐험 계속</button>' +
+          '<div class="sts-shop-aux">' +
+            '<button type="button" class="secondary-button ab-shop-reroll"' + (canReroll ? '' : ' disabled') + '>🎲 새로고침 (' + (rerollLeft > 0 ? (rerollCost + 'G · 1회') : '사용 완료') + ')</button>' +
+            '<button type="button" class="secondary-button ab-shop-potion"' + (canBuyPot ? '' : ' disabled') + '>🧪 물약 보충 (' + (potFull ? '가득 참' : (potCost + 'G · ' + (curHero ? curHero.potions : 0) + '/' + (curHero ? curHero.maxPotions : 5))) + ')</button>' +
+          '</div>' +
+          '<button type="button" class="primary-button ab-shop-close">🚪 나중에 다시 오기</button>' +
         '</div>';
 
       var mBtns = body.querySelectorAll('.ab-shop-btn');
@@ -5899,14 +5982,34 @@
         (function (btn) {
           btn.addEventListener('click', function () {
             var sid = btn.getAttribute('data-shop-id');
+            modal.classList.add('hidden');
             var Audio = getAudio();
             if (Audio && typeof Audio.playRelicFound === 'function') Audio.playRelicFound();
-            dispatchAction({ type: 'MERCHANT_BUY', payload: { itemId: sid } });
-            if (uiState.gameState && uiState.gameState.pendingMerchantEvent) {
-              openAbyssModal('merchant_shop');
-            }
+            dispatchAction({ type: 'MERCHANT_BUY', payload: { relicId: sid } });
           });
         })(mBtns[mb]);
+      }
+      var mReroll = body.querySelector('.ab-shop-reroll');
+      if (mReroll) {
+        mReroll.addEventListener('click', function () {
+          var Audio = getAudio();
+          if (Audio && typeof Audio.playUiClick === 'function') Audio.playUiClick();
+          dispatchAction({ type: 'MERCHANT_REROLL' });
+          if (uiState.gameState && uiState.gameState.pendingMerchantEvent) {
+            openAbyssModal('merchant_shop');
+          }
+        });
+      }
+      var mPot = body.querySelector('.ab-shop-potion');
+      if (mPot) {
+        mPot.addEventListener('click', function () {
+          var Audio = getAudio();
+          if (Audio && typeof Audio.playUiClick === 'function') Audio.playUiClick();
+          dispatchAction({ type: 'MERCHANT_BUY_POTION' });
+          if (uiState.gameState && uiState.gameState.pendingMerchantEvent) {
+            openAbyssModal('merchant_shop');
+          }
+        });
       }
       var mClose = body.querySelector('.ab-shop-close');
       if (mClose) {

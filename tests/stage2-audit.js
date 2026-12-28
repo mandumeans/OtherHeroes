@@ -323,21 +323,38 @@ assert.equal(AE.createAbyssState({ heroId: 'abyss_witch' }).heroes[0].abyssFrame
   assert.equal(stScout.heroes[0].gold, gBefore + 15, 'Ranger gets +15G from disarming trap');
 }
 
-// Merchant (Diplomat 30% discount) & Dark Altar
+// Merchant Gimmick Shop (3 Epic/Rare offers, pick 1, Diplomat 30% discount, reroll, potion) & Dark Altar
 {
   let stDip = AE.createAbyssState({ seed: 3333, heroId: 'diplomat' });
   const hD = stDip.heroes[0];
-  hD.gold = 200;
+  hD.gold = 300;
+  hD.potions = 2;
   stDip.grid[hD.y][hD.x + 1].tileId = AT.TILE.MERCHANT_CAMP;
+  stDip.grid[hD.y][hD.x + 1].used = false;
   stDip = AE.dispatchAbyssAction(stDip, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
-  assert.ok(stDip.pendingMerchantEvent, 'Stepping on Merchant opens shop');
+  assert.ok(stDip.pendingMerchantEvent, 'Stepping on Merchant opens gimmick shop');
   assert.equal(stDip.pendingMerchantEvent.discountRatio, 0.7, 'Diplomat gets 30% discount');
-  const atkPre = stDip.heroes[0].atk;
-  stDip = AE.dispatchAbyssAction(stDip, { type: 'MERCHANT_BUY', payload: { itemId: 'buy_weapon' } });
-  assert.equal(stDip.heroes[0].atk, atkPre + 3, 'Merchant weapon boosts ATK+3');
-  assert.equal(stDip.heroes[0].gold, 200 - Math.round(60 * 0.7), 'Merchant applied 30% discount');
-  stDip = AE.dispatchAbyssAction(stDip, { type: 'CLOSE_MERCHANT' });
-  assert.equal(stDip.pendingMerchantEvent, null, 'Shop closes cleanly');
+  assert.equal(stDip.pendingMerchantEvent.offers.length, 3, 'Merchant offers exactly 3 gimmick cards');
+  for (const ofr of stDip.pendingMerchantEvent.offers) {
+    assert.ok(ofr.tier === 'epic' || ofr.tier === 'rare', `Merchant must only sell epic/rare gimmicks, got ${ofr.tier}`);
+  }
+  // Auxiliary potion supply does NOT close shop
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'MERCHANT_BUY_POTION' });
+  assert.equal(stDip.heroes[0].potions, 3, 'Auxiliary potion purchase adds +1 potion');
+  assert.ok(stDip.pendingMerchantEvent, 'Buying potion keeps gimmick shop open');
+  // Reroll once
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'MERCHANT_REROLL' });
+  assert.equal(stDip.pendingMerchantEvent.rerollsLeft, 0, 'Merchant reroll consumes the 1 allowed reroll');
+  assert.equal(stDip.pendingMerchantEvent.offers.length, 3, 'Merchant reroll produces 3 epic/rare offers');
+  // Pick 1 gimmick card -> applies discount, adds gimmick, closes & marks merchant tile used
+  const chosenOffer = stDip.pendingMerchantEvent.offers[0];
+  const expectedPrice = Math.round(chosenOffer.shopCost * 0.7);
+  const goldPreBuy = stDip.heroes[0].gold;
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'MERCHANT_BUY', payload: { relicId: chosenOffer.id } });
+  assert.equal(stDip.pendingMerchantEvent, null, 'Buying 1 gimmick closes shop cleanly');
+  assert.equal(stDip.heroes[0].gold, goldPreBuy - expectedPrice, 'Diplomat 30% discount applied to gimmick price');
+  assert.equal(stDip.collectedRelics.length, 1, 'Bought gimmick occupies 1/4 slot');
+  assert.equal(stDip.gimmickLevels[chosenOffer.gimmick], 1, 'Bought gimmick initialized at Lv.1');
 
   stDip.grid[stDip.heroes[0].y][stDip.heroes[0].x - 1].tileId = AT.TILE.DARK_ALTAR;
   stDip.grid[stDip.heroes[0].y][stDip.heroes[0].x - 1].used = false;
@@ -408,6 +425,9 @@ assert.equal(AE.createAbyssState({ heroId: 'abyss_witch' }).heroes[0].abyssFrame
   assert.equal(st.grid[st.stairsPos.y][st.stairsPos.x].tileId, AT.TILE.STAIRS_OPEN, 'Stairs tile switches to STAIRS_OPEN (13)');
   assert.ok(st.lastAbyssFx.some((f) => f.type === 'STAIRS_UNSEAL'), 'Emits STAIRS_UNSEAL FX');
   assert.ok(Array.isArray(st.pendingRelicChoices) && st.pendingRelicChoices.length === 3, 'Offers 3 Abyss Relics');
+  for (const gkRel of st.pendingRelicChoices) {
+    assert.ok(gkRel.tier === 'legendary' || gkRel.tier === 'epic', `Gatekeeper must only offer legendary/epic gimmicks, got ${gkRel.tier}`);
+  }
   const pickId = st.pendingRelicChoices[0].id;
   st = AE.dispatchAbyssAction(st, { type: 'CHOOSE_RELIC', payload: { relicId: pickId } });
   assert.equal(st.pendingRelicChoices, null, 'Relic modal clears');
@@ -508,24 +528,69 @@ assert.ok(sceneSrc.includes('abyssTelegraphPool'), 'src/scene.js must render Sta
 assert.ok(sceneSrc.includes('syncAbyssHeroAuras') && sceneSrc.includes('LIGHTNING_STRIKE') && sceneSrc.includes('ORBIT_SLASH') && sceneSrc.includes('RELIC_AWAKEN'), 'src/scene.js must render active relic visual auras & gimmick VFX');
 assert.ok(uiSrc.includes('merchant_shop') && uiSrc.includes('altar_event'), 'src/ui.js must handle Merchant & Dark Altar modals');
 
-// Verify Active Relic Gimmick FX triggers (`RELIC_AWAKEN`, `ORBIT_SLASH`, `FLAME_NOVA`, `LIGHTNING_STRIKE`)
+// Verify 11 Unconditional Gimmicks (3 Legendary Lv.1 + 4 Epic Lv.3 + 4 Rare Lv.5), 4-Slot Cap, Evolution & Unconditional FX
 {
+  assert.equal(AT.ABYSS_RELICS.length, 11, 'Exactly 11 gimmicks (3 Legendary + 4 Epic + 4 Rare)');
+  assert.equal(AT.MAX_GIMMICK_SLOTS, 4, 'MAX_GIMMICK_SLOTS must be 4');
+  assert.equal(AT.ABYSS_RELICS.filter((r) => r.tier === 'legendary').length, 3, '3 Legendary gimmicks');
+  assert.equal(AT.ABYSS_RELICS.filter((r) => r.tier === 'epic').length, 4, '4 Epic gimmicks');
+  assert.equal(AT.ABYSS_RELICS.filter((r) => r.tier === 'rare').length, 4, '4 Rare gimmicks');
+  for (const r of AT.ABYSS_RELICS) {
+    const expectedMax = r.tier === 'legendary' ? 1 : (r.tier === 'epic' ? 3 : 5);
+    assert.equal(r.maxLevel, expectedMax, `${r.id}: maxLevel=${expectedMax}`);
+    assert.equal(r.levels.length, expectedMax, `${r.id}: levels array matches maxLevel`);
+  }
+
+  // Test Rare Lv.1 -> Lv.5 Evolution & 4-Slot Cap enforcement
   let gst = AE.createAbyssState({ seed: 12345, heroId: 'paladin' });
-  gst.pendingRelicChoices = [
-    AT.ABYSS_RELICS.find((r) => r.id === 'rel_orbit_blades'),
-    AT.ABYSS_RELICS.find((r) => r.id === 'rel_inferno'),
-    AT.ABYSS_RELICS.find((r) => r.id === 'rel_lightning')
-  ];
-  gst = AE.dispatchAbyssAction(gst, { type: 'CHOOSE_RELIC', payload: { relicId: 'rel_orbit_blades' } });
-  assert.ok(gst.activeGimmicks.includes('ORBIT_BLADES'), 'Choosing rel_orbit_blades activates ORBIT_BLADES gimmick');
-  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'RELIC_AWAKEN'), 'Choosing relic emits RELIC_AWAKEN pillar VFX');
+  for (let lv = 1; lv <= 5; lv++) {
+    gst.pendingRelicChoices = [AT.getRelicById('rel_gale_cyclone')];
+    gst = AE.dispatchAbyssAction(gst, { type: 'CHOOSE_RELIC', payload: { relicId: 'rel_gale_cyclone' } });
+    assert.equal(gst.gimmickLevels.GALE_CYCLONE, lv, `GALE_CYCLONE evolved to Lv.${lv}`);
+    assert.equal(gst.collectedRelics.length, 1, 'Evolution upgrades same slot without consuming extra slot');
+  }
+  // Fill remaining 3 slots (total 4/4)
+  for (const id of ['rel_starfall_prism', 'rel_frost_nova', 'rel_abyss_bombard']) {
+    gst.pendingRelicChoices = [AT.getRelicById(id)];
+    gst = AE.dispatchAbyssAction(gst, { type: 'CHOOSE_RELIC', payload: { relicId: id } });
+  }
+  assert.equal(gst.collectedRelics.length, 4, '4 gimmick slots filled');
+  // Attempting to pick a 5th NEW gimmick must be blocked by 4-slot cap!
+  gst.pendingRelicChoices = [AT.getRelicById('rel_lightning')];
+  gst = AE.dispatchAbyssAction(gst, { type: 'CHOOSE_RELIC', payload: { relicId: 'rel_lightning' } });
+  assert.equal(gst.collectedRelics.length, 4, '5th new gimmick strictly blocked by 4-slot cap');
+  assert.equal(gst.gimmickLevels.LIGHTNING, undefined, 'Blocked 5th gimmick not activated');
+
+  // Verify unconditional end-of-turn firing for GALE_CYCLONE (Lv.5), FROST_NOVA (no hit needed!), ABYSS_BOMBARD (no trap needed!)
   const m0 = gst.monsters.find((m) => m.alive && !m.isGatekeeper);
+  m0.x = gst.heroes[0].x + 2;
+  m0.y = gst.heroes[0].y;
+  m0.hp = 120;
+  m0.maxHp = 120;
+  gst.grid[m0.y][gst.heroes[0].x + 1].tileId = AT.TILE.FLOOR_STONE;
+  gst.grid[m0.y][m0.x].tileId = AT.TILE.FLOOR_STONE;
+  gst.grid[m0.y][m0.x].fog = 2;
+  gst.turn = 1; // next turn will be 2 (even -> fires Lv.1 interval=2 gimmicks too!)
+  gst = AE.dispatchAbyssAction(gst, { type: 'REST' });
+  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'GALE_CYCLONE'), 'GALE_CYCLONE fires unconditionally on turn end');
+  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'FROST_NOVA'), 'FROST_NOVA fires unconditionally without taking damage');
+  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'BOMBARD'), 'ABYSS_BOMBARD fires unconditionally without disarming traps');
+
+  // Verify STARFALL_PRISM fires unconditionally on attack
   m0.x = gst.heroes[0].x + 1;
   m0.y = gst.heroes[0].y;
   gst.grid[m0.y][m0.x].tileId = AT.TILE.FLOOR_STONE;
-  gst.grid[m0.y][m0.x].fog = 2;
-  gst = AE.dispatchAbyssAction(gst, { type: 'REST' });
-  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'ORBIT_SLASH'), 'ORBIT_BLADES automatically slashes adjacent foe with ORBIT_SLASH VFX');
+  gst.monsters[0].x = m0.x;
+  gst.monsters[0].y = m0.y;
+  gst.monsters[0].hp = 120;
+  gst.monsters[0].alive = true;
+  gst = AE.dispatchAbyssAction(gst, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'STARFALL'), 'STARFALL_PRISM fires unconditionally on every attack');
+
+  // Verify B5F Final Merchant exists in safe spawn zone
+  let rng5 = () => 0.5;
+  const layout5 = AE.generateFloorGrid(5, rng5);
+  assert.equal(layout5.grid[18][10].tileId, AT.TILE.MERCHANT_CAMP, 'B5F Boss Arena entrance has final Black-Market Merchant');
 }
 
-console.log('[STAGE2-AUDIT] PASS — All Solo Hardcore 24x24 Dungeon, Dedicated Tileset, 11 Hero Powers, Telegraphs, Merchant/Altar & 2-Phase Boss Gates Verified!');
+console.log('[STAGE2-AUDIT] PASS — All Solo Hardcore 24x24 Dungeon, 11 Unconditional Gimmicks, 4-Slot Evolution Economy, Merchant/Gatekeeper Pools & 2-Phase Boss Gates Verified!');

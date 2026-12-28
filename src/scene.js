@@ -3323,7 +3323,12 @@
           return;
         }
         var gimmicks = state.activeGimmicks;
-        var sig = gimmicks.join(',');
+        var gLvMap = state.gimmickLevels || {};
+        var sigParts = [];
+        for (var sp = 0; sp < gimmicks.length; sp++) {
+          sigParts.push(gimmicks[sp] + ':' + (gLvMap[gimmicks[sp]] || 1));
+        }
+        var sig = sigParts.join(',');
         if (!this.abyssHeroAura || this.abyssHeroAura.sig !== sig) {
           if (this.abyssHeroAura && this.abyssHeroAura.container) {
             this.abyssHeroAura.container.destroy();
@@ -3334,36 +3339,43 @@
           var orbiters = [];
 
           var GIMMICK_VISUAL = {
-            ORBIT_BLADES: { color: 0xfde047, orbColor: 0xfef08a, radius: 34, count: 2, size: 7, shape: 'blade' },
-            LIGHTNING:    { color: 0x38bdf8, orbColor: 0xfacc15, radius: 38, count: 2, size: 5.5, shape: 'spark' },
-            INFERNO:      { color: 0xf97316, orbColor: 0xfb923c, radius: 30, count: 3, size: 5, shape: 'dot' },
-            VAMP_BATS:    { color: 0xe11d48, orbColor: 0xf43f5e, radius: 36, count: 2, size: 5.5, shape: 'dot' },
-            VOID_CHAIN:   { color: 0xc084fc, orbColor: 0xe879f9, radius: 32, count: 2, size: 5, shape: 'spark' },
-            FROST_NOVA:   { color: 0x38bdf8, orbColor: 0xbae6fd, radius: 28, count: 2, size: 5, shape: 'dot' },
-            SHADOW_DASH:  { color: 0xa855f7, orbColor: 0xd8b4fe, radius: 31, count: 2, size: 4.5, shape: 'dot' },
-            HOLY_GRAIL:   { color: 0x34d399, orbColor: 0xa7f3d0, radius: 27, count: 2, size: 4.5, shape: 'dot' },
-            TRAP_BOMB:    { color: 0x38bdf8, orbColor: 0xfbbf24, radius: 29, count: 1, size: 5, shape: 'dot' }
+            ORBIT_BLADES:   { color: 0xfde047, orbColor: 0xfef08a, radius: 34, count: 4, size: 7.5, shape: 'blade' },
+            LIGHTNING:      { color: 0x38bdf8, orbColor: 0xfacc15, radius: 38, count: 3, size: 6, shape: 'spark' },
+            INFERNO:        { color: 0xf97316, orbColor: 0xfb923c, radius: 31, count: 3, size: 5.5, shape: 'dot' },
+            VAMP_BATS:      { color: 0xe11d48, orbColor: 0xf43f5e, radius: 36, count: 1, size: 5, shape: 'dot' },
+            VOID_CHAIN:     { color: 0xc084fc, orbColor: 0xe879f9, radius: 32, count: 1, size: 5, shape: 'spark' },
+            FROST_NOVA:     { color: 0x38bdf8, orbColor: 0xbae6fd, radius: 29, count: 1, size: 5, shape: 'dot' },
+            SHADOW_BLADES:  { color: 0xa855f7, orbColor: 0xd8b4fe, radius: 33, count: 1, size: 6, shape: 'blade' },
+            HOLY_GRAIL:     { color: 0x34d399, orbColor: 0xa7f3d0, radius: 27, count: 1, size: 4.5, shape: 'dot' },
+            ABYSS_BOMBARD:  { color: 0xf97316, orbColor: 0xfbbf24, radius: 30, count: 1, size: 5, shape: 'dot' },
+            GALE_CYCLONE:   { color: 0x2dd4bf, orbColor: 0x99f6e4, radius: 35, count: 1, size: 6.5, shape: 'blade' },
+            STARFALL_PRISM: { color: 0x60a5fa, orbColor: 0xfef08a, radius: 37, count: 1, size: 5.5, shape: 'spark' }
           };
 
           for (var gi = 0; gi < gimmicks.length; gi++) {
-            var gv = GIMMICK_VISUAL[gimmicks[gi]];
+            var gKey = gimmicks[gi];
+            var gv = GIMMICK_VISUAL[gKey];
             if (!gv) continue;
-            var ring = this.add.circle(0, 0, gv.radius);
-            ring.setStrokeStyle(2.2, gv.color, 0.72);
+            var gLv = Math.max(1, Number(gLvMap[gKey]) || 1);
+            var scaledRadius = gv.radius + Math.min(8, (gLv - 1) * 2);
+            var scaledCount = Math.min(6, gv.count + (gLv - 1));
+            var scaledSize = gv.size + Math.min(3.5, (gLv - 1) * 0.7);
+            var ring = this.add.circle(0, 0, scaledRadius);
+            ring.setStrokeStyle(1.8 + Math.min(2.2, gLv * 0.45), gv.color, Math.min(0.95, 0.58 + gLv * 0.08));
             ring.isFilled = false;
             c.add(ring);
             rings.push(ring);
 
-            for (var oi = 0; oi < gv.count; oi++) {
+            for (var oi = 0; oi < scaledCount; oi++) {
               var orb = gv.shape === 'blade'
-                ? this.add.rectangle(0, 0, 14, 5, gv.orbColor, 0.96).setStrokeStyle(1.4, 0xd97706, 1)
-                : this.add.circle(0, 0, gv.size, gv.orbColor, 0.95).setStrokeStyle(1.5, 0xffffff, 0.9);
+                ? this.add.rectangle(0, 0, 12 + gLv * 2, 4.5 + gLv * 0.4, gv.orbColor, 0.96).setStrokeStyle(1.4, gv.color, 1)
+                : this.add.circle(0, 0, scaledSize, gv.orbColor, 0.95).setStrokeStyle(1.5, 0xffffff, 0.9);
               c.add(orb);
               orbiters.push({
                 node: orb,
-                radius: gv.radius,
-                speed: (gi % 2 === 0 ? 1 : -1) * (1.25 + gi * 0.22),
-                phaseOffset: (Math.PI * 2 * oi) / gv.count + gi * 0.9,
+                radius: scaledRadius,
+                speed: (gi % 2 === 0 ? 1 : -1) * (1.2 + gi * 0.2 + gLv * 0.14),
+                phaseOffset: (Math.PI * 2 * oi) / scaledCount + gi * 0.9,
                 rotateWithOrbit: gv.shape === 'blade'
               });
             }
@@ -3627,32 +3639,35 @@
           } else if (fx.type === 'ORBIT_SLASH') {
             var osx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var osy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var osRad = fx.radius || 2;
             var osRing = this.add.circle(osx, osy, 26);
-            osRing.setStrokeStyle(4.5, 0xfde047, 0.96);
+            osRing.setStrokeStyle(5, 0xfde047, 0.98);
             osRing.isFilled = false;
             osRing.setDepth(39);
-            this.tweens.add({ targets: osRing, scale: 2.6, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { osRing.destroy(); } });
-            this.spawnFloatingText(osx, osy - 28, '⚔️ 궤도검 -' + (fx.damage || 6), '#fef08a', 0);
+            this.tweens.add({ targets: osRing, scale: 1.9 + osRad * 1.1, alpha: 0, duration: 400, ease: 'Cubic.easeOut', onComplete: function () { osRing.destroy(); } });
+            this.spawnFloatingText(osx, osy - 28, '⚔️ 성검진 -' + (fx.damage || 9), '#fef08a', 0);
           } else if (fx.type === 'BAT_SWARM') {
             var bsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var bsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var bex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var bey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            var batLvFx = fx.level || 1;
             if (T && T.SPRITE_EXT_FRAMES && typeof this.spawnCombatPixelVfx === 'function') {
-              this.spawnCombatPixelVfx(bex, bey, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 88, null);
+              this.spawnCombatPixelVfx(bex, bey, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 78 + batLvFx * 16, null);
             }
-            var drainOrb = this.add.circle(bex, bey, 6, 0xe11d48, 0.95);
+            var drainOrb = this.add.circle(bex, bey, 5 + batLvFx * 1.5, 0xe11d48, 0.95);
             drainOrb.setStrokeStyle(1.8, 0xfecdd3, 1);
             drainOrb.setDepth(39);
             this.tweens.add({ targets: drainOrb, x: bsx, y: bsy, duration: 280, ease: 'Quad.easeIn', onComplete: function () { drainOrb.destroy(); } });
-            this.spawnFloatingText(bsx, bsy - 26, '🩸 +' + (fx.heal || 4) + '♥', '#fb7185', 60);
+            if (fx.heal) this.spawnFloatingText(bsx, bsy - 26, '🩸 +' + fx.heal + '♥', '#fb7185', 60);
           } else if (fx.type === 'VOID_CHAIN') {
             var vfx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var vfy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var vfx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var vfy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            var vcLvFx = fx.level || 1;
             var gChain = this.add.graphics().setDepth(41);
-            gChain.lineStyle(4.5, 0xc084fc, 0.96);
+            gChain.lineStyle(3.5 + vcLvFx * 1.5, 0xc084fc, 0.96);
             gChain.beginPath();
             gChain.moveTo(vfx1, vfy1);
             gChain.lineTo((vfx1 + vfx2) * 0.5 + 10, (vfy1 + vfy2) * 0.5 - 12);
@@ -3660,24 +3675,135 @@
             gChain.strokePath();
             gChain.lineStyle(2, 0xf5d0fe, 1);
             gChain.strokePath();
-            this.tweens.add({ targets: gChain, alpha: 0, duration: 380, onComplete: function () { gChain.destroy(); } });
-            this.spawnFloatingText(vfx2, vfy2 - 22, '🔱 연쇄 -' + (fx.damage || 12), '#e879f9', 0);
+            this.tweens.add({ targets: gChain, alpha: 0, duration: 400, onComplete: function () { gChain.destroy(); } });
+            this.spawnFloatingText(vfx2, vfy2 - 22, '🔱 연쇄 -' + (fx.damage || 10), '#e879f9', 0);
           } else if (fx.type === 'FROST_NOVA') {
             var frx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var fry = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var frRing = this.add.circle(frx, fry, 22, 0x38bdf8, 0.34);
-            frRing.setStrokeStyle(3.5, 0xbae6fd, 0.98);
+            var frRadFx = fx.radius || 2;
+            var frLvFx = fx.level || 1;
+            if (frLvFx >= 3 && this.cameras && this.cameras.main) this.cameras.main.shake(140, 0.004);
+            var frRing = this.add.circle(frx, fry, 22, 0x38bdf8, 0.28 + frLvFx * 0.06);
+            frRing.setStrokeStyle(3 + frLvFx, 0xbae6fd, 0.98);
             frRing.setDepth(39);
-            this.tweens.add({ targets: frRing, scale: 4.2, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: function () { frRing.destroy(); } });
-            this.spawnFloatingText(frx, fry - 28, '❄️ 서리 빙결!', '#7dd3fc', 0);
+            this.tweens.add({ targets: frRing, scale: 1.8 + frRadFx * 1.45, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: function () { frRing.destroy(); } });
+            this.spawnFloatingText(frx, fry - 28, '❄️ 서리 폭발 -' + (fx.damage || 6), '#7dd3fc', 0);
           } else if (fx.type === 'SHADOW_BURST') {
             var shx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var shy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var shRing = this.add.circle(shx, shy, 20, 0x7e22ce, 0.42);
-            shRing.setStrokeStyle(3.5, 0xe879f9, 0.96);
+            var shRadFx = fx.radius || 1;
+            var shLvFx = fx.level || 1;
+            var shRing = this.add.circle(shx, shy, 20, 0x7e22ce, 0.34 + shLvFx * 0.06);
+            shRing.setStrokeStyle(3 + shLvFx, 0xe879f9, 0.96);
             shRing.setDepth(39);
-            this.tweens.add({ targets: shRing, scale: 3.1, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { shRing.destroy(); } });
-            this.spawnFloatingText(shx, shy - 28, '💨 분신 참격!', '#e9d5ff', 0);
+            this.tweens.add({ targets: shRing, scale: 1.7 + shRadFx * 1.35, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { shRing.destroy(); } });
+            this.spawnFloatingText(shx, shy - 28, '💨 분신 참격 -' + (fx.damage || 6), '#e9d5ff', 0);
+          } else if (fx.type === 'HOLY_NOVA') {
+            var hnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var hny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var hnRad = fx.radius || 2;
+            var hnLv = fx.level || 1;
+            if (hnLv >= 4 && this.cameras && this.cameras.main) this.cameras.main.shake(150, 0.004);
+            var hnRing = this.add.circle(hnx, hny, 22, 0x34d399, 0.25 + hnLv * 0.04);
+            hnRing.setStrokeStyle(3 + hnLv * 0.7, 0xfde047, 0.98);
+            hnRing.setDepth(39);
+            this.tweens.add({ targets: hnRing, scale: 1.6 + hnRad * 1.4, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: function () { hnRing.destroy(); } });
+            var hnLabel = (fx.hits > 0 ? ('🏆 성광 -' + fx.damage + ' · ') : '🏆 ') + '+' + (fx.heal || 4) + '♥';
+            this.spawnFloatingText(hnx, hny - 28, hnLabel, '#a7f3d0', 0);
+          } else if (fx.type === 'BOMBARD') {
+            (function (ev) {
+              var bfx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+              var bfy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+              var btx = ev.x * TILE_SIZE + TILE_SIZE * 0.5;
+              var bty = ev.y * TILE_SIZE + TILE_SIZE * 0.5;
+              var bLv = ev.level || 1;
+              var shell = self.add.circle(bfx, bfy, 6 + bLv * 0.8, 0xf97316, 0.96);
+              shell.setStrokeStyle(2, 0xfef08a, 1);
+              shell.setDepth(41);
+              self.tweens.add({
+                targets: shell,
+                x: btx,
+                y: bty,
+                scale: 1.4,
+                duration: 180 + (ev.volley || 0) * 65,
+                ease: 'Cubic.easeIn',
+                onComplete: function () {
+                  shell.destroy();
+                  if (bLv >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(150, 0.005);
+                  var exp = self.add.circle(btx, bty, ev.splashRadius > 0 ? 28 : 16, 0xf97316, 0.5);
+                  exp.setStrokeStyle(3 + bLv * 0.6, 0xfef08a, 0.98);
+                  exp.setDepth(40);
+                  self.tweens.add({
+                    targets: exp,
+                    scale: ev.splashRadius > 0 ? (2.6 + bLv * 0.25) : 1.9,
+                    alpha: 0,
+                    duration: 380,
+                    ease: 'Cubic.easeOut',
+                    onComplete: function () { exp.destroy(); }
+                  });
+                  self.spawnFloatingText(btx, bty - 24, '💣 -' + (ev.damage || 6), '#fdba74', (ev.volley || 0) * 50);
+                }
+              });
+            })(fx);
+          } else if (fx.type === 'GALE_CYCLONE') {
+            var gcx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var gcy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var gcDirs = (fx.dirs || 4) >= 8
+              ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+              : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            var gcRngPx = (fx.range || 2) * TILE_SIZE;
+            var gcLvFx = fx.level || 1;
+            var gGale = this.add.graphics().setDepth(41);
+            gGale.lineStyle(3 + gcLvFx * 0.9, 0x2dd4bf, 0.95);
+            for (var gd = 0; gd < gcDirs.length; gd++) {
+              gGale.beginPath();
+              gGale.moveTo(gcx, gcy);
+              gGale.lineTo(gcx + gcDirs[gd][0] * gcRngPx, gcy + gcDirs[gd][1] * gcRngPx);
+              gGale.strokePath();
+            }
+            gGale.lineStyle(1.8, 0xccfbf1, 1);
+            for (var gd2 = 0; gd2 < gcDirs.length; gd2++) {
+              gGale.beginPath();
+              gGale.moveTo(gcx, gcy);
+              gGale.lineTo(gcx + gcDirs[gd2][0] * gcRngPx, gcy + gcDirs[gd2][1] * gcRngPx);
+              gGale.strokePath();
+            }
+            this.tweens.add({ targets: gGale, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { gGale.destroy(); } });
+            this.spawnFloatingText(gcx, gcy - 30, '🌪️ 질풍 검기 -' + (fx.damage || 6), '#5eead4', 0);
+          } else if (fx.type === 'STARFALL') {
+            (function (ev) {
+              var stx = ev.x * TILE_SIZE + TILE_SIZE * 0.5;
+              var sty = ev.y * TILE_SIZE + TILE_SIZE * 0.5;
+              var sLv = ev.level || 1;
+              var delay = (ev.index || 0) * 70;
+              var meteor = self.add.circle(stx + 48, sty - 130, 7 + sLv * 0.9, 0x60a5fa, 0.96);
+              meteor.setStrokeStyle(2.2, 0xfef08a, 1);
+              meteor.setDepth(42);
+              self.tweens.add({
+                targets: meteor,
+                x: stx,
+                y: sty,
+                delay: delay,
+                duration: 200,
+                ease: 'Cubic.easeIn',
+                onComplete: function () {
+                  meteor.destroy();
+                  if (sLv >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
+                  var starRing = self.add.circle(stx, sty, ev.splash > 0 ? 22 : 14, 0x60a5fa, 0.44);
+                  starRing.setStrokeStyle(2.8 + sLv * 0.5, 0xfef08a, 0.98);
+                  starRing.setDepth(41);
+                  self.tweens.add({
+                    targets: starRing,
+                    scale: ev.splash > 0 ? (2.5 + sLv * 0.25) : 1.9,
+                    alpha: 0,
+                    duration: 380,
+                    ease: 'Cubic.easeOut',
+                    onComplete: function () { starRing.destroy(); }
+                  });
+                  self.spawnFloatingText(stx, sty - 22 - (ev.index || 0) * 14, '☄️ -' + (ev.damage || 4), '#93c5fd', 0);
+                }
+              });
+            })(fx);
           }
         }
       }
