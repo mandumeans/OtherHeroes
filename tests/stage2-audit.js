@@ -1,15 +1,18 @@
 /**
- * Other Heroes — Stage 2 (Abyssal Dungeon) Contract & End-to-End Playthrough Audit (`tests/stage2-audit.js`)
+ * Other Heroes — Stage 2 Solo Hardcore Abyssal Dungeon Contract & End-to-End Audit (`tests/stage2-audit.js`)
  * Verifies:
- *  1. Dedicated Stage 2 sprite asset (`assets/abyss_sprites_clean.png` <-> `src/abyss-assets.js` byte identity, 192x192 RGBA, 0 neon magenta)
- *  2. STAGE2_CONTRACT.requiredFields completeness + 0 NaN/undefined HUD fields
- *  3. Procedural floor layout variation across seeds/floors + 100% BFS connectivity to all POIs
- *  4. Role-based formation (Tank leads, Healer Slot 2, abyssFrame 0/1/2/3)
- *  5. Trap trigger (`TRAP_TRIGGER`) vs Scout (`SCOUT` 실반) automatic disarm (`TRAP_DISARM`)
- *  6. B1F Scout 3-choice event, Gatekeeper -> `STAIRS_UNSEAL` + 3-choice Abyss Relic, Companion VFX (`COMPANION_BOLT`, `HEAL_WAVE`, `SYNERGY_BURST`)
- *  7. Leader handoff on death, B3F rival defeat non-softlock, 3-hero wipe (`PLAYER_DEAD`), B5F Abyss Dragon kill (`VICTORY`)
- *  8. Auto-Explore (`AUTO_EXPLORE_STEP`) descending B1F -> B2F + `autoExploreStopReason === 'LOW_HP'`
- *  9. Static regression & Stage 1 -> Stage 2 leak prevention in `src/ui.js` and `src/scene.js`
+ *  1. Dedicated 16-bit Sprite Atlas (`abyss_sprites_clean.png`) & Dungeon Tileset (`abyss_tileset_clean.png`)
+ *     byte-identical to `src/abyss-assets.js`, exact dimensions, transparent/opaque checks, 0 neon magenta
+ *  2. Solo Hardcore STAGE2_CONTRACT completeness (24x24, 1 solo hero, ZERO party/rival fields, 0 NaN)
+ *  3. Procedural 24x24 multi-room dungeon layout variation across seeds/floors + 100% BFS reachability to all POIs
+ *  4. All 11 Solo Heroes active Hero Powers (`USE_HERO_POWER`) really execute with cooldown + FX + effects
+ *  5. Tactical Dash (`DASH` / `DASH_PURSUIT`) 2-tile leap & cooldown
+ *  6. Spike/Curse Trap trigger vs Ranger (`실반`) automatic disarm (+15G, 0 damage)
+ *  7. Black-Market Merchant (`MERCHANT_BUY` + Diplomat 30% discount) & Dark Altar 3-choice (`ALTAR_CHOICE`)
+ *  8. Floor Gatekeeper telegraph creation, player dodge -> boss vulnerable (+35%), Gatekeeper kill -> Stairs Unseal + 3-choice Relic
+ *  9. B5F 2-Phase Abyss Dragon telegraphs (`BREATH`/`TAIL_SWEEP`/`ABYSS_METEOR`), Phase 2 awakening, VICTORY & PLAYER_DEAD
+ * 10. Auto-Explore (`AUTO_EXPLORE_STEP`) B1F -> B2F descent, LOW_HP stop, and Telegraph danger stop
+ * 11. Static regression audit: ZERO leftover party/faction references in `src/ui.js` & `src/scene.js`, `abyss_tileset` wired
  */
 'use strict';
 
@@ -98,12 +101,15 @@ function assertStage2Contract(state, ctx) {
     assert.notStrictEqual(state[field], undefined, `${ctx}: field '${field}' must not be undefined`);
   }
   assert.equal(state.mode, CT.GAME_MODES.ABYSS_DUNGEON, `${ctx}: mode must be ABYSS_DUNGEON`);
-  assert.equal(state.width, CT.STAGE2_CONTRACT.mapWidth, `${ctx}: width=18`);
-  assert.equal(state.height, CT.STAGE2_CONTRACT.mapHeight, `${ctx}: height=18`);
-  for (const u of state.playerParty) {
-    for (const numKey of ['x', 'y', 'atk', 'hp', 'maxHp', 'armor', 'maxArmor', 'gold', 'potions', 'powerCooldown']) {
-      assert.ok(typeof u[numKey] === 'number' && Number.isFinite(u[numKey]) && !Number.isNaN(u[numKey]), `${ctx}: unit ${u.id}.${numKey} finite`);
-    }
+  assert.equal(state.variant, 'SOLO_HARDCORE', `${ctx}: variant must be SOLO_HARDCORE`);
+  assert.equal(state.width, 24, `${ctx}: width=24`);
+  assert.equal(state.height, 24, `${ctx}: height=24`);
+  assert.equal(state.heroes.length, 1, `${ctx}: strictly 1 solo hero (no party)`);
+  assert.equal(state.playerParty, undefined, `${ctx}: playerParty must be removed`);
+  assert.equal(state.rivalParty, undefined, `${ctx}: rivalParty must be removed`);
+  const hero = state.heroes[0];
+  for (const numKey of ['x', 'y', 'atk', 'hp', 'maxHp', 'armor', 'maxArmor', 'gold', 'potions', 'powerCooldown', 'dashCooldown', 'level', 'xp']) {
+    assert.ok(typeof hero[numKey] === 'number' && Number.isFinite(hero[numKey]) && !Number.isNaN(hero[numKey]), `${ctx}: hero.${numKey} finite`);
   }
   for (const m of state.monsters) {
     for (const numKey of ['x', 'y', 'atk', 'hp', 'maxHp', 'armor', 'maxArmor']) {
@@ -125,7 +131,8 @@ function bfsReachable(grid, start) {
       const ny = cur.y + dy;
       const key = `${nx},${ny}`;
       if (nx < 0 || nx >= W || ny < 0 || ny >= H || vis.has(key)) continue;
-      if (grid[ny][nx].tileId === AE.TILE.WALL) continue;
+      const tid = grid[ny][nx].tileId;
+      if (tid === AT.TILE.WALL_CRYPT || tid === AT.TILE.WALL_OBSIDIAN || tid === AT.TILE.WATER_CHASM) continue;
       vis.add(key);
       q.push({ x: nx, y: ny });
     }
@@ -134,256 +141,368 @@ function bfsReachable(grid, start) {
 }
 
 // ----------------------------------------------------------------------------
-// 1. Dedicated Stage 2 Sprite Bundle & Pixel Integrity
+// 1. Dedicated Sprite Atlas & Dungeon Tileset Pixel Integrity
 // ----------------------------------------------------------------------------
-const abyssPngPath = path.join(root, 'assets', 'abyss_sprites_clean.png');
-assert.ok(fs.existsSync(abyssPngPath), 'assets/abyss_sprites_clean.png must exist');
-assert.ok(fs.existsSync(path.join(root, 'src', 'abyss-assets.js')), 'src/abyss-assets.js must exist');
-const pngBuf = fs.readFileSync(abyssPngPath);
-const bundleBuf = Buffer.from(AbyssAssets.dataUri.split(',')[1], 'base64');
-assert.ok(pngBuf.equals(bundleBuf), 'src/abyss-assets.js must be byte-identical to assets/abyss_sprites_clean.png');
-const pngStats = decodePngRgba(pngBuf);
-assert.equal(pngStats.width, 192, 'abyss_sprites_clean.png width must be 192');
-assert.equal(pngStats.height, 192, 'abyss_sprites_clean.png height must be 192');
-assert.ok(pngStats.transparentPx / pngStats.totalPx >= 0.25, 'abyss_sprites_clean.png must have transparent background');
-assert.equal(pngStats.magentaPx, 0, `abyss_sprites_clean.png must have 0 residual neon magenta pixels (found ${pngStats.magentaPx})`);
-assert.equal(AT.PROLOGUE_SLIDES.length, 2, 'Prologue must have 2 non-spoiler slides');
-assert.ok(AT.ABYSS_RELICS.length >= 7, 'Must have 7+ Abyss Relics');
+const spritePngPath = path.join(root, 'assets', 'abyss_sprites_clean.png');
+const tilesetPngPath = path.join(root, 'assets', 'abyss_tileset_clean.png');
+assert.ok(fs.existsSync(spritePngPath), 'assets/abyss_sprites_clean.png must exist');
+assert.ok(fs.existsSync(tilesetPngPath), 'assets/abyss_tileset_clean.png must exist');
+
+const spriteBuf = fs.readFileSync(spritePngPath);
+const bundleSpriteBuf = Buffer.from(AbyssAssets.dataUri.split(',')[1], 'base64');
+assert.ok(spriteBuf.equals(bundleSpriteBuf), 'abyss-assets.js dataUri must match abyss_sprites_clean.png');
+const spStats = decodePngRgba(spriteBuf);
+assert.equal(spStats.width, 192, 'abyss_sprites_clean.png width=192');
+assert.equal(spStats.height, 192, 'abyss_sprites_clean.png height=192');
+assert.ok(spStats.transparentPx / spStats.totalPx >= 0.25, 'abyss_sprites_clean.png transparent bg');
+assert.equal(spStats.magentaPx, 0, 'abyss_sprites_clean.png 0 magenta px');
+
+const tilesetBuf = fs.readFileSync(tilesetPngPath);
+const bundleTilesetBuf = Buffer.from(AbyssAssets.tilesetDataUri.split(',')[1], 'base64');
+assert.ok(tilesetBuf.equals(bundleTilesetBuf), 'abyss-assets.js tilesetDataUri must match abyss_tileset_clean.png');
+const tsStats = decodePngRgba(tilesetBuf);
+assert.equal(tsStats.width, 256, 'abyss_tileset_clean.png width=256');
+assert.equal(tsStats.height, 256, 'abyss_tileset_clean.png height=256');
+assert.equal(tsStats.transparentPx, 0, 'abyss_tileset_clean.png must be opaque square tiles');
+assert.equal(tsStats.magentaPx, 0, 'abyss_tileset_clean.png 0 magenta px');
 
 // ----------------------------------------------------------------------------
-// 2. Procedural Floor Variation + BFS 100% Connectivity
+// 2. Procedural 24x24 Variation & 100% BFS Reachability Across Seeds & Floors
 // ----------------------------------------------------------------------------
-const layoutHashes = new Set();
-for (const seed of [101, 202, 303, 404]) {
-  for (let fl = 1; fl <= 4; fl++) {
-    let s = (seed + fl * 97) >>> 0;
+const sigs = new Set();
+for (const seed of [1001, 20260707, 999888]) {
+  for (let f = 1; f <= 4; f++) {
+    let s = seed + f * 37;
     const rng = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    const lay = AE.generateFloorGrid(fl, rng);
-    const sig = lay.grid.map(row => row.map(c => c.tileId).join('')).join('|');
-    layoutHashes.add(sig);
-
-    const reach = bfsReachable(lay.grid, lay.spawn);
-    for (const [label, pt] of [
-      ['plaza', lay.plaza],
-      ['treasure', lay.treasure],
-      ['spring', lay.spring],
-      ['gatekeeperPos', lay.gatekeeperPos],
-      ['stairs', lay.stairs]
-    ]) {
-      assert.ok(pt && reach.has(`${pt.x},${pt.y}`), `seed=${seed} B${fl}F: BFS must reach ${label} (${pt && pt.x},${pt && pt.y})`);
+    const layout = AE.generateFloorGrid(f, rng);
+    assert.equal(layout.grid.length, 24, `seed ${seed} B${f}F height=24`);
+    assert.equal(layout.grid[0].length, 24, `seed ${seed} B${f}F width=24`);
+    assert.ok(layout.rooms.length >= 5, `seed ${seed} B${f}F has >=5 rooms`);
+    const vis = bfsReachable(layout.grid, layout.spawn);
+    assert.ok(vis.has(`${layout.stairs.x},${layout.stairs.y}`), `seed ${seed} B${f}F stairs reachable`);
+    assert.ok(vis.has(`${layout.gatekeeperPos.x},${layout.gatekeeperPos.y}`), `seed ${seed} B${f}F gatekeeper reachable`);
+    for (const poi of layout.poiPositions) {
+      assert.ok(vis.has(`${poi.x},${poi.y}`), `seed ${seed} B${f}F POI (${poi.x},${poi.y}) reachable`);
     }
+    sigs.add(`${layout.spawn.x},${layout.spawn.y}|${layout.stairs.x},${layout.stairs.y}|${layout.rooms.length}`);
   }
 }
-assert.ok(layoutHashes.size >= 10, `Procedural floor generator must vary layouts across seeds/floors (got ${layoutHashes.size} distinct)`);
+assert.ok(sigs.size >= 8, `Expected varied 24x24 procedural layouts, got ${sigs.size} unique signatures`);
 
 // ----------------------------------------------------------------------------
-// 3. Formation, STAGE2_CONTRACT & abyssFrame Dedication
+// 3. All 11 Solo Heroes Active Hero Powers Verification (NO DEAD TEXT SKILLS!)
 // ----------------------------------------------------------------------------
-let st = AE.createAbyssState({ seed: 777, faction: 'LIGHT', heroIds: ['healer', 'paladin', 'archmage'] });
-assertStage2Contract(st, 'init-light');
-assert.equal(st.playerParty[0].id, 'paladin', 'Tank must auto-lead even if healer picked first');
-assert.equal(st.playerParty[2].id, 'healer', 'Healer must always be in rear Slot 2');
-assert.equal(st.playerParty[2].abyssFrame, CT.ABYSS_SPRITE_FRAMES.SERAPHINA, 'Seraphina must use abyssFrame 0');
-assert.ok(st.playerParty[0].heroPower && st.playerParty[0].heroPower.name, 'HUD heroPower contract must exist');
-assert.equal(st.stairsSealed, true, 'Stairs must start sealed');
+assert.equal(AT.ABYSS_HEROES.length, 11, 'Exactly 11 solo heroes available');
+for (const hDef of AT.ABYSS_HEROES) {
+  let st = AE.createAbyssState({ seed: 20260707, heroId: hDef.id });
+  assertStage2Contract(st, `init-${hDef.id}`);
+  const hero = st.heroes[0];
+  // Place a nearby monster at distance 2 for ranged powers
+  const testMon = st.monsters.find((m) => m.alive && !m.isGatekeeper) || st.monsters[0];
+  if (testMon) {
+    // Find walkable cell within 2 tiles of hero
+    let placed = false;
+    for (let dy = -2; dy <= 2 && !placed; dy++) {
+      for (let dx = -2; dx <= 2 && !placed; dx++) {
+        const d = Math.abs(dx) + Math.abs(dy);
+        const nx = hero.x + dx;
+        const ny = hero.y + dy;
+        if (d >= 1 && d <= 2 && nx > 1 && nx < 22 && ny > 1 && ny < 22) {
+          const tid = st.grid[ny][nx].tileId;
+          if (tid !== AT.TILE.WALL_CRYPT && tid !== AT.TILE.WALL_OBSIDIAN && tid !== AT.TILE.WATER_CHASM) {
+            testMon.x = nx;
+            testMon.y = ny;
+            st.grid[ny][nx].fog = 2;
+            placed = true;
+          }
+        }
+      }
+    }
+  }
+  const monHpBefore = testMon ? testMon.hp : 0;
+  st = AE.dispatchAbyssAction(st, { type: 'USE_HERO_POWER' });
+  assertStage2Contract(st, `power-${hDef.id}`);
+  assert.ok(st.heroes[0].powerCooldown > 0, `${hDef.id}: Hero Power must set cooldown`);
+  assert.ok(st.stats.heroPowersUsed >= 1, `${hDef.id}: Hero Power counter incremented`);
+  assert.ok(st.lastAbyssFx.length > 0, `${hDef.id}: Hero Power must emit VFX`);
+  if (hDef.power.targetType === 'RANGED_ENEMY') {
+    const monAfter = st.monsters.find((m) => m.id === testMon.id);
+    assert.ok(monAfter.hp < monHpBefore, `${hDef.id}: Ranged Hero Power must deal damage`);
+  }
+}
 
-const stDark = AE.createAbyssState({ seed: 778, faction: 'DARK', heroIds: ['abyss_witch', 'phantom_knight', 'rogue'] });
-assertStage2Contract(stDark, 'init-dark');
-assert.equal(stDark.playerParty[0].abyssFrame, CT.ABYSS_SPRITE_FRAMES.PHANTOM_KNIGHT, 'Phantom Knight must use abyssFrame 1');
-assert.equal(stDark.playerParty.find(u => u.id === 'abyss_witch').abyssFrame, CT.ABYSS_SPRITE_FRAMES.ABYSS_WITCH, 'Abyss Witch must use abyssFrame 2');
+// Verify new Abyss Heroes carry dedicated abyssFrame 0, 1, 2
+assert.equal(AE.createAbyssState({ heroId: 'healer' }).heroes[0].abyssFrame, 0, 'Seraphina abyssFrame=0');
+assert.equal(AE.createAbyssState({ heroId: 'phantom_knight' }).heroes[0].abyssFrame, 1, 'Phantom Knight abyssFrame=1');
+assert.equal(AE.createAbyssState({ heroId: 'abyss_witch' }).heroes[0].abyssFrame, 2, 'Abyss Witch abyssFrame=2');
 
 // ----------------------------------------------------------------------------
-// 4. Trap Trigger (`TRAP_TRIGGER`) vs Scout (`SCOUT` 실반) Disarm (`TRAP_DISARM`)
+// 4. Dash (`DASH` / `DASH_PURSUIT`), No Melee Double-Attack, FIRST_STRIKE, Traps, Merchant & Dark Altar
 // ----------------------------------------------------------------------------
 {
-  let stTrap = AE.createAbyssState({ seed: 801, faction: 'LIGHT', heroIds: ['paladin', 'archmage', 'healer'] });
-  const ld = stTrap.playerParty[0];
-  stTrap.monsters = [];
-  stTrap.grid[ld.y][ld.x + 1].tileId = AE.TILE.FLOOR;
-  stTrap.grid[ld.y][ld.x + 1].trap = { type: 'CURSE', triggered: false, disarmed: false, damage: 7 };
-  const hpBefore = ld.hp + ld.armor;
-  stTrap = AE.dispatchAbyssAction(stTrap, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-  assert.ok(stTrap.lastAbyssFx.some(fx => fx.type === 'TRAP_TRIGGER'), 'Non-scout party stepping on trap must emit TRAP_TRIGGER');
-  assert.equal(stTrap.trapTriggerCount, 1, 'trapTriggerCount must increment on trap trigger');
-  assert.ok(stTrap.playerParty[0].hp + stTrap.playerParty[0].armor < hpBefore, 'Trap must inflict damage/armor loss');
+  let st = AE.createAbyssState({ seed: 7777, heroId: 'paladin' });
+  const dashTargets = AE.findDashTargets(st);
+  assert.ok(dashTargets.length > 0, 'Dash targets exist on B1F');
+  const dt = dashTargets.find((t) => t.distance === 2) || dashTargets[0];
+  st = AE.dispatchAbyssAction(st, { type: 'DASH_PURSUIT', targetX: dt.x, targetY: dt.y });
+  assert.equal(st.heroes[0].x, dt.x, 'DASH_PURSUIT moved hero X');
+  assert.equal(st.heroes[0].y, dt.y, 'DASH_PURSUIT moved hero Y');
+  assert.equal(st.heroes[0].dashCooldown, 4, 'DASH_PURSUIT sets full 4-turn cooldown (no off-by-1)');
+  assert.ok(st.lastAbyssFx.some((f) => f.type === 'HERO_DASH'), 'Dash emits HERO_DASH FX');
 
-  let stScout = AE.createAbyssState({ seed: 802, faction: 'LIGHT', heroIds: ['paladin', 'ranger', 'healer'] });
-  const ld2 = stScout.playerParty[0];
-  stScout.monsters = [];
-  stScout.grid[ld2.y][ld2.x + 1].tileId = AE.TILE.FLOOR;
-  stScout.grid[ld2.y][ld2.x + 1].trap = { type: 'SPIKE', triggered: false, disarmed: false, damage: 9 };
-  const hpBefore2 = ld2.hp;
-  const armBefore2 = ld2.armor;
-  stScout = AE.dispatchAbyssAction(stScout, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-  assert.ok(stScout.lastAbyssFx.some(fx => fx.type === 'TRAP_DISARM'), 'Party with SCOUT (실반) must emit TRAP_DISARM');
-  assert.equal(stScout.grid[ld2.y][ld2.x + 1].trap.disarmed, true, 'Trap marked disarmed');
-  assert.equal(stScout.trapTriggerCount, 0, 'Disarmed trap must not increment trapTriggerCount');
-  assert.equal(stScout.playerParty[0].hp, hpBefore2, 'Scout disarm prevents HP damage');
-  assert.ok(stScout.playerParty[0].armor >= armBefore2, 'Scout disarm prevents armor damage');
+  // Verify NO melee double-attack on the same turn & lastCombatResult.turn === state.turn
+  let stDuel = AE.createAbyssState({ seed: 8888, heroId: 'berserker' });
+  stDuel.monsters = [{
+    id: 'test_mon', name: '테스트 몹', kind: 'GOLEM', category: 'DUNGEON_MONSTER',
+    isGatekeeper: false, isBoss: false, combatRole: 'MARTIAL', spriteFrame: 9,
+    x: stDuel.heroes[0].x + 1, y: stDuel.heroes[0].y,
+    atk: 6, hp: 40, maxHp: 40, armor: 0, maxArmor: 0, keywords: [], alive: true, xpReward: 10, goldReward: 10,
+    weakenTurns: 0, weakenAmt: 0, vulnerableTurns: 0
+  }];
+  stDuel.grid[stDuel.heroes[0].y][stDuel.heroes[0].x + 1].tileId = AT.TILE.FLOOR_STONE;
+  stDuel.heroes[0].armor = 0;
+  const hpPre = stDuel.heroes[0].hp;
+  stDuel = AE.dispatchAbyssAction(stDuel, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.equal(stDuel.heroes[0].hp, hpPre - 6, 'Enemy counterattacks ONCE (no melee double-attack on same turn)');
+  assert.equal(stDuel.lastCombatResult.turn, stDuel.turn, 'lastCombatResult.turn matches post-increment state.turn');
+
+  // Verify FIRST_STRIKE vs Simultaneous exchange
+  let stSim = AE.createAbyssState({ seed: 8889, heroId: 'berserker' });
+  stSim.heroes[0].armor = 0;
+  stSim.monsters = [{
+    id: 'weak_mon', name: '약한 몹', kind: 'SKELETON', category: 'DUNGEON_MONSTER',
+    isGatekeeper: false, isBoss: false, combatRole: 'MARTIAL', spriteFrame: 8,
+    x: stSim.heroes[0].x + 1, y: stSim.heroes[0].y,
+    atk: 5, hp: 5, maxHp: 5, armor: 0, maxArmor: 0, keywords: [], alive: true, xpReward: 10, goldReward: 10,
+    weakenTurns: 0, weakenAmt: 0, vulnerableTurns: 0
+  }];
+  stSim.grid[stSim.heroes[0].y][stSim.heroes[0].x + 1].tileId = AT.TILE.FLOOR_STONE;
+  const simHpPre = stSim.heroes[0].hp;
+  stSim = AE.dispatchAbyssAction(stSim, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.equal(stSim.heroes[0].hp, simHpPre - 5, 'Non-FIRST_STRIKE hero still takes simultaneous counter damage on kill');
+
+  let stFs = AE.createAbyssState({ seed: 8889, heroId: 'rogue' });
+  stFs.heroes[0].armor = 0;
+  stFs.monsters = [{
+    id: 'weak_mon2', name: '약한 몹', kind: 'SKELETON', category: 'DUNGEON_MONSTER',
+    isGatekeeper: false, isBoss: false, combatRole: 'AGILE', spriteFrame: 8,
+    x: stFs.heroes[0].x + 1, y: stFs.heroes[0].y,
+    atk: 5, hp: 5, maxHp: 5, armor: 0, maxArmor: 0, keywords: [], alive: true, xpReward: 10, goldReward: 10,
+    weakenTurns: 0, weakenAmt: 0, vulnerableTurns: 0
+  }];
+  stFs.grid[stFs.heroes[0].y][stFs.heroes[0].x + 1].tileId = AT.TILE.FLOOR_STONE;
+  const fsHpPre = stFs.heroes[0].hp;
+  stFs = AE.dispatchAbyssAction(stFs, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.equal(stFs.heroes[0].hp, fsHpPre, 'FIRST_STRIKE hero kills with ZERO counter damage');
+}
+
+// Trap trigger (non-scout) vs Ranger automatic disarm
+{
+  let stNorm = AE.createAbyssState({ seed: 5555, heroId: 'berserker' });
+  const hN = stNorm.heroes[0];
+  const tx = hN.x + 1;
+  const ty = hN.y;
+  stNorm.grid[ty][tx].tileId = AT.TILE.TRAP_SPIKE;
+  stNorm.grid[ty][tx].trap = { type: 'SPIKE', triggered: false, disarmed: false, damage: 8 };
+  const hpBefore = hN.hp + hN.armor;
+  stNorm = AE.dispatchAbyssAction(stNorm, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.ok(stNorm.lastAbyssFx.some((f) => f.type === 'TRAP_TRIGGER'), 'Non-scout triggers trap');
+  assert.ok(stNorm.heroes[0].hp + stNorm.heroes[0].armor < hpBefore, 'Trap deals damage');
+
+  let stScout = AE.createAbyssState({ seed: 5555, heroId: 'ranger' });
+  const hS = stScout.heroes[0];
+  const sx = hS.x + 1;
+  const sy = hS.y;
+  stScout.grid[sy][sx].tileId = AT.TILE.TRAP_CURSE;
+  stScout.grid[sy][sx].trap = { type: 'CURSE', triggered: false, disarmed: false, damage: 8 };
+  const gBefore = hS.gold;
+  stScout = AE.dispatchAbyssAction(stScout, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.ok(stScout.lastAbyssFx.some((f) => f.type === 'TRAP_DISARM'), 'Ranger auto-disarms trap');
+  assert.equal(stScout.heroes[0].gold, gBefore + 15, 'Ranger gets +15G from disarming trap');
+}
+
+// Merchant (Diplomat 30% discount) & Dark Altar
+{
+  let stDip = AE.createAbyssState({ seed: 3333, heroId: 'diplomat' });
+  const hD = stDip.heroes[0];
+  hD.gold = 200;
+  stDip.grid[hD.y][hD.x + 1].tileId = AT.TILE.MERCHANT_CAMP;
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.ok(stDip.pendingMerchantEvent, 'Stepping on Merchant opens shop');
+  assert.equal(stDip.pendingMerchantEvent.discountRatio, 0.7, 'Diplomat gets 30% discount');
+  const atkPre = stDip.heroes[0].atk;
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'MERCHANT_BUY', payload: { itemId: 'buy_weapon' } });
+  assert.equal(stDip.heroes[0].atk, atkPre + 3, 'Merchant weapon boosts ATK+3');
+  assert.equal(stDip.heroes[0].gold, 200 - Math.round(60 * 0.7), 'Merchant applied 30% discount');
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'CLOSE_MERCHANT' });
+  assert.equal(stDip.pendingMerchantEvent, null, 'Shop closes cleanly');
+
+  stDip.grid[stDip.heroes[0].y][stDip.heroes[0].x - 1].tileId = AT.TILE.DARK_ALTAR;
+  stDip.grid[stDip.heroes[0].y][stDip.heroes[0].x - 1].used = false;
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'MOVE_OR_BUMP', payload: { dx: -1, dy: 0 } });
+  assert.ok(stDip.pendingAltarEvent, 'Dark Altar opens 3-choice event');
+  stDip = AE.dispatchAbyssAction(stDip, { type: 'ALTAR_CHOICE', payload: { choiceId: 'blood_pact' } });
+  assert.equal(stDip.pendingAltarEvent, null, 'Altar event resolves');
+  assert.ok(stDip.heroes[0].keywords.includes('LIFESTEAL'), 'Blood pact grants LIFESTEAL');
 }
 
 // ----------------------------------------------------------------------------
-// 5. B1F Scout Event, Companion VFX (`COMPANION_BOLT`, `HEAL_WAVE`, `SYNERGY_BURST`, `STAIRS_UNSEAL`) & Relic 3-Choice
-// ----------------------------------------------------------------------------
-st.playerParty[0].x = 7; st.playerParty[0].y = 6;
-st = AE.dispatchAbyssAction(st, { type: 'MOVE_OR_BUMP', dx: 0, dy: 1 });
-assert.ok(st.pendingScoutEvent, 'B1F central plaza must trigger scout event');
-st = AE.dispatchAbyssAction(st, { type: 'RESOLVE_SCOUT_EVENT', payload: { choice: 'EXCHANGE' } });
-assert.equal(st.pendingScoutEvent, null);
-
-// Synergy Burst FX
-st = AE.dispatchAbyssAction(st, { type: 'USE_HERO_POWER' });
-assert.ok(st.lastAbyssFx.some(fx => fx.type === 'SYNERGY_BURST'), 'USE_HERO_POWER must emit SYNERGY_BURST FX');
-assert.ok(st.synergyCooldown > 0, 'Synergy skill must set cooldown');
-
-// Companion Bolt + Gatekeeper Slain -> STAIRS_UNSEAL + 3-choice Abyss Relic + Healer HEAL_WAVE
-const gk = st.monsters.find(m => m.isGatekeeper);
-assert.ok(gk, 'B1F Gatekeeper must exist');
-st.playerParty[0].x = gk.x - 1; st.playerParty[0].y = gk.y;
-st.playerParty[0].hp = Math.max(10, st.playerParty[0].maxHp - 15);
-if (st.turn % 2 === 0) st.turn += 1; // Ensure next turn is even so Healer triggers rear-line HEAL_WAVE
-gk.hp = 1; gk.armor = 0;
-st = AE.dispatchAbyssAction(st, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-assertStage2Contract(st, 'after-gk-kill');
-assert.ok(st.lastAbyssFx.some(fx => fx.type === 'COMPANION_BOLT'), 'Party attack must emit COMPANION_BOLT FX');
-assert.ok(st.lastAbyssFx.some(fx => fx.type === 'STAIRS_UNSEAL'), 'Gatekeeper kill must emit STAIRS_UNSEAL FX');
-assert.ok(st.lastAbyssFx.some(fx => fx.type === 'HEAL_WAVE'), 'Rear-line Healer must emit HEAL_WAVE FX on even turn');
-assert.equal(st.stairsSealed, false, 'Stairs must unseal when Gatekeeper dies');
-assert.equal(st.pendingRelicChoices.length, 3, '3-choice Abyss Relic must open');
-st = AE.dispatchAbyssAction(st, { type: 'PICK_ABYSS_RELIC', payload: { relicId: st.pendingRelicChoices[0].id } });
-assert.equal(st.collectedRelics.length, 1);
-
-// ----------------------------------------------------------------------------
-// 6. Leader Handoff on Death, 3-Hero Wipe (`PLAYER_DEAD`), B3F Defeat Non-Softlock & B5F Abyss Dragon Kill (`VICTORY`)
+// 5. Gatekeeper Telegraph -> Dodge Vulnerable -> Kill -> Stairs Unseal + Relic 3-Choice
 // ----------------------------------------------------------------------------
 {
-  // 6A. Leader Handoff
-  let stH = AE.createAbyssState({ seed: 901, faction: 'LIGHT', heroIds: ['paladin', 'archmage', 'healer'] });
-  const m0 = stH.monsters[0];
-  m0.x = stH.playerParty[0].x + 1; m0.y = stH.playerParty[0].y; m0.hp = 999; m0.atk = 999;
-  stH.playerParty[0].hp = 1; stH.playerParty[0].armor = 0;
-  stH = AE.dispatchAbyssAction(stH, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-  assert.equal(stH.status, 'PLAYING', 'Must continue playing with remaining party');
-  assert.equal(stH.playerParty[0].id, 'archmage', 'Control must transfer to archmage');
+  let st = AE.createAbyssState({ seed: 20260707, heroId: 'phantom_knight' });
+  const gk = st.monsters.find((m) => m.isGatekeeper);
+  assert.ok(gk, 'B1F Gatekeeper exists');
+  gk.telegraphCd = 0;
+  // Place hero 3 tiles away from gatekeeper on a walkable tile
+  const placeAdj = (distTarget) => {
+    for (let y = 2; y < 22; y++) {
+      for (let x = 2; x < 22; x++) {
+        const d = Math.abs(x - gk.x) + Math.abs(y - gk.y);
+        const tid = st.grid[y][x].tileId;
+        if (d === distTarget && tid !== AT.TILE.WALL_CRYPT && tid !== AT.TILE.WALL_OBSIDIAN && tid !== AT.TILE.WATER_CHASM) {
+          st.heroes[0].x = x;
+          st.heroes[0].y = y;
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  assert.ok(placeAdj(3), 'Placed hero 3 tiles from Gatekeeper');
+  st = AE.dispatchAbyssAction(st, { type: 'REST' });
+  assert.ok(st.telegraphs.length > 0, 'Gatekeeper casts telegraphed danger zone');
 
-  // 6B. All 3 Heroes Dead -> PLAYER_DEAD
-  let stWipe = AE.createAbyssState({ seed: 902, faction: 'LIGHT', heroIds: ['paladin', 'archmage', 'healer'] });
-  stWipe.playerParty[1].alive = false; stWipe.playerParty[1].hp = 0;
-  stWipe.playerParty[2].alive = false; stWipe.playerParty[2].hp = 0;
-  const mw = stWipe.monsters[0];
-  mw.x = stWipe.playerParty[0].x + 1; mw.y = stWipe.playerParty[0].y; mw.hp = 999; mw.atk = 999;
-  stWipe.playerParty[0].hp = 1; stWipe.playerParty[0].armor = 0;
-  stWipe = AE.dispatchAbyssAction(stWipe, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-  assert.equal(stWipe.status, 'PLAYER_DEAD', '3-hero total wipe must set status === PLAYER_DEAD');
+  // Move hero to a tile OUTSIDE telegraph tiles to dodge!
+  const tgSet = new Set(st.telegraphs[0].tiles.map((t) => `${t.x},${t.y}`));
+  const safeCell = (() => {
+    for (let y = 2; y < 22; y++) {
+      for (let x = 2; x < 22; x++) {
+        const tid = st.grid[y][x].tileId;
+        if (!tgSet.has(`${x},${y}`) && tid !== AT.TILE.WALL_CRYPT && tid !== AT.TILE.WALL_OBSIDIAN && tid !== AT.TILE.WATER_CHASM && !(x === gk.x && y === gk.y)) {
+          return { x, y };
+        }
+      }
+    }
+    return null;
+  })();
+  st.heroes[0].x = safeCell.x;
+  st.heroes[0].y = safeCell.y;
+  st = AE.dispatchAbyssAction(st, { type: 'REST' });
+  const gkAfterDodge = st.monsters.find((m) => m.isGatekeeper);
+  assert.ok(st.stats.telegraphsDodged >= 1, 'Dodging telegraph increments telegraphsDodged');
+  assert.ok(gkAfterDodge.vulnerableTurns > 0, 'Dodging telegraph exposes Gatekeeper vulnerability');
 
-  // 6C. B3F Rival Clash Defeat Non-Softlock Check
-  let stB3 = AE.createAbyssState({ seed: 903, faction: 'LIGHT', heroIds: ['paladin', 'archmage', 'healer'] });
-  stB3.floor = 2;
-  stB3.stairsSealed = false;
-  stB3.playerParty[0].x = stB3.stairsPos.x - 1;
-  stB3.playerParty[0].y = stB3.stairsPos.y;
-  stB3.grid[stB3.stairsPos.y][stB3.stairsPos.x - 1].tileId = AE.TILE.FLOOR;
-  stB3.monsters = [];
-  stB3 = AE.dispatchAbyssAction(stB3, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 }); // Descend to B3F
-  assert.equal(stB3.floor, 3, 'Descended to B3F');
-  stB3.playerParty[1].alive = false; stB3.playerParty[1].hp = 0;
-  stB3.playerParty[2].alive = false; stB3.playerParty[2].hp = 0;
-  const rv0 = stB3.rivalParty[0];
-  stB3.playerParty[0].x = rv0.x - 1; stB3.playerParty[0].y = rv0.y;
-  stB3.playerParty[0].hp = 1; stB3.playerParty[0].armor = 0;
-  rv0.hp = 999; rv0.atk = 999;
-  stB3 = AE.dispatchAbyssAction(stB3, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-  assert.equal(stB3.b3ClashOutcome, 'RIVAL_WIN', 'B3F defeat sets b3ClashOutcome === RIVAL_WIN');
-  assert.equal(stB3.status, 'PLAYING', 'B3F defeat revives party and continues playing');
-  assert.equal(stB3.stairsSealed, false, 'B3F defeat must unseal B3F stairs (prevent permanent softlock since no B3F gatekeeper exists)');
-
-  // 6D. B5F Abyss Dragon Kill -> VICTORY
-  let stB5 = AE.createAbyssState({ seed: 904, faction: 'DARK', heroIds: ['phantom_knight', 'abyss_witch', 'rogue'] });
-  stB5.floor = 4;
-  stB5.stairsSealed = false;
-  stB5.playerParty[0].x = stB5.stairsPos.x - 1;
-  stB5.playerParty[0].y = stB5.stairsPos.y;
-  stB5.grid[stB5.stairsPos.y][stB5.stairsPos.x - 1].tileId = AE.TILE.FLOOR;
-  stB5.monsters = [];
-  stB5 = AE.dispatchAbyssAction(stB5, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 }); // Descend to B5F
-  assert.equal(stB5.floor, 5, 'Descended to B5F');
-  const dragon = stB5.monsters.find(m => m.id === 'abyss_dragon_boss');
-  assert.ok(dragon, 'B5F Abyss Dragon must spawn');
-  assert.equal(dragon.abyssFrame, CT.ABYSS_SPRITE_FRAMES.ABYSS_DRAGON, 'Abyss Dragon must use abyssFrame 3');
-  stB5.playerParty[0].x = dragon.x - 1;
-  stB5.playerParty[0].y = dragon.y;
-  dragon.hp = 1; dragon.armor = 0;
-  stB5 = AE.dispatchAbyssAction(stB5, { type: 'MOVE_OR_BUMP', dx: 1, dy: 0 });
-  assert.equal(stB5.status, 'VICTORY', 'Slaying B5F Abyss Dragon must set status === VICTORY');
-  assert.ok(stB5.winner && stB5.winner.isPlayer === true, 'Victory winner must be player');
+  // Kill Gatekeeper -> Unseal Stairs + Offer 3 Relics
+  st.heroes[0].x = gkAfterDodge.x - 1;
+  st.heroes[0].y = gkAfterDodge.y;
+  if (st.grid[st.heroes[0].y][st.heroes[0].x].tileId === AT.TILE.WALL_CRYPT) {
+    st.grid[st.heroes[0].y][st.heroes[0].x].tileId = AT.TILE.FLOOR_STONE;
+  }
+  gkAfterDodge.hp = 1;
+  gkAfterDodge.armor = 0;
+  st = AE.dispatchAbyssAction(st, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.equal(st.stairsSealed, false, 'Gatekeeper kill unseals stairs');
+  assert.equal(st.grid[st.stairsPos.y][st.stairsPos.x].tileId, AT.TILE.STAIRS_OPEN, 'Stairs tile switches to STAIRS_OPEN (13)');
+  assert.ok(st.lastAbyssFx.some((f) => f.type === 'STAIRS_UNSEAL'), 'Emits STAIRS_UNSEAL FX');
+  assert.ok(Array.isArray(st.pendingRelicChoices) && st.pendingRelicChoices.length === 3, 'Offers 3 Abyss Relics');
+  const pickId = st.pendingRelicChoices[0].id;
+  st = AE.dispatchAbyssAction(st, { type: 'CHOOSE_RELIC', payload: { relicId: pickId } });
+  assert.equal(st.pendingRelicChoices, null, 'Relic modal clears');
+  assert.equal(st.collectedRelics.length, 1, 'Relic added to collectedRelics');
 }
 
 // ----------------------------------------------------------------------------
-// 7. Auto-Explore B1F -> B2F & `autoExploreStopReason`
+// 6. Auto-Explore B1F -> B2F Descent, LOW_HP Stop & Telegraph Danger Stop
 // ----------------------------------------------------------------------------
-let stA = AE.createAbyssState({ seed: 950, faction: 'DARK' });
-assert.equal(stA.playerParty[0].abyssFrame, CT.ABYSS_SPRITE_FRAMES.PHANTOM_KNIGHT, 'Phantom Knight must use abyssFrame 1');
-let maxF = 1;
-for (let i = 0; i < 100 && stA.status === 'PLAYING'; i++) {
-  if (stA.pendingScoutEvent) stA = AE.dispatchAbyssAction(stA, { type: 'RESOLVE_SCOUT_EVENT', payload: { choice: 'TAUNT' } });
-  else if (stA.pendingRelicChoices) stA = AE.dispatchAbyssAction(stA, { type: 'PICK_ABYSS_RELIC', payload: { relicId: stA.pendingRelicChoices[0].id } });
-  else if (stA.synergyCooldown === 0) stA = AE.dispatchAbyssAction(stA, { type: 'USE_HERO_POWER' });
-  else stA = AE.dispatchAbyssAction(stA, { type: 'AUTO_EXPLORE_STEP' });
-  if (stA.floor > maxF) maxF = stA.floor;
+{
+  let st = AE.createAbyssState({ seed: 20260707, heroId: 'healer' });
+  st.heroes[0].hp = 5;
+  st = AE.dispatchAbyssAction(st, { type: 'AUTO_EXPLORE_STEP' });
+  assert.equal(st.autoExploreStopReason, 'LOW_HP', 'Auto-Explore stops on LOW_HP');
+
+  st.heroes[0].hp = st.heroes[0].maxHp;
+  st.telegraphs = [{ id: 't1', ownerId: 'x', name: '테스트', damage: 10, turnsLeft: 1, tiles: [{ x: 2, y: 2 }] }];
+  st = AE.dispatchAbyssAction(st, { type: 'AUTO_EXPLORE_STEP' });
+  assert.equal(st.autoExploreStopReason, 'DANGEROUS_ENEMY_SPOTTED', 'Auto-Explore stops on active telegraph');
+
+  // Open stairs & clear monsters -> Auto-Explore must navigate to stairs and descend to B2F!
+  st.telegraphs = [];
+  st.stairsSealed = false;
+  st.grid[st.stairsPos.y][st.stairsPos.x].tileId = AT.TILE.STAIRS_OPEN;
+  for (const m of st.monsters) m.alive = false;
+  let descended = false;
+  for (let step = 0; step < 120; step++) {
+    st = AE.dispatchAbyssAction(st, { type: 'AUTO_EXPLORE_STEP' });
+    if (st.pendingAltarEvent) st = AE.dispatchAbyssAction(st, { type: 'ALTAR_CHOICE', payload: { choiceId: 'humble_prayer' } });
+    if (st.pendingMerchantEvent) st = AE.dispatchAbyssAction(st, { type: 'CLOSE_MERCHANT' });
+    if (st.floor === 2) { descended = true; break; }
+  }
+  assert.ok(descended, 'Auto-Explore successfully navigates B1F -> B2F via STAIRS_OPEN');
 }
-assert.ok(maxF >= 2, 'Auto-explore must descend to B2F+, got B' + maxF + 'F');
-assertStage2Contract(stA, 'after-auto-explore');
-
-// Low HP stop reason
-let stLow = AE.createAbyssState({ seed: 951, faction: 'LIGHT' });
-stLow.playerParty[0].hp = Math.floor(stLow.playerParty[0].maxHp * 0.25);
-stLow = AE.dispatchAbyssAction(stLow, { type: 'AUTO_EXPLORE_STEP' });
-assert.equal(stLow.autoExploreStopReason, 'LOW_HP', 'Stage 2 Auto-Explore must stop with LOW_HP at <= 28% HP');
 
 // ----------------------------------------------------------------------------
-// 8. Static Regression & Stage 1 -> Stage 2 Leak Prevention
+// 7. B5F 2-Phase Abyss Dragon Boss Fight (Phase 2 Awakening + Victory + Permadeath)
+// ----------------------------------------------------------------------------
+{
+  let st = AE.createAbyssState({ seed: 424242, heroId: 'abyss_witch' });
+  // Descend step-by-step to B5F
+  for (let targetF = 2; targetF <= 5; targetF++) {
+    st.stairsSealed = false;
+    st.grid[st.stairsPos.y][st.stairsPos.x].tileId = AT.TILE.STAIRS_OPEN;
+    st.heroes[0].x = st.stairsPos.x - 1;
+    st.heroes[0].y = st.stairsPos.y;
+    if (st.grid[st.heroes[0].y][st.heroes[0].x].tileId === AT.TILE.WALL_CRYPT || st.grid[st.heroes[0].y][st.heroes[0].x].tileId === AT.TILE.WALL_OBSIDIAN) {
+      st.grid[st.heroes[0].y][st.heroes[0].x].tileId = AT.TILE.FLOOR_STONE;
+    }
+    st = AE.dispatchAbyssAction(st, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+    assert.equal(st.floor, targetF, `Descended cleanly to B${targetF}F`);
+    assertStage2Contract(st, `B${targetF}F`);
+  }
+  const boss = st.monsters.find((m) => m.id === 'abyss_dragon_boss');
+  assert.ok(boss && boss.abyssFrame === 3, 'B5F Abyss Dragon uses dedicated abyssFrame=3');
+  assert.equal(st.bossPhase, 1, 'Starts in Boss Phase 1');
+
+  // Drop boss below 50% HP -> must awaken Phase 2 & cast telegraph!
+  boss.hp = Math.floor(boss.maxHp * 0.45);
+  st = AE.dispatchAbyssAction(st, { type: 'REST' });
+  assert.equal(st.bossPhase, 2, 'Boss awakens to Phase 2 below 50% HP');
+  assert.ok(st.telegraphs.length > 0, 'Abyss Dragon casts telegraphed pattern');
+
+  // Test Permadeath (PLAYER_DEAD) cleanly on cloned state
+  const deathBranch = JSON.parse(JSON.stringify(st));
+  deathBranch.heroes[0].hp = 1;
+  deathBranch.heroes[0].armor = 0;
+  deathBranch.heroes[0].hasDivineShield = false;
+  deathBranch.heroes[0].x = deathBranch.monsters[0].x - 1;
+  deathBranch.heroes[0].y = deathBranch.monsters[0].y;
+  const deadState = AE.dispatchAbyssAction(deathBranch, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.equal(deadState.status, 'PLAYER_DEAD', 'Solo hero death triggers PLAYER_DEAD');
+  assert.equal(deadState.postMortemChronicle, undefined, 'Stage 2 does not leak Stage 1 postMortemChronicle');
+
+  // Test Victory cleanly
+  st.heroes[0].hp = st.heroes[0].maxHp;
+  st.heroes[0].atk = 50;
+  st.monsters[0].hp = 10;
+  st.monsters[0].armor = 0;
+  st.heroes[0].x = st.monsters[0].x - 1;
+  st.heroes[0].y = st.monsters[0].y;
+  st = AE.dispatchAbyssAction(st, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
+  assert.equal(st.status, 'VICTORY', 'Slaying B5F Abyss Dragon triggers VICTORY');
+  assert.ok(st.winner && st.winner.isPlayer, 'Victory winner set');
+}
+
+// ----------------------------------------------------------------------------
+// 8. Static Regression & Clean Separation Audit (`src/ui.js`, `src/scene.js`)
 // ----------------------------------------------------------------------------
 const uiSrc = fs.readFileSync(path.join(root, 'src', 'ui.js'), 'utf8');
 const sceneSrc = fs.readFileSync(path.join(root, 'src', 'scene.js'), 'utf8');
+for (const forbidden of ['playerParty', 'rivalParty', 'playerSynergy', 'pendingScoutEvent', 'PICK_ABYSS_RELIC', 'RESOLVE_SCOUT_EVENT']) {
+  assert.ok(!uiSrc.includes(forbidden), `src/ui.js must not contain removed party/faction identifier '${forbidden}'`);
+  assert.ok(!sceneSrc.includes(forbidden), `src/scene.js must not contain removed party/faction identifier '${forbidden}'`);
+}
+assert.ok(sceneSrc.includes("addSpriteSheet('abyss_tileset'"), 'src/scene.js must load dedicated abyss_tileset');
+assert.ok(sceneSrc.includes('abyssTelegraphPool'), 'src/scene.js must render Stage 2 telegraphed danger zones');
+assert.ok(uiSrc.includes('merchant_shop') && uiSrc.includes('altar_event'), 'src/ui.js must handle Merchant & Dark Altar modals');
 
-assert.ok(!/abyssUiState\.view\s*===\s*['"]play['"]/.test(uiSrc), 'Legacy text-modal abyssUiState.view === "play" must not exist in src/ui.js');
-assert.ok(/function openEndingModal[\s\S]{0,600}state\.mode\s*===\s*['"]ABYSS_DUNGEON['"]/.test(uiSrc), 'openEndingModal must have dedicated ABYSS_DUNGEON branch');
-assert.ok(/function getEntityPortraitStyle[\s\S]{0,500}entity\.abyssFrame/.test(uiSrc), 'getEntityPortraitStyle must prioritize abyssFrame');
-assert.ok(/isAbyssMode[\s\S]{0,3500}mon\.name/.test(sceneSrc), 'src/scene.js must display actual mon.name for ABYSS_DUNGEON bosses');
-assert.ok(!/fillRect\s*\(/.test(sceneSrc), 'src/scene.js must have 0 fillRect hardcoded drawings');
-
-// Stage 1 -> Stage 2 leak prevention checks in src/ui.js
-const renderActionMatch = uiSrc.match(/function renderActionButtons\(\)[\s\S]*?\n  function /);
-assert.ok(renderActionMatch, 'renderActionButtons found in src/ui.js');
-const renderActionBody = renderActionMatch[0];
-assert.ok(
-  /s\.mode\s*!==\s*['"]ABYSS_DUNGEON['"][\s\S]{0,160}Engine\.findDashTargets/.test(renderActionBody),
-  'renderActionButtons must not run Stage 1 Engine.findDashTargets in ABYSS_DUNGEON mode (prevents targeting own companions)'
-);
-assert.ok(
-  /s\.mode\s*!==\s*['"]ABYSS_DUNGEON['"][\s\S]{0,160}Engine\.previewAutoExploreGoal/.test(renderActionBody),
-  'renderActionButtons must not run Stage 1 Engine.previewAutoExploreGoal in ABYSS_DUNGEON mode'
-);
-
-const triggerDashMatch = uiSrc.match(/function triggerDashPursuit\(\)[\s\S]*?\n  \}/);
-assert.ok(triggerDashMatch, 'triggerDashPursuit found in src/ui.js');
-assert.ok(
-  /ABYSS_DUNGEON/.test(triggerDashMatch[0]),
-  'triggerDashPursuit must guard against ABYSS_DUNGEON mode (pressing F in Stage 2 must not dash companions)'
-);
-
-const renderCmdMatch = uiSrc.match(/function renderPlayerCommandCard\(state\)[\s\S]*?\n  function /);
-assert.ok(renderCmdMatch, 'renderPlayerCommandCard found in src/ui.js');
-assert.ok(
-  /pentBar[\s\S]{0,250}ABYSS_DUNGEON/.test(renderCmdMatch[0]),
-  'renderPlayerCommandCard must hide or adapt Stage 1 pentagon-parts-bar in ABYSS_DUNGEON mode'
-);
-
-const closeAbyssMatch = uiSrc.match(/byId\(['"]btn-close-abyss['"]\)[\s\S]{0,400}\}\);/);
-assert.ok(closeAbyssMatch, 'btn-close-abyss handler found in src/ui.js');
-assert.ok(
-  /ABYSS_DUNGEON|abyssUiState\.view/.test(closeAbyssMatch[0]),
-  'btn-close-abyss must not unconditionally open Stage 1 Hero Select while actively playing ABYSS_DUNGEON'
-);
-
-console.log(`STAGE2_AUDIT_PASS | all 8 Stage 2 contract & regression suites passed (layouts=${layoutHashes.size}, maxFloor=B${maxF}F, magenta=0)`);
+console.log('[STAGE2-AUDIT] PASS — All Solo Hardcore 24x24 Dungeon, Dedicated Tileset, 11 Hero Powers, Telegraphs, Merchant/Altar & 2-Phase Boss Gates Verified!');

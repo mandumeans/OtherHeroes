@@ -36,19 +36,42 @@
     ABYSS_DRAGON: 3
   });
 
+  var ABYSS_TILESET_FRAMES = Object.freeze({
+    WALL_CRYPT: 0,
+    WALL_OBSIDIAN: 1,
+    FLOOR_STONE: 2,
+    FLOOR_MOSS: 3,
+    FLOOR_LAVA: 4,
+    WATER_CHASM: 5,
+    TRAP_SPIKE: 6,
+    TRAP_CURSE: 7,
+    TREASURE_CHEST: 8,
+    HEALING_WELL: 9,
+    DARK_ALTAR: 10,
+    MERCHANT_CAMP: 11,
+    STAIRS_LOCKED: 12,
+    STAIRS_OPEN: 13,
+    FLOOR_LAIR: 14,
+    FLOOR_DEBRIS: 15
+  });
+
   var STAGE2_CONTRACT = Object.freeze({
     mode: GAME_MODES.ABYSS_DUNGEON,
-    mapWidth: 18,
-    mapHeight: 18,
+    variant: 'SOLO_HARDCORE',
+    mapWidth: 24,
+    mapHeight: 24,
     floors: 5,
-    partySize: 3,
+    partySize: 1,
     requiredFields: Object.freeze([
-      'mode', 'status', 'seed', 'turn', 'floor', 'width', 'height', 'grid',
+      'mode', 'variant', 'status', 'seed', 'turn', 'floor', 'width', 'height', 'grid',
       'heroes', 'monsters', 'cityStates', 'worldRelics', 'playerId',
-      'playerParty', 'rivalParty', 'stairsSealed', 'collectedRelics',
-      'pendingRelicChoices', 'pendingScoutEvent', 'autoExploreStopReason',
-      'lastCombatResult', 'lastAbyssFx', 'broadcasts'
+      'stairsSealed', 'stairsPos', 'collectedRelics',
+      'pendingRelicChoices', 'pendingAltarEvent', 'pendingMerchantEvent',
+      'telegraphs', 'bossPhase', 'autoExploreStopReason',
+      'lastCombatResult', 'lastAbyssFx', 'broadcasts', 'stats', 'winner'
     ]),
+    abyssTilesetTextureKey: 'abyss_tileset',
+    abyssTilesetFrames: ABYSS_TILESET_FRAMES,
     abyssSpriteTextureKey: 'abyss_sprites',
     abyssSpriteFrames: ABYSS_SPRITE_FRAMES
   });

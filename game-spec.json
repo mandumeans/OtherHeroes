@@ -1181,12 +1181,23 @@
   },
   "stage2Abyss": {
     "mode": "ABYSS_DUNGEON",
-    "mapWidth": 18,
-    "mapHeight": 18,
+    "variant": "SOLO_HARDCORE",
+    "mapWidth": 24,
+    "mapHeight": 24,
     "floors": 5,
-    "factions": ["LIGHT", "DARK"],
-    "partySize": 3,
-    "formationRule": "TANK_FRONT_DPS_MID_HEALER_REAR",
+    "partySize": 1,
+    "heroPoolSize": 11,
+    "tilesetBundle": {
+      "textureKey": "abyss_tileset",
+      "file": "assets/abyss_tileset_clean.png",
+      "bundle": "src/abyss-assets.js",
+      "imageWidth": 256,
+      "imageHeight": 256,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 4,
+      "rows": 4
+    },
     "spriteBundle": {
       "textureKey": "abyss_sprites",
       "file": "assets/abyss_sprites_clean.png",
@@ -1206,6 +1217,7 @@
     },
     "sharedStateContract": [
       "mode",
+      "variant",
       "status",
       "seed",
       "turn",
@@ -1218,27 +1230,32 @@
       "cityStates",
       "worldRelics",
       "playerId",
-      "playerParty",
-      "rivalParty",
       "stairsSealed",
+      "stairsPos",
       "collectedRelics",
       "pendingRelicChoices",
-      "pendingScoutEvent",
+      "pendingAltarEvent",
+      "pendingMerchantEvent",
+      "telegraphs",
+      "bossPhase",
       "autoExploreStopReason",
       "lastCombatResult",
       "lastAbyssFx",
       "broadcasts",
+      "stats",
       "winner"
     ],
-    "proceduralFeatures": {
-      "seedVariedFloorLayouts": true,
-      "trapTiles": true,
-      "scoutEvadesTraps": true,
-      "gatekeeperUnsealsStairs": true,
-      "relic3ChoiceOnGatekeeperOrB3Win": true,
-      "scoutEncounterFloors": [1, 2],
-      "companionCombatVfx": true,
-      "leaderHandoffOnDeath": true
+    "coreMechanics": {
+      "soloHardcoreNoPartyNoRivalAi": true,
+      "proceduralMultiRoomDungeon24x24": true,
+      "dedicated16BitDungeonTileset": true,
+      "all11HeroesActiveHeroPower": true,
+      "fourWayAffinityAndFourKeywords": true,
+      "dashTacticalMovement": true,
+      "trapsWithScoutDisarm": true,
+      "blackMarketMerchantAndDarkAltar": true,
+      "gatekeeperTelegraphAndRelic3Choice": true,
+      "abyssDragon2PhaseTelegraphBossFight": true
     }
   }
 }

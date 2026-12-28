@@ -1,13 +1,13 @@
 /**
- * Other Heroes (그 외의 영웅들) — Stage 2 Abyssal Dungeon Pure Engine (`src/abyss-engine.js`)
- * Contract-aligned with `src/types.js` (`GAME_MODES.ABYSS_DUNGEON`, `STAGE2_CONTRACT`).
- *  - Procedural varied 18x18 floors (B1F~B4F) with BFS-verified 100% connectivity
- *  - Floor-specific hazards (B1F pillars, B2F water channels, B3F lava fissures, B4F citadel)
- *  - Trap tiles (SPIKE / CURSE) with automatic SCOUT (실반) disarm & broadcast
- *  - 3-hero squad formation (Tank leads, Healer rear Slot 2) + leader handoff on death
- *  - Real-time `lastAbyssFx` VFX events (companion bolts, heal waves, synergy bursts,
- *    stairs unseal beams, trap trigger/disarm alerts)
- *  - B3F 3v3 Rival Faction Clash & B5F Abyss Dragon Allied Raid (Head vs Tail)
+ * Other Heroes (그 외의 영웅들) — Stage 2 Solo Hardcore Abyssal Dungeon Pure Engine (`src/abyss-engine.js`)
+ * Completely redesigned from scratch — ZERO party formation, ZERO fake rival AI.
+ * Pure deterministic 1-Hero Hardcore Multi-Floor Roguelike (B1F ~ B5F, 24x24):
+ *  - Procedural 7~9 room + loop-corridor dungeons with 100% BFS connectivity
+ *  - Dedicated 16-bit underground tileset (Crypt/Obsidian Walls, Stone/Moss/Lava/Lair Floors,
+ *    Water Chasm, Spike/Curse Traps, Treasure, Healing Well, Dark Altar, Black-Market Merchant, Stairs)
+ *  - All 11 Solo Heroes with REAL active Hero Powers + 4-Way Affinity + 4 Keywords + Dash ([F])
+ *  - Floor Gatekeepers (B1F~B4F) with telegraphed AoE patterns -> Stairs Unseal + 3-Choice Abyss Relic
+ *  - B5F 2-Phase Abyss Dragon Boss Fight with telegraphed Breath / Tail Sweep / Abyss Meteor & Dodge-Vulnerable windows
  * Zero-CORS UMD: Safe in Browser (`file://`) and Node.js (`require`).
  */
 (function (root, factory) {
@@ -24,31 +24,12 @@
 })(typeof globalThis !== 'undefined' ? globalThis : (typeof self !== 'undefined' ? self : this), function (root) {
   'use strict';
 
-  var MAP_W = 18;
-  var MAP_H = 18;
-
-  // Reuse tileset_clean frame IDs: 2=MOUNTAIN(Wall), 5=RUINS(Floor), 4=WATER, 3=WASTELAND(Lava), 6=SHRINE(Treasure), 7=HEALING_SPRING, 14=BOSS_DUNGEON(Stairs)
-  var TILE = Object.freeze({
-    WALL: 2,
-    FLOOR: 5,
-    WATER: 4,
-    LAVA: 3,
-    TREASURE: 6,
-    SPRING: 7,
-    STAIRS: 14
-  });
-
   function getCoreTypes() {
     if (root && root.OtherHeroesTypes) return root.OtherHeroesTypes;
     if (typeof require === 'function') {
       try { return require('./types.js'); } catch (e) { return null; }
     }
     return null;
-  }
-
-  function getAbyssMode() {
-    var CT = getCoreTypes();
-    return (CT && CT.GAME_MODES && CT.GAME_MODES.ABYSS_DUNGEON) ? CT.GAME_MODES.ABYSS_DUNGEON : 'ABYSS_DUNGEON';
   }
 
   function getAbyssTypes() {
@@ -58,6 +39,16 @@
     }
     return null;
   }
+
+  var AT_STATIC = getAbyssTypes();
+  var MAP_W = AT_STATIC ? AT_STATIC.MAP_WIDTH : 24;
+  var MAP_H = AT_STATIC ? AT_STATIC.MAP_HEIGHT : 24;
+  var TILE = AT_STATIC ? AT_STATIC.TILE : Object.freeze({
+    WALL_CRYPT: 0, WALL_OBSIDIAN: 1, FLOOR_STONE: 2, FLOOR_MOSS: 3,
+    FLOOR_LAVA: 4, WATER_CHASM: 5, TRAP_SPIKE: 6, TRAP_CURSE: 7,
+    TREASURE_CHEST: 8, HEALING_WELL: 9, DARK_ALTAR: 10, MERCHANT_CAMP: 11,
+    STAIRS_LOCKED: 12, STAIRS_OPEN: 13, FLOOR_LAIR: 14, FLOOR_DEBRIS: 15
+  });
 
   function clamp(v, min, max) {
     var n = Number(v);
@@ -73,89 +64,46 @@
     };
   }
 
-  function buildUnit(heroDef, x, y, isLeader) {
-    var AT = getAbyssTypes();
-    var combatRole = (AT && AT.ROLE_COMBAT_MAP && AT.ROLE_COMBAT_MAP[heroDef.role]) || 'GUARDIAN';
-    return {
-      id: heroDef.id,
-      classId: heroDef.id,
-      name: heroDef.name,
-      fullName: heroDef.name + ' (' + heroDef.title + ')',
-      className: heroDef.title,
-      role: heroDef.role,
-      icon: heroDef.icon,
-      spriteFrame: heroDef.spriteFrame,
-      abyssFrame: typeof heroDef.abyssFrame === 'number' ? heroDef.abyssFrame : undefined,
-      atk: heroDef.atk,
-      hp: heroDef.maxHp,
-      maxHp: heroDef.maxHp,
-      armor: heroDef.maxArmor,
-      maxArmor: heroDef.maxArmor,
-      x: x,
-      y: y,
-      alive: true,
-      isPlayer: Boolean(isLeader),
-      level: 1,
-      xp: 0,
-      gold: 80,
-      potions: 3,
-      maxPotions: 5,
-      notoriety: 0,
-      xpToNext: 50,
-      combatRole: combatRole,
-      heroPower: null,
-      heroPowerCooldown: 0,
-      powerCooldown: 0,
-      equipments: [],
-      spiritRelics: []
-    };
+  function isTilePassable(tileId) {
+    return tileId !== TILE.WALL_CRYPT && tileId !== TILE.WALL_OBSIDIAN && tileId !== TILE.WATER_CHASM;
   }
 
-  function isCellWalkable(grid, x, y) {
+  function inBounds(x, y) {
+    return x >= 0 && x < MAP_W && y >= 0 && y < MAP_H;
+  }
+
+  function isWalkable(state, x, y) {
     if (x < 1 || x >= MAP_W - 1 || y < 1 || y >= MAP_H - 1) return false;
-    return grid[y][x].tileId !== TILE.WALL;
+    return isTilePassable(state.grid[y][x].tileId);
   }
 
-  function carveRect(grid, x0, y0, w, h, tid) {
-    var tileId = tid !== undefined ? tid : TILE.FLOOR;
-    for (var yy = y0; yy < y0 + h; yy++) {
-      for (var xx = x0; xx < x0 + w; xx++) {
-        if (xx > 0 && xx < MAP_W - 1 && yy > 0 && yy < MAP_H - 1) {
-          grid[yy][xx].tileId = tileId;
-        }
-      }
+  function pushBroadcast(state, category, text) {
+    state.broadcasts.push({
+      id: 'ab_' + state.turn + '_' + state.broadcasts.length,
+      turn: state.turn,
+      category: category || 'BOSS_SLAIN',
+      text: text
+    });
+    if (state.broadcasts.length > 80) {
+      state.broadcasts = state.broadcasts.slice(state.broadcasts.length - 80);
     }
-  }
-
-  function carveCorridorL(grid, ax, ay, bx, by, width) {
-    var w = width || 1;
-    var x = ax;
-    var y = ay;
-    while (x !== bx) {
-      carveRect(grid, x, y, 1, w, TILE.FLOOR);
-      x += (bx > x ? 1 : -1);
-    }
-    while (y !== by) {
-      carveRect(grid, x, y, w, 1, TILE.FLOOR);
-      y += (by > y ? 1 : -1);
-    }
-    carveRect(grid, bx, by, 1, 1, TILE.FLOOR);
   }
 
   function bfsReachable(grid, start) {
     var visited = {};
     var queue = [{ x: start.x, y: start.y }];
-    visited[start.x + ',' + start.y] = true;
+    visited[start.x + ',' + start.y] = 0;
     var head = 0;
     var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
     while (head < queue.length) {
       var cur = queue[head++];
+      var curDist = visited[cur.x + ',' + cur.y];
       for (var d = 0; d < dirs.length; d++) {
         var nx = cur.x + dirs[d][0];
         var ny = cur.y + dirs[d][1];
         var key = nx + ',' + ny;
-        if (!visited[key] && isCellWalkable(grid, nx, ny)) {
-          visited[key] = true;
+        if (nx > 0 && nx < MAP_W - 1 && ny > 0 && ny < MAP_H - 1 && visited[key] === undefined && isTilePassable(grid[ny][nx].tileId)) {
+          visited[key] = curDist + 1;
           queue.push({ x: nx, y: ny });
         }
       }
@@ -163,508 +111,893 @@
     return visited;
   }
 
-  function placeFloorTraps(grid, floor, rng, forbiddenKeys) {
-    var count = 3 + Math.min(3, floor);
-    var candidates = [];
-    for (var y = 2; y < MAP_H - 2; y++) {
-      for (var x = 2; x < MAP_W - 2; x++) {
-        if (grid[y][x].tileId !== TILE.FLOOR) continue;
-        if (forbiddenKeys[x + ',' + y]) continue;
-        // Prefer corridors / doorways / outer room edges
-        var wallN = 0;
-        if (grid[y - 1][x].tileId === TILE.WALL) wallN++;
-        if (grid[y + 1][x].tileId === TILE.WALL) wallN++;
-        if (grid[y][x - 1].tileId === TILE.WALL) wallN++;
-        if (grid[y][x + 1].tileId === TILE.WALL) wallN++;
-        if (wallN >= 1 && wallN <= 2) {
-          candidates.push({ x: x, y: y, w: 2 });
-        } else if (wallN === 0) {
-          candidates.push({ x: x, y: y, w: 1 });
+  function carveRect(grid, x0, y0, w, h, tid) {
+    for (var yy = y0; yy < y0 + h; yy++) {
+      for (var xx = x0; xx < x0 + w; xx++) {
+        if (xx > 0 && xx < MAP_W - 1 && yy > 0 && yy < MAP_H - 1) {
+          grid[yy][xx].tileId = tid;
         }
       }
-    }
-
-    var placed = 0;
-    var used = {};
-    var guard = 0;
-    while (placed < count && candidates.length > 0 && guard < 100) {
-      guard++;
-      var idx = Math.floor(rng() * candidates.length);
-      var c = candidates.splice(idx, 1)[0];
-      var key = c.x + ',' + c.y;
-      if (used[key] || forbiddenKeys[key]) continue;
-      // Avoid clustering traps orthogonally next to each other
-      var adj = false;
-      for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-          if (used[(c.x + dx) + ',' + (c.y + dy)]) { adj = true; break; }
-        }
-      }
-      if (adj) continue;
-      used[key] = true;
-      var tType = (rng() < (floor >= 3 ? 0.52 : 0.35)) ? 'CURSE' : 'SPIKE';
-      grid[c.y][c.x].trap = {
-        type: tType,
-        triggered: false,
-        disarmed: false,
-        damage: 4 + floor * 2
-      };
-      placed++;
     }
   }
 
-  function generateFloorGrid(floor, rng) {
-    var grid = [];
-    for (var y = 0; y < MAP_H; y++) {
-      var row = [];
-      for (var x = 0; x < MAP_W; x++) {
-        row.push({ tileId: TILE.WALL, fog: 0, footprintTurn: 0, trap: null });
+  function carveCorridor(grid, ax, ay, bx, by, floorTile, horizFirst) {
+    var x = ax;
+    var y = ay;
+    if (horizFirst) {
+      while (x !== bx) {
+        if (x > 0 && x < MAP_W - 1 && y > 0 && y < MAP_H - 1) grid[y][x].tileId = floorTile;
+        x += (bx > x ? 1 : -1);
       }
-      grid.push(row);
+      while (y !== by) {
+        if (x > 0 && x < MAP_W - 1 && y > 0 && y < MAP_H - 1) grid[y][x].tileId = floorTile;
+        y += (by > y ? 1 : -1);
+      }
+    } else {
+      while (y !== by) {
+        if (x > 0 && x < MAP_W - 1 && y > 0 && y < MAP_H - 1) grid[y][x].tileId = floorTile;
+        y += (by > y ? 1 : -1);
+      }
+      while (x !== bx) {
+        if (x > 0 && x < MAP_W - 1 && y > 0 && y < MAP_H - 1) grid[y][x].tileId = floorTile;
+        x += (bx > x ? 1 : -1);
+      }
     }
+    if (bx > 0 && bx < MAP_W - 1 && by > 0 && by < MAP_H - 1) grid[by][bx].tileId = floorTile;
+  }
 
-    if (floor === 5) {
-      // B5F Grand Boss Arena (Abyss Dragon Lair)
-      carveRect(grid, 2, 2, 14, 14, TILE.FLOOR);
-      // Corner lava braziers / obsidian pillars for visual grandeur
-      grid[2][2].tileId = TILE.LAVA;
-      grid[2][15].tileId = TILE.LAVA;
-      grid[15][2].tileId = TILE.LAVA;
-      grid[15][15].tileId = TILE.LAVA;
-      grid[5][5].tileId = TILE.WALL;
-      grid[5][12].tileId = TILE.WALL;
-      grid[12][5].tileId = TILE.WALL;
-      grid[12][12].tileId = TILE.WALL;
-      grid[3][3].tileId = TILE.SPRING;
-      grid[14][14].tileId = TILE.SPRING;
-      return {
-        grid: grid,
-        spawn: { x: 4, y: 9 },
-        stairs: null,
-        plaza: { x: 9, y: 9 },
-        bossPos: { x: 9, y: 9 },
-        allySpawn: { x: 14, y: 9 },
-        treasure: null,
-        spring: { x: 3, y: 3 },
-        gatekeeperPos: null,
-        monsterSpots: []
-      };
-    }
+  // ============================================================================
+  // 1. PROCEDURAL 24x24 DUNGEON GENERATOR (B1F ~ B5F)
+  // ============================================================================
 
-    // Seed + floor varied 5-room procedural dungeon layout
+  function generateFloorGrid(floor, rng) {
+    var AT = getAbyssTypes();
+    var theme = AT.getFloorTheme(floor);
+    var wallTile = theme.wallTile;
+    var floorTile = theme.floorTile;
     var randInt = function (min, max) {
       return min + Math.floor(rng() * (max - min + 1));
     };
 
-    var tlW = randInt(4, 5);
-    var tlH = randInt(4, 5);
-    var tlX = randInt(1, 2);
-    var tlY = randInt(1, 2);
-
-    var trW = randInt(4, 5);
-    var trH = randInt(4, 5);
-    var trX = randInt(11, MAP_W - 1 - trW);
-    var trY = randInt(1, 2);
-
-    var blW = randInt(4, 5);
-    var blH = randInt(4, 5);
-    var blX = randInt(1, 2);
-    var blY = randInt(11, MAP_H - 1 - blH);
-
-    var brW = randInt(4, 5);
-    var brH = randInt(4, 5);
-    var brX = randInt(11, MAP_W - 1 - brW);
-    var brY = randInt(11, MAP_H - 1 - brH);
-
-    // Keep Central Plaza overlapping (7..10, 7..10) so scout event & B3F clash stay consistent
-    var pzX = randInt(6, 7);
-    var pzY = randInt(6, 7);
-    var pzW = randInt(5, 6);
-    var pzH = randInt(5, 6);
-    if (pzX + pzW < 11) pzW = 11 - pzX;
-    if (pzY + pzH < 11) pzH = 11 - pzY;
-
-    carveRect(grid, tlX, tlY, tlW, tlH, TILE.FLOOR);
-    carveRect(grid, trX, trY, trW, trH, TILE.FLOOR);
-    carveRect(grid, pzX, pzY, pzW, pzH, TILE.FLOOR);
-    carveRect(grid, blX, blY, blW, blH, TILE.FLOOR);
-    carveRect(grid, brX, brY, brW, brH, TILE.FLOOR);
-
-    // Guarantee (7,6) and (7,7) are walkable for B1F/B2F scout plaza entry
-    grid[6][7].tileId = TILE.FLOOR;
-    grid[7][7].tileId = TILE.FLOOR;
-    grid[8][8].tileId = TILE.FLOOR;
-    grid[9][9].tileId = TILE.FLOOR;
-
-    // Room centers
-    var cTL = { x: tlX + Math.floor(tlW / 2), y: tlY + Math.floor(tlH / 2) };
-    var cTR = { x: trX + Math.floor(trW / 2), y: trY + Math.floor(trH / 2) };
-    var cPZ = { x: 8, y: 8 };
-    var cBL = { x: blX + Math.floor(blW / 2), y: blY + Math.floor(blH / 2) };
-    var cBR = { x: brX + Math.floor(brW / 2), y: brY + Math.floor(brH / 2) };
-
-    // Rotate/swap treasure & spring rooms procedurally across seeds/floors
-    var swapTS = rng() < 0.5;
-    var treasureRoom = swapTS ? { x: blX, y: blY, w: blW, h: blH } : { x: trX, y: trY, w: trW, h: trH };
-    var springRoom = swapTS ? { x: trX, y: trY, w: trW, h: trH } : { x: blX, y: blY, w: blW, h: blH };
-
-    var treasurePos = {
-      x: clamp(treasureRoom.x + 1 + randInt(0, Math.max(0, treasureRoom.w - 3)), 1, MAP_W - 2),
-      y: clamp(treasureRoom.y + 1 + randInt(0, Math.max(0, treasureRoom.h - 3)), 1, MAP_H - 2)
-    };
-    var springPos = {
-      x: clamp(springRoom.x + 1 + randInt(0, Math.max(0, springRoom.w - 3)), 1, MAP_W - 2),
-      y: clamp(springRoom.y + 1 + randInt(0, Math.max(0, springRoom.h - 3)), 1, MAP_H - 2)
-    };
-    var spawnPos = {
-      x: clamp(tlX + Math.min(2, tlW - 2), 2, tlX + tlW - 2),
-      y: clamp(tlY + Math.min(2, tlH - 2), 2, tlY + tlH - 2)
-    };
-    // Ensure companion starting tiles & spawn+1 are walkable
-    grid[spawnPos.y][spawnPos.x].tileId = TILE.FLOOR;
-    grid[spawnPos.y][spawnPos.x - 1].tileId = TILE.FLOOR;
-    grid[spawnPos.y][spawnPos.x + 1].tileId = TILE.FLOOR;
-    grid[spawnPos.y - 1][spawnPos.x].tileId = TILE.FLOOR;
-
-    // Stairs & Gatekeeper in bottom-right room with guaranteed left-adjacent walkable tile
-    var stairsPos = {
-      x: clamp(brX + brW - 1, brX + 2, MAP_W - 2),
-      y: clamp(brY + brH - 1, brY + 2, MAP_H - 2)
-    };
-    var gkPos = {
-      x: clamp(stairsPos.x - 1, brX + 1, MAP_W - 3),
-      y: clamp(stairsPos.y - 1, brY + 1, MAP_H - 3)
-    };
-    grid[gkPos.y][gkPos.x].tileId = TILE.FLOOR;
-    grid[gkPos.y][gkPos.x - 1].tileId = TILE.FLOOR;
-
-    // Procedural corridors (always connect ring + hub for rich tactical loops)
-    var corrW = rng() < 0.55 ? 2 : 1;
-    carveCorridorL(grid, cTL.x, cTL.y, cTR.x, cTR.y, corrW);
-    carveCorridorL(grid, cTL.x, cTL.y, cBL.x, cBL.y, corrW);
-    carveCorridorL(grid, cTR.x, cTR.y, cBR.x, cBR.y, corrW);
-    carveCorridorL(grid, cBL.x, cBL.y, cBR.x, cBR.y, corrW);
-    carveCorridorL(grid, cTL.x, cTL.y, cPZ.x, cPZ.y, 1);
-    carveCorridorL(grid, cPZ.x, cPZ.y, cBR.x, cBR.y, 1);
-    if (rng() < 0.65) carveCorridorL(grid, cTR.x, cTR.y, cPZ.x, cPZ.y, 1);
-    if (rng() < 0.65) carveCorridorL(grid, cBL.x, cBL.y, cPZ.x, cPZ.y, 1);
-
-    // Optional bonus secret alcove carved off a side wall
-    if (rng() < 0.7) {
-      var sideX = randInt(7, 9);
-      var sideY = rng() < 0.5 ? 2 : 14;
-      carveRect(grid, sideX, sideY, 2, 2, TILE.FLOOR);
-      carveCorridorL(grid, sideX, sideY, cPZ.x, cPZ.y, 1);
+    var grid = [];
+    for (var y = 0; y < MAP_H; y++) {
+      var row = [];
+      for (var x = 0; x < MAP_W; x++) {
+        row.push({ tileId: wallTile, fog: 0, trap: null, used: false });
+      }
+      grid.push(row);
     }
 
-    // Floor-specific environmental features (placed away from POI/spawn/gk/stairs)
-    var protectedKeys = {};
-    var markProtected = function (px, py, rad) {
-      var r = rad || 0;
-      for (var dy = -r; dy <= r; dy++) {
-        for (var dx = -r; dx <= r; dx++) {
-          protectedKeys[(px + dx) + ',' + (py + dy)] = true;
-        }
+    // === B5F: Grand Abyss Dragon Boss Arena ===
+    if (floor === 5) {
+      carveRect(grid, 3, 3, 18, 18, TILE.FLOOR_LAIR);
+      // Octagonal corners for epic arena silhouette
+      var cornerCuts = [
+        [3, 3], [4, 3], [3, 4], [20, 3], [19, 3], [20, 4],
+        [3, 20], [4, 20], [3, 19], [20, 20], [19, 20], [20, 19]
+      ];
+      for (var cc = 0; cc < cornerCuts.length; cc++) {
+        grid[cornerCuts[cc][1]][cornerCuts[cc][0]].tileId = TILE.WALL_OBSIDIAN;
       }
-    };
-    markProtected(spawnPos.x, spawnPos.y, 1);
-    markProtected(stairsPos.x, stairsPos.y, 1);
-    markProtected(gkPos.x, gkPos.y, 1);
-    markProtected(treasurePos.x, treasurePos.y, 1);
-    markProtected(springPos.x, springPos.y, 1);
-    markProtected(7, 6, 0);
-    markProtected(7, 7, 0);
-    // Keep B3F rival plaza spawn row protected
-    if (floor === 3) {
-      markProtected(8, 9, 0);
-      markProtected(9, 9, 0);
-      markProtected(10, 9, 0);
+      // Four tactical obsidian cover pillars
+      var pillars = [[7, 7], [16, 7], [7, 16], [16, 16]];
+      for (var pi = 0; pi < pillars.length; pi++) {
+        grid[pillars[pi][1]][pillars[pi][0]].tileId = TILE.WALL_OBSIDIAN;
+      }
+      // Corner lava braziers
+      var braziers = [[5, 4], [18, 4], [5, 19], [18, 19]];
+      for (var bi = 0; bi < braziers.length; bi++) {
+        grid[braziers[bi][1]][braziers[bi][0]].tileId = TILE.FLOOR_LAVA;
+      }
+      // Two side healing wells for emergency sustain
+      grid[12][5].tileId = TILE.HEALING_WELL;
+      grid[12][18].tileId = TILE.HEALING_WELL;
+
+      return {
+        grid: grid,
+        rooms: [{ x: 3, y: 3, w: 18, h: 18, cx: 12, cy: 12 }],
+        spawn: { x: 12, y: 18 },
+        stairs: null,
+        gatekeeperPos: null,
+        bossPos: { x: 12, y: 9 },
+        monsterSpots: [],
+        poiPositions: [{ x: 5, y: 12 }, { x: 18, y: 12 }]
+      };
     }
 
-    if (floor === 1) {
-      // B1F Crypt Pillars in outer plaza corners
-      var pillars1 = [[pzX, pzY], [pzX + pzW - 1, pzY], [pzX, pzY + pzH - 1], [pzX + pzW - 1, pzY + pzH - 1]];
-      for (var p1 = 0; p1 < pillars1.length; p1++) {
-        var pl = pillars1[p1];
-        if (!protectedKeys[pl[0] + ',' + pl[1]] && grid[pl[1]] && grid[pl[1]][pl[0]]) {
-          grid[pl[1]][pl[0]].tileId = TILE.WALL;
+    // === B1F ~ B4F: Multi-Room Procedural Roguelike Dungeon (7~9 non-overlapping rooms + loop corridors) ===
+    var rooms = [];
+    var targetRooms = 7 + Math.min(2, Math.floor((floor + 1) / 2));
+    var attempts = 0;
+    while (rooms.length < targetRooms && attempts < 140) {
+      attempts++;
+      var rw = randInt(3, 6);
+      var rh = randInt(3, 6);
+      var rx = randInt(1, MAP_W - rw - 2);
+      var ry = randInt(1, MAP_H - rh - 2);
+      var overlaps = false;
+      for (var ri = 0; ri < rooms.length; ri++) {
+        var o = rooms[ri];
+        if (rx <= o.x + o.w + 1 && rx + rw + 1 >= o.x && ry <= o.y + o.h + 1 && ry + rh + 1 >= o.y) {
+          overlaps = true;
+          break;
         }
       }
-    } else if (floor === 2) {
-      // B2F Flooded Aqueduct water channels
-      var wSpots = [[pzX + 1, pzY + pzH - 1], [pzX + 2, pzY + pzH - 1], [cTR.x, pzY], [cPZ.x + 1, cPZ.y + 1]];
-      for (var wi = 0; wi < wSpots.length; wi++) {
-        var ws = wSpots[wi];
-        if (!protectedKeys[ws[0] + ',' + ws[1]] && grid[ws[1]] && grid[ws[1]][ws[0]] && grid[ws[1]][ws[0]].tileId === TILE.FLOOR) {
-          grid[ws[1]][ws[0]].tileId = TILE.WATER;
+      if (!overlaps) {
+        var room = { x: rx, y: ry, w: rw, h: rh, cx: rx + Math.floor(rw / 2), cy: ry + Math.floor(rh / 2) };
+        rooms.push(room);
+        carveRect(grid, rx, ry, rw, rh, floorTile);
+      }
+    }
+
+    // Guarantee at least 5 rooms even on extreme RNG
+    if (rooms.length < 5) {
+      var fallback = [
+        { x: 2, y: 2, w: 4, h: 4 }, { x: 17, y: 2, w: 4, h: 4 },
+        { x: 9, y: 9, w: 5, h: 5 }, { x: 2, y: 17, w: 4, h: 4 }, { x: 17, y: 17, w: 4, h: 4 }
+      ];
+      for (var fi = 0; fi < fallback.length; fi++) {
+        var fr = fallback[fi];
+        fr.cx = fr.x + Math.floor(fr.w / 2);
+        fr.cy = fr.y + Math.floor(fr.h / 2);
+        rooms.push(fr);
+        carveRect(grid, fr.x, fr.y, fr.w, fr.h, floorTile);
+      }
+    }
+
+    // Connect all rooms via Minimum Spanning Tree (guarantees 100% connectivity)
+    var connected = [0];
+    var unconnected = [];
+    for (var ui = 1; ui < rooms.length; ui++) unconnected.push(ui);
+    while (unconnected.length > 0) {
+      var bestDist = 99999;
+      var bestA = 0;
+      var bestBIdx = 0;
+      for (var ci = 0; ci < connected.length; ci++) {
+        var rA = rooms[connected[ci]];
+        for (var uii = 0; uii < unconnected.length; uii++) {
+          var rB = rooms[unconnected[uii]];
+          var d = Math.abs(rA.cx - rB.cx) + Math.abs(rA.cy - rB.cy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestA = connected[ci];
+            bestBIdx = uii;
+          }
         }
       }
-    } else if (floor === 3) {
-      // B3F Lava Fissures around central clash arena
-      var lSpots = [[pzX, pzY + 1], [pzX + pzW - 1, pzY + pzH - 2], [pzX + 1, pzY], [pzX + pzW - 2, pzY + pzH - 1]];
-      for (var li = 0; li < lSpots.length; li++) {
-        var ls = lSpots[li];
-        if (!protectedKeys[ls[0] + ',' + ls[1]] && grid[ls[1]] && grid[ls[1]][ls[0]] && grid[ls[1]][ls[0]].tileId === TILE.FLOOR) {
-          grid[ls[1]][ls[0]].tileId = TILE.LAVA;
-        }
+      var targetIdx = unconnected.splice(bestBIdx, 1)[0];
+      connected.push(targetIdx);
+      carveCorridor(grid, rooms[bestA].cx, rooms[bestA].cy, rooms[targetIdx].cx, rooms[targetIdx].cy, floorTile, rng() < 0.5);
+    }
+
+    // Add 2~3 extra loop corridors for tactical flanking & retreat routes
+    var extraLoops = 2 + (rng() < 0.5 ? 1 : 0);
+    for (var li = 0; li < extraLoops; li++) {
+      var idxA = randInt(0, rooms.length - 1);
+      var idxB = randInt(0, rooms.length - 1);
+      if (idxA !== idxB) {
+        carveCorridor(grid, rooms[idxA].cx, rooms[idxA].cy, rooms[idxB].cx, rooms[idxB].cy, floorTile, rng() < 0.5);
       }
-    } else if (floor === 4) {
-      // B4F Abyss Citadel (obsidian pillars + lava edge accents)
-      var cSpots = [[pzX, pzY], [pzX + pzW - 1, pzY + pzH - 1]];
-      for (var ci = 0; ci < cSpots.length; ci++) {
-        var cs = cSpots[ci];
-        if (!protectedKeys[cs[0] + ',' + cs[1]] && grid[cs[1]] && grid[cs[1]][cs[0]]) {
-          grid[cs[1]][cs[0]].tileId = TILE.WALL;
-        }
-      }
-      var lSpots4 = [[pzX + pzW - 1, pzY], [pzX, pzY + pzH - 1]];
-      for (var l4 = 0; l4 < lSpots4.length; l4++) {
-        var s4 = lSpots4[l4];
-        if (!protectedKeys[s4[0] + ',' + s4[1]] && grid[s4[1]] && grid[s4[1]][s4[0]] && grid[s4[1]][s4[0]].tileId === TILE.FLOOR) {
-          grid[s4[1]][s4[0]].tileId = TILE.LAVA;
+    }
+
+    // Floor-specific environmental texture & safe hazards
+    if (floor === 1 || floor === 4) {
+      for (var dy = 2; dy < MAP_H - 2; dy++) {
+        for (var dx = 2; dx < MAP_W - 2; dx++) {
+          if (grid[dy][dx].tileId === floorTile && rng() < 0.08) {
+            grid[dy][dx].tileId = TILE.FLOOR_DEBRIS;
+          }
         }
       }
     }
 
-    // Stamp POIs
-    grid[treasurePos.y][treasurePos.x].tileId = TILE.TREASURE;
-    grid[springPos.y][springPos.x].tileId = TILE.SPRING;
-    grid[stairsPos.y][stairsPos.x].tileId = TILE.STAIRS;
-    grid[spawnPos.y][spawnPos.x].tileId = TILE.FLOOR;
-    grid[gkPos.y][gkPos.x].tileId = TILE.FLOOR;
-    grid[gkPos.y][gkPos.x - 1].tileId = TILE.FLOOR;
+    // Pick Spawn room (random room 0) and farthest room by BFS for Stairs + Gatekeeper
+    var spawnRoom = rooms[0];
+    var spawn = { x: spawnRoom.cx, y: spawnRoom.cy };
+    var distMap = bfsReachable(grid, spawn);
 
-    // BFS Connectivity Guarantee: spawn -> plaza -> treasure -> spring -> gatekeeper -> stairs
-    var keyPOIs = [cPZ, treasurePos, springPos, gkPos, stairsPos];
-    for (var k = 0; k < keyPOIs.length; k++) {
-      var reach = bfsReachable(grid, spawnPos);
-      var poi = keyPOIs[k];
-      if (!reach[poi.x + ',' + poi.y]) {
-        carveCorridorL(grid, spawnPos.x, spawnPos.y, poi.x, poi.y, 1);
+    var farthestRoom = rooms[rooms.length - 1];
+    var maxRoomDist = -1;
+    for (var frIdx = 1; frIdx < rooms.length; frIdx++) {
+      var rm = rooms[frIdx];
+      var rd = distMap[rm.cx + ',' + rm.cy] || 0;
+      if (rd > maxRoomDist) {
+        maxRoomDist = rd;
+        farthestRoom = rm;
       }
     }
 
-    // Re-stamp critical POIs in case fallback corridor carved over something
-    grid[treasurePos.y][treasurePos.x].tileId = TILE.TREASURE;
-    grid[springPos.y][springPos.x].tileId = TILE.SPRING;
-    grid[stairsPos.y][stairsPos.x].tileId = TILE.STAIRS;
+    var stairs = { x: farthestRoom.cx, y: farthestRoom.cy };
+    grid[stairs.y][stairs.x].tileId = TILE.STAIRS_LOCKED;
 
-    // Place traps on walkable floor cells outside protected zones
-    placeFloorTraps(grid, floor, rng, protectedKeys);
+    var forbidden = {};
+    var markForbidden = function (x, y) { forbidden[x + ',' + y] = true; };
+    markForbidden(spawn.x, spawn.y);
+    markForbidden(stairs.x, stairs.y);
 
-    // Build 4 varied chaser spawn spots inside non-spawn rooms / plaza
-    var monsterSpots = [
-      { x: clamp(cPZ.x + randInt(0, 1), pzX, pzX + pzW - 1), y: clamp(cPZ.y + randInt(-1, 0), pzY, pzY + pzH - 1) },
-      { x: clamp(cTR.x, 1, MAP_W - 2), y: clamp(cTR.y, 1, MAP_H - 2) },
-      { x: clamp(cBL.x, 1, MAP_W - 2), y: clamp(cBL.y, 1, MAP_H - 2) },
-      { x: clamp(brX + 1, 1, MAP_W - 2), y: clamp(brY + 1, 1, MAP_H - 2) }
-    ];
-    for (var ms = 0; ms < monsterSpots.length; ms++) {
-      var msp = monsterSpots[ms];
-      if (!isCellWalkable(grid, msp.x, msp.y) || (msp.x === stairsPos.x && msp.y === stairsPos.y)) {
-        monsterSpots[ms] = { x: cPZ.x, y: cPZ.y };
+    // Gatekeeper guards right beside the sealed stairs
+    var gatekeeperPos = null;
+    var gkOffsets = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]];
+    for (var go = 0; go < gkOffsets.length; go++) {
+      var gx = stairs.x + gkOffsets[go][0];
+      var gy = stairs.y + gkOffsets[go][1];
+      if (gx > 0 && gx < MAP_W - 1 && gy > 0 && gy < MAP_H - 1 && isTilePassable(grid[gy][gx].tileId) && !forbidden[gx + ',' + gy]) {
+        gatekeeperPos = { x: gx, y: gy };
+        markForbidden(gx, gy);
+        break;
       }
+    }
+    if (!gatekeeperPos) {
+      gatekeeperPos = { x: Math.max(1, stairs.x - 1), y: stairs.y };
+      grid[gatekeeperPos.y][gatekeeperPos.x].tileId = floorTile;
+      markForbidden(gatekeeperPos.x, gatekeeperPos.y);
+    }
+
+    // Distribute POIs across remaining rooms: Merchant, Dark Altar, Healing Well, 2~3 Treasure Chests
+    var middleRooms = [];
+    for (var mri = 1; mri < rooms.length; mri++) {
+      if (rooms[mri] !== farthestRoom) middleRooms.push(rooms[mri]);
+    }
+    // Shuffle middle rooms
+    for (var sh = middleRooms.length - 1; sh > 0; sh--) {
+      var sw = Math.floor(rng() * (sh + 1));
+      var tmp = middleRooms[sh];
+      middleRooms[sh] = middleRooms[sw];
+      middleRooms[sw] = tmp;
+    }
+
+    var poiPositions = [stairs];
+    var placePoiInRoom = function (rm, tid) {
+      if (!rm) return null;
+      var candidates = [
+        { x: rm.cx, y: rm.cy },
+        { x: rm.x + 1, y: rm.y + 1 },
+        { x: rm.x + rm.w - 1, y: rm.y + rm.h - 1 },
+        { x: rm.x, y: rm.y + rm.h - 1 }
+      ];
+      for (var c = 0; c < candidates.length; c++) {
+        var pt = candidates[c];
+        if (pt.x > 0 && pt.x < MAP_W - 1 && pt.y > 0 && pt.y < MAP_H - 1 && isTilePassable(grid[pt.y][pt.x].tileId) && !forbidden[pt.x + ',' + pt.y]) {
+          grid[pt.y][pt.x].tileId = tid;
+          markForbidden(pt.x, pt.y);
+          poiPositions.push(pt);
+          return pt;
+        }
+      }
+      return null;
+    };
+
+    placePoiInRoom(middleRooms[0] || rooms[1], TILE.MERCHANT_CAMP);
+    placePoiInRoom(middleRooms[1] || rooms[2], TILE.HEALING_WELL);
+    placePoiInRoom(middleRooms[2] || rooms[3], TILE.DARK_ALTAR);
+    placePoiInRoom(middleRooms[3] || rooms[1], TILE.TREASURE_CHEST);
+    placePoiInRoom(middleRooms[4] || rooms[2], TILE.TREASURE_CHEST);
+    if (middleRooms[5]) placePoiInRoom(middleRooms[5], TILE.TREASURE_CHEST);
+
+    // Add floor-specific hazards (B2F water pockets, B3F/B4F lava patches) while verifying 100% BFS connectivity
+    if (floor === 2) {
+      // Water chasm pockets near walls in larger rooms (never breaking connectivity)
+      for (var wi = 1; wi < rooms.length; wi++) {
+        var wrm = rooms[wi];
+        if (wrm.w >= 4 && wrm.h >= 4) {
+          var wx = wrm.x + (rng() < 0.5 ? 0 : wrm.w - 1);
+          var wy = wrm.y + (rng() < 0.5 ? 0 : wrm.h - 1);
+          if (!forbidden[wx + ',' + wy]) {
+            var oldTid = grid[wy][wx].tileId;
+            grid[wy][wx].tileId = TILE.WATER_CHASM;
+            var checkVis = bfsReachable(grid, spawn);
+            var allOk = true;
+            for (var pk = 0; pk < poiPositions.length; pk++) {
+              if (checkVis[poiPositions[pk].x + ',' + poiPositions[pk].y] === undefined) { allOk = false; break; }
+            }
+            if (!allOk) grid[wy][wx].tileId = oldTid;
+            else markForbidden(wx, wy);
+          }
+        }
+      }
+    } else if (floor === 3 || floor === 4) {
+      var lavaBudget = floor === 3 ? 10 : 7;
+      var lavaPlaced = 0;
+      for (var ly = 2; ly < MAP_H - 2 && lavaPlaced < lavaBudget; ly++) {
+        for (var lx = 2; lx < MAP_W - 2 && lavaPlaced < lavaBudget; lx++) {
+          if (grid[ly][lx].tileId === floorTile && !forbidden[lx + ',' + ly] && Math.abs(lx - spawn.x) + Math.abs(ly - spawn.y) >= 4) {
+            if (rng() < 0.045) {
+              grid[ly][lx].tileId = TILE.FLOOR_LAVA;
+              markForbidden(lx, ly);
+              lavaPlaced++;
+            }
+          }
+        }
+      }
+    }
+
+    // Place Spike & Curse Traps in corridors / room entries
+    var trapCandidates = [];
+    for (var ty = 2; ty < MAP_H - 2; ty++) {
+      for (var tx = 2; tx < MAP_W - 2; tx++) {
+        if ((grid[ty][tx].tileId === floorTile || grid[ty][tx].tileId === TILE.FLOOR_DEBRIS) && !forbidden[tx + ',' + ty]) {
+          if (Math.abs(tx - spawn.x) + Math.abs(ty - spawn.y) < 3) continue;
+          trapCandidates.push({ x: tx, y: ty });
+        }
+      }
+    }
+    var trapsPlaced = 0;
+    var usedTraps = {};
+    while (trapsPlaced < theme.trapCount && trapCandidates.length > 0) {
+      var tIdx = Math.floor(rng() * trapCandidates.length);
+      var tc = trapCandidates.splice(tIdx, 1)[0];
+      var nearTrap = false;
+      for (var ndy = -1; ndy <= 1; ndy++) {
+        for (var ndx = -1; ndx <= 1; ndx++) {
+          if (usedTraps[(tc.x + ndx) + ',' + (tc.y + ndy)]) { nearTrap = true; break; }
+        }
+      }
+      if (nearTrap) continue;
+      usedTraps[tc.x + ',' + tc.y] = true;
+      var isCurse = rng() < (floor >= 2 ? 0.45 : 0.3);
+      grid[tc.y][tc.x].tileId = isCurse ? TILE.TRAP_CURSE : TILE.TRAP_SPIKE;
+      grid[tc.y][tc.x].trap = {
+        type: isCurse ? 'CURSE' : 'SPIKE',
+        triggered: false,
+        disarmed: false,
+        damage: 4 + floor * 2
+      };
+      markForbidden(tc.x, tc.y);
+      trapsPlaced++;
+    }
+
+    // Collect monster spawn spots (avoid spawn room, traps, POIs)
+    var monsterSpots = [];
+    var spotPool = [];
+    for (var sy = 2; sy < MAP_H - 2; sy++) {
+      for (var sx = 2; sx < MAP_W - 2; sx++) {
+        if ((grid[sy][sx].tileId === floorTile || grid[sy][sx].tileId === TILE.FLOOR_DEBRIS) && !forbidden[sx + ',' + sy]) {
+          if (Math.abs(sx - spawn.x) + Math.abs(sy - spawn.y) >= 4) {
+            spotPool.push({ x: sx, y: sy });
+          }
+        }
+      }
+    }
+    while (monsterSpots.length < theme.monsterCount && spotPool.length > 0) {
+      var mIdx = Math.floor(rng() * spotPool.length);
+      var sp = spotPool.splice(mIdx, 1)[0];
+      monsterSpots.push(sp);
     }
 
     return {
       grid: grid,
-      spawn: spawnPos,
-      stairs: stairsPos,
-      plaza: cPZ,
-      treasure: treasurePos,
-      spring: springPos,
-      gatekeeperPos: gkPos,
-      monsterSpots: monsterSpots
+      rooms: rooms,
+      spawn: spawn,
+      stairs: stairs,
+      gatekeeperPos: gatekeeperPos,
+      bossPos: null,
+      monsterSpots: monsterSpots,
+      poiPositions: poiPositions
     };
   }
 
-  function updateFog(state) {
-    var leader = state.playerParty[0];
-    if (!leader) return;
-    for (var y = 0; y < state.height; y++) {
-      for (var x = 0; x < state.width; x++) {
-        if (state.grid[y][x].fog === 2) state.grid[y][x].fog = 1;
-        var dist = Math.max(Math.abs(leader.x - x), Math.abs(leader.y - y));
-        if (dist <= 4 || state.floor === 5) {
-          state.grid[y][x].fog = 2;
-        }
-      }
-    }
+  // ============================================================================
+  // 2. UNIT, MONSTER & FLOOR SETUP
+  // ============================================================================
+
+  function createSoloHero(heroDef, x, y) {
+    var baseKws = Array.isArray(heroDef.keywords) ? heroDef.keywords.slice() : [];
+    return {
+      id: heroDef.id,
+      classId: heroDef.id,
+      name: heroDef.name,
+      fullName: heroDef.name + ' (' + heroDef.title + ')',
+      className: heroDef.title,
+      roleLabel: heroDef.roleLabel,
+      combatRole: heroDef.combatRole,
+      icon: heroDef.icon,
+      spriteFrame: heroDef.spriteFrame,
+      abyssFrame: typeof heroDef.abyssFrame === 'number' ? heroDef.abyssFrame : undefined,
+      isPlayer: true,
+      alive: true,
+      x: x,
+      y: y,
+      level: 1,
+      xp: 0,
+      xpToNext: 35,
+      atk: heroDef.atk,
+      hp: heroDef.maxHp,
+      maxHp: heroDef.maxHp,
+      armor: heroDef.maxArmor,
+      maxArmor: heroDef.maxArmor,
+      gold: 60,
+      potions: 2,
+      maxPotions: 5,
+      notoriety: 0,
+      keywords: baseKws,
+      hasDivineShield: baseKws.indexOf('DIVINE_SHIELD') !== -1,
+      heroPower: {
+        id: heroDef.power.id,
+        name: heroDef.power.name,
+        desc: heroDef.power.desc,
+        cooldown: heroDef.power.cooldown,
+        targetType: heroDef.power.targetType,
+        range: heroDef.power.range || 0
+      },
+      powerCooldown: 0,
+      heroPowerCooldown: 0,
+      dashCooldown: 0,
+      activeBuff: null,
+      equipments: [],
+      spiritRelics: []
+    };
   }
 
-  function spawnFloorEntities(state, layout) {
-    var AT = getAbyssTypes();
-    var fDef = AT.FLOORS[state.floor - 1] || AT.FLOORS[0];
-    state.monsters = [];
-    state.stairsPos = layout.stairs ? { x: layout.stairs.x, y: layout.stairs.y } : null;
-    state.plazaPos = layout.plaza ? { x: layout.plaza.x, y: layout.plaza.y } : null;
+  function spawnFloorMonsters(floor, layout, rng, AT) {
+    var theme = AT.getFloorTheme(floor);
+    var monsters = [];
 
-    if (state.floor === 5) {
-      state.stairsSealed = false;
-      var pPow = state.playerParty.reduce(function (s, u) { return s + u.atk * 3 + u.maxHp; }, 0) + (state.b3ClashOutcome === 'PLAYER_WIN' ? 30 : 0);
-      var rPow = state.rivalParty.reduce(function (s, u) { return s + u.atk * 3 + u.maxHp; }, 0) + (state.b3ClashOutcome === 'RIVAL_WIN' ? 30 : 0);
-      state.dragonRolePlayer = pPow >= rPow ? 'HEAD' : 'TAIL';
-      state.dragonRoleRival = pPow >= rPow ? 'TAIL' : 'HEAD';
-
-      state.monsters.push({
-        id: 'abyss_dragon_boss',
-        name: '🐉 어비스 드래곤',
-        category: 'WORLD_BOSS',
-        spriteFrame: 12,
-        abyssFrame: 3,
-        tier: 5,
-        atk: state.dragonRolePlayer === 'HEAD' ? 14 : 11,
-        hp: 220,
-        maxHp: 220,
-        armor: 6,
-        maxArmor: 6,
+    if (floor === 5) {
+      var bDef = theme.boss;
+      monsters.push({
+        id: bDef.id,
+        name: bDef.name,
+        kind: 'ABYSS_DRAGON',
+        category: 'ABYSS_BOSS',
+        isGatekeeper: false,
+        isBoss: true,
+        combatRole: bDef.combatRole,
+        spriteFrame: bDef.spriteFrame,
+        abyssFrame: bDef.abyssFrame,
         x: layout.bossPos.x,
         y: layout.bossPos.y,
-        alive: true
+        atk: bDef.atk,
+        hp: bDef.maxHp,
+        maxHp: bDef.maxHp,
+        armor: bDef.maxArmor,
+        maxArmor: bDef.maxArmor,
+        keywords: ['PIERCE'],
+        alive: true,
+        xpReward: 0,
+        goldReward: 0,
+        weakenTurns: 0,
+        weakenAmt: 0,
+        vulnerableTurns: 0,
+        patternStep: 0
       });
-      for (var ri = 0; ri < state.rivalParty.length; ri++) {
-        state.rivalParty[ri].alive = true;
-        state.rivalParty[ri].hp = state.rivalParty[ri].maxHp;
-        state.rivalParty[ri].x = clamp(layout.allySpawn.x, 1, MAP_W - 2);
-        state.rivalParty[ri].y = clamp(layout.allySpawn.y - 1 + ri, 1, MAP_H - 2);
-      }
-      return;
+      return monsters;
     }
 
-    // Floor Gatekeeper Mini-Boss (B1F, B2F, B4F) — slain to unseal stairs & earn 3-choice Abyss Relic!
-    state.stairsSealed = (state.floor < 5);
-    var gkDef = AT.FLOOR_GATEKEEPERS && AT.FLOOR_GATEKEEPERS[state.floor];
-    if (gkDef) {
-      var gkPos = layout.gatekeeperPos || { x: 13, y: 13 };
-      state.monsters.push({
-        id: 'abyss_gatekeeper_f' + state.floor,
-        name: gkDef.name,
-        category: 'WORLD_BOSS',
+    // Floor Gatekeeper
+    if (theme.gatekeeper && layout.gatekeeperPos) {
+      var gk = theme.gatekeeper;
+      monsters.push({
+        id: 'gatekeeper_b' + floor,
+        name: gk.name,
+        kind: 'GATEKEEPER',
+        category: 'GATEKEEPER',
         isGatekeeper: true,
-        spriteFrame: gkDef.spriteFrame,
-        tier: state.floor + 1,
-        atk: gkDef.atk,
-        hp: gkDef.hp,
-        maxHp: gkDef.hp,
-        armor: gkDef.armor,
-        maxArmor: gkDef.armor,
-        x: gkPos.x,
-        y: gkPos.y,
-        alive: true
+        isBoss: false,
+        combatRole: gk.combatRole,
+        spriteFrame: gk.spriteFrame,
+        x: layout.gatekeeperPos.x,
+        y: layout.gatekeeperPos.y,
+        atk: gk.atk,
+        hp: gk.maxHp,
+        maxHp: gk.maxHp,
+        armor: gk.maxArmor,
+        maxArmor: gk.maxArmor,
+        keywords: floor >= 3 ? ['PIERCE'] : [],
+        alive: true,
+        xpReward: gk.xpReward,
+        goldReward: gk.goldReward,
+        telegraphKind: gk.telegraphKind,
+        telegraphInterval: gk.telegraphInterval,
+        telegraphDamage: gk.telegraphDamage,
+        telegraphName: gk.telegraphName,
+        telegraphCd: 1,
+        weakenTurns: 0,
+        weakenAmt: 0,
+        vulnerableTurns: 0
       });
     }
 
-    // Standard chasing dungeon monsters
-    var spots = (layout.monsterSpots && layout.monsterSpots.length > 0)
-      ? layout.monsterSpots
-      : [{ x: 9, y: 8 }, { x: 12, y: 4 }, { x: 4, y: 12 }, { x: 12, y: 12 }];
-    for (var i = 0; i < spots.length; i++) {
-      // Avoid overlapping gatekeeper
-      var sx = spots[i].x;
-      var sy = spots[i].y;
-      if (state.monsters.length > 0 && state.monsters[0].x === sx && state.monsters[0].y === sy) {
-        continue;
-      }
-      state.monsters.push({
-        id: 'abyss_mon_f' + state.floor + '_' + i,
-        name: fDef.code + ' 심연 추격자',
-        category: 'CHASER',
-        spriteFrame: (state.floor % 2 === 0) ? 10 : 9,
-        tier: state.floor,
-        atk: Math.max(5, Math.floor(fDef.enemyAtk * 0.65)),
-        hp: Math.floor(fDef.enemyHp * 0.55),
-        maxHp: Math.floor(fDef.enemyHp * 0.55),
-        armor: state.floor,
-        maxArmor: state.floor,
-        x: sx,
-        y: sy,
-        alive: true
+    // Floor Monsters scaled by floor depth
+    for (var i = 0; i < layout.monsterSpots.length; i++) {
+      var spot = layout.monsterSpots[i];
+      var tpl = AT.MONSTER_TEMPLATES[(i + floor + Math.floor(rng() * AT.MONSTER_TEMPLATES.length)) % AT.MONSTER_TEMPLATES.length];
+      var atk = tpl.atkBase + (floor - 1) * 2;
+      var maxHp = tpl.hpBase + (floor - 1) * 11;
+      var maxArmor = tpl.armorBase + Math.floor((floor - 1) * 0.8);
+      monsters.push({
+        id: 'mon_b' + floor + '_' + i,
+        name: tpl.name + ' (B' + floor + 'F)',
+        kind: tpl.kind,
+        category: 'DUNGEON_MONSTER',
+        isGatekeeper: false,
+        isBoss: false,
+        combatRole: tpl.combatRole,
+        spriteFrame: tpl.spriteFrame,
+        x: spot.x,
+        y: spot.y,
+        atk: atk,
+        hp: maxHp,
+        maxHp: maxHp,
+        armor: maxArmor,
+        maxArmor: maxArmor,
+        keywords: Array.isArray(tpl.keywords) ? tpl.keywords.slice() : [],
+        alive: true,
+        xpReward: tpl.xp + (floor - 1) * 7,
+        goldReward: tpl.gold + (floor - 1) * 8,
+        weakenTurns: 0,
+        weakenAmt: 0,
+        vulnerableTurns: 0
       });
     }
-
-    // B3F Rival Faction 3-Hero Squad in the Central Plaza!
-    if (state.floor === 3 && !state.b3ClashOutcome) {
-      for (var r = 0; r < state.rivalParty.length; r++) {
-        state.rivalParty[r].alive = true;
-        state.rivalParty[r].hp = state.rivalParty[r].maxHp;
-        state.rivalParty[r].x = 8 + r;
-        state.rivalParty[r].y = 9;
-      }
-    } else {
-      for (var r2 = 0; r2 < state.rivalParty.length; r2++) {
-        state.rivalParty[r2].x = -1;
-        state.rivalParty[r2].y = -1;
-      }
-    }
+    return monsters;
   }
 
-  /**
-   * Contract-based render entity projection (`STAGE2_CONTRACT`).
-   * Projects leader HUD stats, active synergy power, and on-map squad/rival units into `state.heroes`.
-   */
-  function projectRenderEntities(state) {
-    var leader = state.playerParty[0];
-    if (leader && state.playerSynergy) {
-      var synCdMax = Math.max(2, 4 - (state.synCdReduce || 0));
-      leader.heroPower = {
-        id: state.playerSynergy.id,
-        name: '✨ ' + state.playerSynergy.name,
-        description: state.playerSynergy.desc,
-        cooldown: synCdMax
-      };
-      leader.heroPowerCooldown = state.synergyCooldown || 0;
-      leader.powerCooldown = state.synergyCooldown || 0;
-      leader.gold = state.gold || 0;
+  function updateFog(state, extraRadius) {
+    var hero = state.heroes[0];
+    if (!hero) return;
+    for (var y = 0; y < MAP_H; y++) {
+      for (var x = 0; x < MAP_W; x++) {
+        if (state.grid[y][x].fog === 2) state.grid[y][x].fog = 1;
+      }
     }
-    var list = [];
-    for (var i = 0; i < state.playerParty.length; i++) {
-      state.playerParty[i].isAbyssAlly = !state.playerParty[i].isPlayer;
-      list.push(state.playerParty[i]);
-    }
-    if (state.floor === 3 || state.floor === 5) {
-      for (var j = 0; j < state.rivalParty.length; j++) {
-        if (state.rivalParty[j].x >= 0) {
-          state.rivalParty[j].isAbyssAlly = (state.floor === 5);
-          list.push(state.rivalParty[j]);
+    var radius = state.floor === 5 ? 12 : (extraRadius || 5);
+    for (var dy = -radius; dy <= radius; dy++) {
+      for (var dx = -radius; dx <= radius; dx++) {
+        var nx = hero.x + dx;
+        var ny = hero.y + dy;
+        if (inBounds(nx, ny) && (dx * dx + dy * dy) <= radius * radius + 2) {
+          state.grid[ny][nx].fog = 2;
         }
       }
     }
-    state.heroes = list;
-    state.playerId = state.playerParty[0].id;
   }
 
-  function createAbyssState(opts) {
+  function getMonsterAt(state, x, y) {
+    for (var i = 0; i < state.monsters.length; i++) {
+      if (state.monsters[i].alive && state.monsters[i].x === x && state.monsters[i].y === y) {
+        return state.monsters[i];
+      }
+    }
+    return null;
+  }
+
+  function checkAffinity(attackerRole, defenderRole) {
+    var CT = getCoreTypes();
+    if (!CT || !CT.CLASS_AFFINITY) return false;
+    return CT.CLASS_AFFINITY[attackerRole] === defenderRole;
+  }
+
+  function hasKeyword(unit, kw) {
+    return Array.isArray(unit.keywords) && unit.keywords.indexOf(kw) !== -1;
+  }
+
+  function addKeyword(unit, kw) {
+    if (!Array.isArray(unit.keywords)) unit.keywords = [];
+    if (unit.keywords.indexOf(kw) === -1) unit.keywords.push(kw);
+    if (kw === 'DIVINE_SHIELD') unit.hasDivineShield = true;
+  }
+
+  function getHeroEffectiveAtk(state, hero) {
+    var bonus = 0;
+    if (state.lowHpAtkBonus && hero.hp <= Math.floor(hero.maxHp * 0.5)) {
+      bonus += state.lowHpAtkBonus;
+    }
+    return hero.atk + bonus;
+  }
+
+  function applyDamageToHero(state, hero, rawDmg, opts) {
+    var o = opts || {};
+    var dmg = Math.max(0, Math.round(rawDmg));
+    if (dmg <= 0) return { hpDamage: 0, armorDamage: 0, blockedByShield: false };
+    if (hero.hasDivineShield && !o.ignoreShield) {
+      hero.hasDivineShield = false;
+      return { hpDamage: 0, armorDamage: 0, blockedByShield: true };
+    }
+    var armorDmg = 0;
+    if (!o.pierce && hero.armor > 0) {
+      var effArmor = Math.max(0, hero.armor - (o.ignoreArmor || 0));
+      armorDmg = Math.min(effArmor, dmg);
+      hero.armor = Math.max(0, hero.armor - armorDmg);
+      dmg -= armorDmg;
+    }
+    var hpDmg = Math.max(0, dmg);
+    hero.hp = Math.max(0, hero.hp - hpDmg);
+    if (hero.hp <= 0) hero.alive = false;
+    return { hpDamage: hpDmg, armorDamage: armorDmg, blockedByShield: false };
+  }
+
+  function applyDamageToMonster(monster, rawDmg, opts) {
+    var o = opts || {};
+    var dmg = Math.max(1, Math.round(rawDmg));
+    if (monster.vulnerableTurns > 0) {
+      dmg = Math.round(dmg * 1.35);
+    }
+    var armorDmg = 0;
+    if (!o.pierce && monster.armor > 0) {
+      var effArmor = Math.max(0, monster.armor - (o.ignoreArmor || 0));
+      armorDmg = Math.min(effArmor, Math.floor(dmg * 0.6));
+      monster.armor = Math.max(0, monster.armor - armorDmg);
+      dmg = Math.max(1, dmg - armorDmg);
+    }
+    monster.hp = Math.max(0, monster.hp - dmg);
+    if (monster.hp <= 0) monster.alive = false;
+    return { hpDamage: dmg, armorDamage: armorDmg, blockedByShield: false };
+  }
+
+  function grantXpAndLevelUp(state, hero, xpGain) {
+    if (!xpGain || xpGain <= 0 || !hero.alive) return;
+    hero.xp += xpGain;
+    while (hero.xp >= hero.xpToNext && hero.level < 12) {
+      hero.xp -= hero.xpToNext;
+      hero.level += 1;
+      hero.xpToNext = Math.round(hero.xpToNext * 1.32 + 12);
+      hero.atk += 1;
+      hero.maxHp += 5;
+      hero.hp = clamp(hero.hp + 8, 1, hero.maxHp);
+      if (hero.level % 2 === 0) {
+        hero.maxArmor = Math.min(16, hero.maxArmor + 1);
+        hero.armor = clamp(hero.armor + 1, 0, hero.maxArmor);
+      }
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 8, armorGain: 1, actorName: '레벨업!' });
+      pushBroadcast(state, 'LEVEL_MILESTONE', '▲ [레벨 업! Lv.' + hero.level + '] 공격력 +1 · 최대 HP +5 · 체력 +8 회복!');
+    }
+  }
+
+  function rollRelicChoices(state, AT) {
+    var owned = {};
+    for (var i = 0; i < state.collectedRelics.length; i++) owned[state.collectedRelics[i].id] = true;
+    var pool = [];
+    for (var j = 0; j < AT.ABYSS_RELICS.length; j++) {
+      if (!owned[AT.ABYSS_RELICS[j].id]) pool.push(AT.ABYSS_RELICS[j]);
+    }
+    if (pool.length < 3) pool = AT.ABYSS_RELICS.slice();
+    var rng = makeRng(state.seed + state.floor * 7919 + state.turn * 31);
+    var picks = [];
+    while (picks.length < 3 && pool.length > 0) {
+      var idx = Math.floor(rng() * pool.length);
+      picks.push(pool.splice(idx, 1)[0]);
+    }
+    return picks;
+  }
+
+  function handleMonsterDeath(state, hero, mon, AT) {
+    state.stats.monstersSlain += 1;
+    if (mon.goldReward > 0) hero.gold += mon.goldReward;
+    grantXpAndLevelUp(state, hero, mon.xpReward || 0);
+
+    // Clear any telegraphs belonging to this dead monster
+    state.telegraphs = state.telegraphs.filter(function (tg) { return tg.ownerId !== mon.id; });
+
+    if (mon.isGatekeeper) {
+      state.stairsSealed = false;
+      if (state.stairsPos && inBounds(state.stairsPos.x, state.stairsPos.y)) {
+        state.grid[state.stairsPos.y][state.stairsPos.x].tileId = TILE.STAIRS_OPEN;
+        state.lastAbyssFx.push({ type: 'STAIRS_UNSEAL', x: state.stairsPos.x, y: state.stairsPos.y });
+      }
+      state.pendingRelicChoices = rollRelicChoices(state, AT);
+      pushBroadcast(state, 'BOSS_SLAIN', '🔓 [층 수호자 격파!] ' + mon.name + ' 토벌! 하강 계단 봉인이 해제되고 『심연의 유물』 3지선다가 열렸습니다!');
+    } else if (mon.id === 'abyss_dragon_boss') {
+      state.status = 'VICTORY';
+      state.winner = {
+        isPlayer: true,
+        name: hero.fullName,
+        reason: '🐉 단신으로 B5F 『어비스 드래곤』을 토벌하고 심연의 미궁을 제패했습니다!'
+      };
+      pushBroadcast(state, 'VICTORY', '👑🐉 [심연 제패!] ' + hero.fullName + '이(가) 단신으로 어비스 드래곤을 토벌했습니다!');
+    }
+  }
+
+  // ============================================================================
+  // 3. TELEGRAPH PATTERN GENERATORS (GATEKEEPERS & 2-PHASE ABYSS DRAGON)
+  // ============================================================================
+
+  function collectValidTiles(state, rawCoords) {
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < rawCoords.length; i++) {
+      var x = rawCoords[i][0];
+      var y = rawCoords[i][1];
+      var key = x + ',' + y;
+      if (!seen[key] && isWalkable(state, x, y)) {
+        seen[key] = true;
+        out.push({ x: x, y: y });
+      }
+    }
+    return out;
+  }
+
+  function buildGatekeeperTelegraph(state, gk, hero) {
+    var coords = [];
+    var k = gk.telegraphKind;
+    if (k === 'CROSS') {
+      for (var d = 1; d <= 3; d++) {
+        coords.push([gk.x + d, gk.y], [gk.x - d, gk.y], [gk.x, gk.y + d], [gk.x, gk.y - d]);
+      }
+    } else if (k === 'RING3X3') {
+      for (var ry = -2; ry <= 2; ry++) {
+        for (var rx = -2; rx <= 2; rx++) {
+          if (Math.abs(rx) + Math.abs(ry) >= 1 && Math.abs(rx) + Math.abs(ry) <= 2) {
+            coords.push([gk.x + rx, gk.y + ry]);
+          }
+        }
+      }
+    } else if (k === 'LINE') {
+      var sdx = hero.x === gk.x ? 0 : (hero.x > gk.x ? 1 : -1);
+      var sdy = hero.y === gk.y ? 0 : (hero.y > gk.y ? 1 : -1);
+      if (Math.abs(hero.x - gk.x) >= Math.abs(hero.y - gk.y)) sdy = 0;
+      else sdx = 0;
+      for (var step = 1; step <= 4; step++) {
+        coords.push([gk.x + sdx * step, gk.y + sdy * step]);
+        if (sdx !== 0) {
+          coords.push([gk.x + sdx * step, gk.y - 1], [gk.x + sdx * step, gk.y + 1]);
+        } else {
+          coords.push([gk.x - 1, gk.y + sdy * step], [gk.x + 1, gk.y + sdy * step]);
+        }
+      }
+    } else {
+      // STAR (Cross + Diagonal 2 tiles)
+      for (var s = 1; s <= 2; s++) {
+        coords.push(
+          [gk.x + s, gk.y], [gk.x - s, gk.y], [gk.x, gk.y + s], [gk.x, gk.y - s],
+          [gk.x + s, gk.y + s], [gk.x - s, gk.y - s], [gk.x + s, gk.y - s], [gk.x - s, gk.y + s]
+        );
+      }
+    }
+    var tiles = collectValidTiles(state, coords);
+    if (tiles.length === 0) return null;
+    return {
+      id: 'tg_' + gk.id + '_' + state.turn,
+      ownerId: gk.id,
+      kind: k,
+      name: gk.telegraphName || '수호자 강타',
+      damage: gk.telegraphDamage || 14,
+      turnsLeft: 1,
+      tiles: tiles
+    };
+  }
+
+  function buildDragonTelegraph(state, boss, hero, AT) {
+    var bDef = AT.getFloorTheme(5).boss;
+    var step = boss.patternStep % (state.bossPhase >= 2 ? 3 : 2);
+    boss.patternStep += 1;
+    var coords = [];
+    var kind = 'BREATH';
+    var name = '심연 화염 브레스';
+    var dmg = bDef.breathDamage;
+
+    if (step === 0) {
+      // Cone / wide beam toward player (length 6, width 3)
+      kind = 'BREATH';
+      name = '심연 화염 브레스';
+      dmg = bDef.breathDamage + (state.bossPhase >= 2 ? 3 : 0);
+      var dx = hero.x - boss.x;
+      var dy = hero.y - boss.y;
+      var dirX = 0;
+      var dirY = 0;
+      if (Math.abs(dx) >= Math.abs(dy)) dirX = dx >= 0 ? 1 : -1;
+      else dirY = dy >= 0 ? 1 : -1;
+      for (var l = 1; l <= 6; l++) {
+        var cx = boss.x + dirX * l;
+        var cy = boss.y + dirY * l;
+        var spread = l >= 3 ? 1 : 0;
+        for (var sp = -spread; sp <= spread; sp++) {
+          coords.push([dirX !== 0 ? cx : cx + sp, dirY !== 0 ? cy : cy + sp]);
+        }
+      }
+    } else if (step === 1) {
+      // Tail Sweep ring around Dragon (radius 2)
+      kind = 'TAIL_SWEEP';
+      name = '어비스 꼬리 휩쓸기';
+      dmg = bDef.tailDamage + (state.bossPhase >= 2 ? 2 : 0);
+      for (var ty = -2; ty <= 2; ty++) {
+        for (var tx = -2; tx <= 2; tx++) {
+          if (tx === 0 && ty === 0) continue;
+          if (Math.max(Math.abs(tx), Math.abs(ty)) <= 2) {
+            coords.push([boss.x + tx, boss.y + ty]);
+          }
+        }
+      }
+    } else {
+      // Phase 2 Signature: Abyss Meteor Strike (targeted cross on player + 3 random arena pockets)
+      kind = 'ABYSS_METEOR';
+      name = '멸망의 심연 낙뢰';
+      dmg = bDef.meteorDamage;
+      var rng = makeRng(state.seed + state.turn * 97 + boss.hp);
+      var centers = [{ x: hero.x, y: hero.y }];
+      for (var m = 0; m < 3; m++) {
+        centers.push({ x: 5 + Math.floor(rng() * 14), y: 5 + Math.floor(rng() * 14) });
+      }
+      for (var c = 0; c < centers.length; c++) {
+        var pt = centers[c];
+        coords.push([pt.x, pt.y], [pt.x + 1, pt.y], [pt.x - 1, pt.y], [pt.x, pt.y + 1], [pt.x, pt.y - 1]);
+      }
+    }
+
+    var tiles = collectValidTiles(state, coords);
+    if (tiles.length === 0) return null;
+    return {
+      id: 'tg_dragon_' + state.turn,
+      ownerId: boss.id,
+      kind: kind,
+      name: name,
+      damage: dmg,
+      turnsLeft: 1,
+      tiles: tiles
+    };
+  }
+
+  function resolveTelegraphs(state, hero) {
+    if (!Array.isArray(state.telegraphs) || state.telegraphs.length === 0) return;
+    var remaining = [];
+    for (var i = 0; i < state.telegraphs.length; i++) {
+      var tg = state.telegraphs[i];
+      tg.turnsLeft -= 1;
+      if (tg.turnsLeft > 0) {
+        remaining.push(tg);
+        continue;
+      }
+      var hitPlayer = false;
+      for (var t = 0; t < tg.tiles.length; t++) {
+        if (tg.tiles[t].x === hero.x && tg.tiles[t].y === hero.y) {
+          hitPlayer = true;
+          break;
+        }
+      }
+      if (hitPlayer && hero.alive) {
+        var res = applyDamageToHero(state, hero, tg.damage, { pierce: false });
+        state.lastAbyssFx.push({
+          type: 'TELEGRAPH_BLAST',
+          tiles: tg.tiles,
+          hitPlayer: true,
+          damage: res.hpDamage,
+          blocked: res.blockedByShield,
+          name: tg.name
+        });
+        if (res.blockedByShield) {
+          pushBroadcast(state, 'DIPLOMACY', '🛡️ [보호막 방어!] 『' + tg.name + '』 장판 피해를 보호막으로 완벽히 막아냈습니다!');
+        } else {
+          pushBroadcast(state, 'CENTRAL_RAID', '🔥 [장판 피격!] 『' + tg.name + '』에 적중! HP -' + res.hpDamage + (res.armorDamage > 0 ? ' (방어 -' + res.armorDamage + ')' : ''));
+        }
+      } else {
+        // Player dodged! Reward with 1-turn Boss Vulnerability (+35% damage taken!)
+        state.stats.telegraphsDodged += 1;
+        state.lastAbyssFx.push({
+          type: 'TELEGRAPH_BLAST',
+          tiles: tg.tiles,
+          hitPlayer: false,
+          name: tg.name
+        });
+        for (var m = 0; m < state.monsters.length; m++) {
+          if (state.monsters[m].id === tg.ownerId && state.monsters[m].alive) {
+            state.monsters[m].vulnerableTurns = 2;
+            pushBroadcast(state, 'SPIRIT_RELIC', '⚡ [장판 회피 성공!] 『' + tg.name + '』을 회피! ' + state.monsters[m].name + '의 빈틈 노출 (받는 피해 +35%)!');
+            break;
+          }
+        }
+      }
+    }
+    state.telegraphs = remaining;
+  }
+
+  // ============================================================================
+  // 4. STATE INITIALIZATION & FLOOR DESCENT
+  // ============================================================================
+
+  function createAbyssState(config) {
+    var cfg = config || {};
+    var CT = getCoreTypes();
     var AT = getAbyssTypes();
-    var options = opts || {};
-    var seed = Number(options.seed) || 20260707;
-    var rng = makeRng(seed);
-    var factionId = options.faction === 'DARK' ? 'DARK' : 'LIGHT';
-    var rivalFactionId = factionId === 'DARK' ? 'LIGHT' : 'DARK';
-
-    var fPool = AT.getHeroesByFaction(factionId);
-    var chosenIds = Array.isArray(options.heroIds) && options.heroIds.length === 3
-      ? options.heroIds.slice(0, 3)
-      : [fPool[0].id, fPool[1].id, fPool[2].id];
-    // Role-Based Formation: TANK leads (Slot 0), DPS/Support mid (Slot 1), HEALER always back (Slot 2)
-    var roleOrder = { TANK: 0, BRUISER: 1, ASSASSIN: 2, SCOUT: 3, MAGE: 4, SUPPORT: 5, ALCHEMIST: 6, HEALER: 9 };
-    chosenIds.sort(function (aId, bId) {
-      var aR = AT.getHeroById(aId).role;
-      var bR = AT.getHeroById(bId).role;
-      return (roleOrder[aR] !== undefined ? roleOrder[aR] : 5) - (roleOrder[bR] !== undefined ? roleOrder[bR] : 5);
-    });
-    var rPool = AT.getHeroesByFaction(rivalFactionId);
-    var rivalIds = [rPool[0].id, rPool[1].id, rPool[2].id];
-
+    var seed = Number(cfg.seed) || 20260707;
+    var heroId = cfg.heroId || cfg.heroClassId || 'paladin';
+    var heroDef = AT.getHeroById(heroId);
+    var rng = makeRng(seed + 101);
     var layout = generateFloorGrid(1, rng);
-    var playerParty = [
-      buildUnit(AT.getHeroById(chosenIds[0]), layout.spawn.x, layout.spawn.y, true),
-      buildUnit(AT.getHeroById(chosenIds[1]), layout.spawn.x - 1, layout.spawn.y, false),
-      buildUnit(AT.getHeroById(chosenIds[2]), layout.spawn.x, layout.spawn.y - 1, false)
-    ];
-    var rivalParty = rivalIds.map(function (id) { return buildUnit(AT.getHeroById(id), -1, -1, false); });
+    var hero = createSoloHero(heroDef, layout.spawn.x, layout.spawn.y);
+    var monsters = spawnFloorMonsters(1, layout, rng, AT);
 
     var state = {
-      mode: getAbyssMode(),
+      mode: (CT && CT.GAME_MODES) ? CT.GAME_MODES.ABYSS_DUNGEON : 'ABYSS_DUNGEON',
+      variant: 'SOLO_HARDCORE',
       status: 'PLAYING',
       seed: seed,
       turn: 1,
@@ -672,714 +1005,888 @@
       width: MAP_W,
       height: MAP_H,
       grid: layout.grid,
+      heroes: [hero],
+      monsters: monsters,
       cityStates: [],
       worldRelics: [],
-      monsters: [],
-      heroes: [],
-      playerId: playerParty[0].id,
-      faction: factionId,
-      rivalFaction: rivalFactionId,
-      playerParty: playerParty,
-      rivalParty: rivalParty,
-      playerSynergy: AT.resolvePartySynergy(factionId, chosenIds),
-      synergyCooldown: 0,
-      synPowerBonus: 0,
-      synCdReduce: 0,
-      healBonus: 0,
+      playerId: hero.id,
+      stairsSealed: true,
+      stairsPos: layout.stairs,
       collectedRelics: [],
       pendingRelicChoices: null,
-      pendingScoutEvent: null,
-      scoutDoneFloors: {},
-      stairsSealed: true,
-      stairsPos: layout.stairs ? { x: layout.stairs.x, y: layout.stairs.y } : null,
-      plazaPos: layout.plaza ? { x: layout.plaza.x, y: layout.plaza.y } : null,
+      pendingAltarEvent: null,
+      pendingMerchantEvent: null,
+      telegraphs: [],
+      bossPhase: 1,
+      healBonus: 0,
+      powerCdReduce: 0,
+      dashCdReduce: 0,
+      passiveArmorRegen: 0,
+      trapImmune: hero.id === 'ranger',
+      lowHpAtkBonus: 0,
       autoExploreStopReason: null,
-      trapTriggerCount: 0,
-      winner: null,
-      gold: 80,
-      b3ClashOutcome: null,
-      dragonRolePlayer: null,
-      dragonRoleRival: null,
-      broadcasts: [
-        { turn: 1, category: 'CENTRAL_RAID', text: '🐉 B1F 『왕궁 지하 납골당』 진입! 수호자를 처치해 계단 봉인을 해제하고 내려가세요.' },
-        { turn: 1, category: 'ALLIANCE', text: '👣 반대 진영(' + AT.FACTIONS[rivalFactionId].name + ')의 흔적이 미궁 아래로 이어집니다.' }
-      ],
       lastCombatResult: null,
-      lastAbyssFx: []
+      lastAbyssFx: [],
+      broadcasts: [],
+      stats: {
+        monstersSlain: 0,
+        trapsDisarmed: 0,
+        telegraphsDodged: 0,
+        maxFloorReached: 1,
+        heroPowersUsed: 0
+      },
+      winner: null
     };
 
-    spawnFloorEntities(state, layout);
     updateFog(state);
-    projectRenderEntities(state);
+    pushBroadcast(state, 'CENTRAL_RAID', '🕳️ [B1F 왕궁 지하 납골당] ' + hero.fullName + ' 단신 출정! 층 수호자를 쓰러뜨려 계단 봉인을 해제하세요.');
     return state;
-  }
-
-  function isWalkable(state, x, y) {
-    if (x < 0 || x >= state.width || y < 0 || y >= state.height) return false;
-    return state.grid[y][x].tileId !== TILE.WALL;
-  }
-
-  function getEnemyAt(state, x, y) {
-    for (var i = 0; i < state.monsters.length; i++) {
-      var m = state.monsters[i];
-      if (m.alive && m.x === x && m.y === y) return { kind: 'MONSTER', entity: m };
-    }
-    if (state.floor === 3 && !state.b3ClashOutcome) {
-      for (var r = 0; r < state.rivalParty.length; r++) {
-        var rv = state.rivalParty[r];
-        if (rv.alive && rv.x === x && rv.y === y) return { kind: 'RIVAL', entity: rv };
-      }
-    }
-    return null;
-  }
-
-  function partyTotalAtk(party) {
-    var sum = 0;
-    for (var i = 0; i < party.length; i++) {
-      if (party[i].alive) sum += party[i].atk;
-    }
-    return sum;
-  }
-
-  function findLivingRole(party, role) {
-    for (var i = 0; i < party.length; i++) {
-      if (party[i] && party[i].alive && party[i].role === role) return party[i];
-    }
-    return null;
-  }
-
-  function damageHero(u, dmg) {
-    var rem = Math.max(1, dmg);
-    if (u.armor > 0) {
-      var ab = Math.min(u.armor, rem);
-      u.armor -= ab;
-      rem -= ab;
-    }
-    u.hp = Math.max(0, u.hp - rem);
-    if (u.hp <= 0) u.alive = false;
-  }
-
-  function pushBroadcast(state, cat, text) {
-    state.broadcasts.push({ turn: state.turn, category: cat, text: text });
   }
 
   function descendToNextFloor(state) {
     var AT = getAbyssTypes();
-    state.floor += 1;
-    var rng = makeRng(state.seed + state.floor * 97);
-    var layout = generateFloorGrid(state.floor, rng);
+    var nextFloor = clamp(state.floor + 1, 1, 5);
+    state.floor = nextFloor;
+    state.stats.maxFloorReached = Math.max(state.stats.maxFloorReached, nextFloor);
+    var rng = makeRng(state.seed + nextFloor * 4099 + state.turn * 17);
+    var layout = generateFloorGrid(nextFloor, rng);
     state.grid = layout.grid;
-    state.playerParty[0].x = layout.spawn.x;
-    state.playerParty[0].y = layout.spawn.y;
-    var c1x = clamp(layout.spawn.x - 1, 1, MAP_W - 2);
-    var c1y = layout.spawn.y;
-    var c2x = layout.spawn.x;
-    var c2y = clamp(layout.spawn.y - 1, 1, MAP_H - 2);
-    state.playerParty[1].x = isWalkable(state, c1x, c1y) ? c1x : layout.spawn.x;
-    state.playerParty[1].y = isWalkable(state, c1x, c1y) ? c1y : layout.spawn.y;
-    state.playerParty[2].x = isWalkable(state, c2x, c2y) ? c2x : layout.spawn.x;
-    state.playerParty[2].y = isWalkable(state, c2x, c2y) ? c2y : layout.spawn.y;
-    for (var i = 0; i < state.playerParty.length; i++) {
-      if (state.playerParty[i].alive) {
-        state.playerParty[i].hp = clamp(state.playerParty[i].hp + 8, 1, state.playerParty[i].maxHp);
-        state.playerParty[i].armor = state.playerParty[i].maxArmor;
-      }
-    }
-    spawnFloorEntities(state, layout);
-    var fDef = AT.FLOORS[state.floor - 1];
-    pushBroadcast(state, 'CENTRAL_RAID', '🪜 ' + fDef.code + ' 『' + fDef.name + '』 진입! ' + fDef.desc);
-    if (state.floor === 5) {
-      pushBroadcast(state, 'ALLIANCE', '🤝 양 진영 임시 연합! 아군이 『' + (state.dragonRolePlayer === 'HEAD' ? '머리' : '꼬리') + '』, ' + AT.FACTIONS[state.rivalFaction].shortName + '이 『' + (state.dragonRoleRival === 'HEAD' ? '머리' : '꼬리') + '』를 맡아 협공합니다!');
+    state.stairsPos = layout.stairs;
+    state.stairsSealed = nextFloor < 5;
+    state.telegraphs = [];
+    state.pendingAltarEvent = null;
+    state.pendingMerchantEvent = null;
+    state.bossPhase = 1;
+
+    var hero = state.heroes[0];
+    hero.x = layout.spawn.x;
+    hero.y = layout.spawn.y;
+    hero.hp = clamp(hero.hp + Math.round(hero.maxHp * 0.2), 1, hero.maxHp);
+    hero.armor = hero.maxArmor;
+    if (hasKeyword(hero, 'DIVINE_SHIELD')) hero.hasDivineShield = true;
+
+    state.monsters = spawnFloorMonsters(nextFloor, layout, rng, AT);
+    updateFog(state);
+
+    var theme = AT.getFloorTheme(nextFloor);
+    if (nextFloor === 5) {
+      pushBroadcast(state, 'CENTRAL_RAID', '🐉 [B5F 어비스 드래곤의 둥지!] 최하층 보스 결전 개시! 붉은 예고 장판을 질주([F])로 회피하고 빈틈을 노리세요!');
+    } else {
+      pushBroadcast(state, 'BOSS_SLAIN', '⬇️ [' + theme.code + ' ' + theme.name + '] 도착! 방어도 완전 충전 · 체력 20% 회복.');
     }
   }
 
-  function rollRelicChoices(state, AT) {
-    var pool = (AT.ABYSS_RELICS || []).filter(function (r) {
-      return (state.collectedRelics || []).indexOf(r.id) === -1;
-    });
-    if (pool.length < 3) pool = (AT.ABYSS_RELICS || []).slice();
-    var rng = makeRng(state.seed + state.floor * 131 + state.turn * 17);
+  // ============================================================================
+  // 5. DASH & HERO POWER TARGET HELPERS
+  // ============================================================================
+
+  function findDashTargets(state) {
+    var hero = state.heroes[0];
+    if (!hero || !hero.alive || state.status !== 'PLAYING' || hero.dashCooldown > 0) return [];
     var out = [];
-    while (out.length < 3 && pool.length > 0) {
-      var idx = Math.floor(rng() * pool.length);
-      out.push(pool.splice(idx, 1)[0]);
+    for (var dy = -2; dy <= 2; dy++) {
+      for (var dx = -2; dx <= 2; dx++) {
+        var dist = Math.abs(dx) + Math.abs(dy);
+        if (dist < 1 || dist > 2) continue;
+        var nx = hero.x + dx;
+        var ny = hero.y + dy;
+        if (!isWalkable(state, nx, ny)) continue;
+        if (getMonsterAt(state, nx, ny)) continue;
+        out.push({ x: nx, y: ny, distance: dist });
+      }
     }
     return out;
   }
 
-  function emitCompanionBolts(state, target, AT) {
-    var boltRoles = { MAGE: true, SCOUT: true, ALCHEMIST: true, SUPPORT: true, BRUISER: true, ASSASSIN: true };
-    var colorMap = (AT && AT.ROLE_BOLT_COLORS) || {};
-    for (var i = 1; i < state.playerParty.length; i++) {
-      var comp = state.playerParty[i];
-      if (!comp || !comp.alive) continue;
-      if (!boltRoles[comp.role]) continue;
-      state.lastAbyssFx.push({
-        type: 'COMPANION_BOLT',
-        fromX: comp.x,
-        fromY: comp.y,
-        toX: target.x,
-        toY: target.y,
-        color: colorMap[comp.role] !== undefined ? colorMap[comp.role] : 0xfde047,
-        actorName: comp.name,
-        role: comp.role
-      });
+  function findPowerTargets(state) {
+    var hero = state.heroes[0];
+    if (!hero || !hero.alive || !hero.heroPower) return [];
+    var range = hero.heroPower.range || 0;
+    if (range <= 0) return [];
+    var out = [];
+    for (var i = 0; i < state.monsters.length; i++) {
+      var m = state.monsters[i];
+      if (!m.alive) continue;
+      var d = Math.abs(m.x - hero.x) + Math.abs(m.y - hero.y);
+      if (d <= range && state.grid[m.y][m.x].fog === 2) {
+        out.push({ x: m.x, y: m.y, id: m.id, name: m.name, distance: d });
+      }
+    }
+    out.sort(function (a, b) { return a.distance - b.distance; });
+    return out;
+  }
+
+  // ============================================================================
+  // 6. COMBAT, TRAPS & HERO POWER RESOLUTION
+  // ============================================================================
+
+  function resolveSoloClash(state, hero, target, AT) {
+    var buff = hero.activeBuff;
+    hero.activeBuff = null;
+
+    var heroHasAff = checkAffinity(hero.combatRole, target.combatRole);
+    var monHasAff = checkAffinity(target.combatRole, hero.combatRole);
+
+    var heroAtk = getHeroEffectiveAtk(state, hero) + (heroHasAff ? 2 : 0) + (buff && buff.bonusAtk ? buff.bonusAtk : 0);
+    var heroPierce = hasKeyword(hero, 'PIERCE') || Boolean(buff && buff.pierce);
+    var heroFirst = hasKeyword(hero, 'FIRST_STRIKE') || Boolean(buff && buff.firstStrike);
+    var heroLifesteal = hasKeyword(hero, 'LIFESTEAL') || Boolean(buff && buff.lifesteal);
+
+    var monEffAtk = Math.max(1, target.atk - (target.weakenTurns > 0 ? (target.weakenAmt || 0) : 0) + (monHasAff ? 2 : 0));
+    var monPierce = hasKeyword(target, 'PIERCE');
+    var monFirst = hasKeyword(target, 'FIRST_STRIKE');
+
+    var atkRes = null;
+    var defRes = null;
+    var heroLifestealHeal = 0;
+
+    if (monFirst && !heroFirst) {
+      // Defender has exclusive First Strike: strikes hero first
+      defRes = applyDamageToHero(state, hero, monEffAtk, { pierce: monPierce, ignoreArmor: monHasAff ? 2 : 0 });
+      if (hasKeyword(target, 'LIFESTEAL') && defRes.hpDamage > 0 && target.alive) {
+        target.hp = clamp(target.hp + Math.max(2, Math.round(defRes.hpDamage * 0.35)), 1, target.maxHp);
+      }
+      if (hero.alive) {
+        atkRes = applyDamageToMonster(target, heroAtk, { pierce: heroPierce, ignoreArmor: heroHasAff ? 2 : 0 });
+        if (heroLifesteal && atkRes.hpDamage > 0) {
+          heroLifestealHeal = Math.max(2, Math.round(atkRes.hpDamage * (buff && buff.lifesteal ? 0.55 : 0.38)));
+          hero.hp = clamp(hero.hp + heroLifestealHeal, 1, hero.maxHp);
+        }
+      } else {
+        atkRes = { hpDamage: 0, armorDamage: 0, blockedByShield: false };
+      }
+    } else if (heroFirst && !monFirst) {
+      // Attacker has exclusive First Strike: kills prevent counterattack!
+      atkRes = applyDamageToMonster(target, heroAtk, { pierce: heroPierce, ignoreArmor: heroHasAff ? 2 : 0 });
+      if (heroLifesteal && atkRes.hpDamage > 0 && hero.alive) {
+        heroLifestealHeal = Math.max(2, Math.round(atkRes.hpDamage * (buff && buff.lifesteal ? 0.55 : 0.38)));
+        hero.hp = clamp(hero.hp + heroLifestealHeal, 1, hero.maxHp);
+      }
+      if (target.alive) {
+        defRes = applyDamageToHero(state, hero, monEffAtk, { pierce: monPierce, ignoreArmor: monHasAff ? 2 : 0 });
+        if (hasKeyword(target, 'LIFESTEAL') && defRes.hpDamage > 0 && target.alive) {
+          target.hp = clamp(target.hp + Math.max(2, Math.round(defRes.hpDamage * 0.35)), 1, target.maxHp);
+        }
+      }
+    } else {
+      // Simultaneous Hearthstone 1v1 exchange (both strike simultaneously)
+      atkRes = applyDamageToMonster(target, heroAtk, { pierce: heroPierce, ignoreArmor: heroHasAff ? 2 : 0 });
+      if (heroLifesteal && atkRes.hpDamage > 0 && hero.alive) {
+        heroLifestealHeal = Math.max(2, Math.round(atkRes.hpDamage * (buff && buff.lifesteal ? 0.55 : 0.38)));
+        hero.hp = clamp(hero.hp + heroLifestealHeal, 1, hero.maxHp);
+      }
+      defRes = applyDamageToHero(state, hero, monEffAtk, { pierce: monPierce, ignoreArmor: monHasAff ? 2 : 0 });
+      if (hasKeyword(target, 'LIFESTEAL') && defRes.hpDamage > 0 && target.alive) {
+        target.hp = clamp(target.hp + Math.max(2, Math.round(defRes.hpDamage * 0.35)), 1, target.maxHp);
+      }
+    }
+
+    if (atkRes) {
+      atkRes.affinityAdvantage = heroHasAff;
+      atkRes.lifestealHeal = heroLifestealHeal;
+    }
+    if (defRes) {
+      defRes.affinityAdvantage = monHasAff;
+    }
+
+    // Apply on-kill buff rewards (Berserker Blood Fury, Rogue Ambush, Dark Knight Soul Siphon)
+    if (!target.alive && hero.alive && buff) {
+      if (buff.onKillHeal) {
+        hero.hp = clamp(hero.hp + buff.onKillHeal, 1, hero.maxHp);
+        pushBroadcast(state, 'DIPLOMACY', '🩸 [처치 회복] ' + hero.name + ' 체력 +' + buff.onKillHeal + ' 회복!');
+      }
+      if (buff.onKillGold) {
+        hero.gold += buff.onKillGold;
+        hero.armor = clamp(hero.armor + (buff.onKillArmor || 0), 0, hero.maxArmor);
+        pushBroadcast(state, 'PLUNDER', '💰 [기습 강탈] +' + buff.onKillGold + 'G 획득!');
+      }
+      if (buff.onKillMaxHp) {
+        hero.maxHp += buff.onKillMaxHp;
+        hero.hp = clamp(hero.hp + buff.onKillMaxHp, 1, hero.maxHp);
+        pushBroadcast(state, 'SPIRIT_RELIC', '💀 [영혼 흡수] 영구 최대 체력 +' + buff.onKillMaxHp + '!');
+      }
+    }
+
+    state.lastCombatResult = {
+      turn: state.turn + 1,
+      isPlayerInvolved: true,
+      attackerId: hero.id,
+      attackerName: hero.fullName || hero.name,
+      defenderId: target.id,
+      defenderName: target.name,
+      attackerX: hero.x,
+      attackerY: hero.y,
+      defenderX: target.x,
+      defenderY: target.y,
+      attackerAdvantage: heroHasAff,
+      defenderAdvantage: monHasAff,
+      attackerStrike: atkRes,
+      defenderStrike: defRes,
+      attackerAfter: { hp: hero.hp, died: !hero.alive },
+      defenderAfter: { hp: target.hp, died: !target.alive }
+    };
+
+    if (!target.alive) {
+      handleMonsterDeath(state, hero, target, AT);
     }
   }
 
-  function resolveTrapIfPresent(state, leader, nx, ny, AT) {
-    var cell = state.grid[ny] && state.grid[ny][nx];
-    if (!cell || !cell.trap || cell.trap.triggered || cell.trap.disarmed) return;
-    var trap = cell.trap;
-    var trapDef = (AT && AT.TRAP_DEFS && AT.TRAP_DEFS[trap.type]) || { name: '함정', icon: '⚠️' };
-    var scout = findLivingRole(state.playerParty, 'SCOUT');
-    if (scout) {
-      trap.disarmed = true;
-      state.lastAbyssFx.push({
-        type: 'TRAP_DISARM',
-        x: nx,
-        y: ny,
-        trapType: trap.type,
-        actorName: scout.name
-      });
-      pushBroadcast(state, 'DIPLOMACY', '🏹 [함정 해체!] 정찰가 ' + scout.name + '이(가) ' + trapDef.name + '을(를) 무피해로 해체했습니다!');
-    } else {
-      trap.triggered = true;
-      state.trapTriggerCount = (state.trapTriggerCount || 0) + 1;
-      var dmg = Math.max(1, trap.damage || 6);
-      if (trap.type === 'CURSE') {
-        leader.armor = Math.max(0, leader.armor - 1);
+  function resolveHeroPower(state, hero, payload, AT) {
+    if (hero.powerCooldown > 0) return false;
+    var p = hero.heroPower;
+    if (!p) return false;
+
+    var baseCd = Math.max(1, p.cooldown - (state.powerCdReduce || 0));
+    var pid = p.id;
+    state.stats.heroPowersUsed += 1;
+
+    // Ranged enemy targeting helper
+    var pickRangedTarget = function (maxRange) {
+      if (payload && typeof payload.targetX === 'number' && typeof payload.targetY === 'number') {
+        var explicit = getMonsterAt(state, payload.targetX, payload.targetY);
+        if (explicit && Math.abs(explicit.x - hero.x) + Math.abs(explicit.y - hero.y) <= maxRange) {
+          return explicit;
+        }
       }
-      damageHero(leader, dmg);
-      state.lastAbyssFx.push({
-        type: 'TRAP_TRIGGER',
-        x: nx,
-        y: ny,
-        trapType: trap.type,
-        damage: dmg
-      });
-      pushBroadcast(state, 'PLUNDER', trapDef.icon + ' [' + trapDef.name + ' 발동!] ' + leader.name + '이(가) 피해 -' + dmg + '을(를) 입었습니다!' + (trap.type === 'CURSE' ? ' (저주: 방어도 -1)' : ''));
+      var list = findPowerTargets(state);
+      return list.length > 0 ? getMonsterAt(state, list[0].x, list[0].y) : null;
+    };
+
+    if (pid === 'DIVINE_AEGIS') {
+      hero.hasDivineShield = true;
+      hero.hp = clamp(hero.hp + 6 + (state.healBonus || 0), 1, hero.maxHp);
+      hero.armor = clamp(hero.armor + 2, 0, hero.maxArmor);
+      hero.activeBuff = { name: p.name, bonusAtk: 3, pierce: true };
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 6, armorGain: 2, actorName: p.name });
+      pushBroadcast(state, 'DIPLOMACY', '🛡️ [영능: 신성한 방패] 보호막 충전 + HP 회복 + 다음 교전 공+3·관통!');
+    } else if (pid === 'BLOOD_FURY') {
+      if (hero.hp > 3) hero.hp -= 3;
+      hero.activeBuff = { name: p.name, bonusAtk: 6, pierce: true, onKillHeal: 8 };
+      state.lastAbyssFx.push({ type: 'POWER_BURST', x: hero.x, y: hero.y, color: 0xef4444, name: p.name });
+      pushBroadcast(state, 'PLUNDER', '🪓 [영능: 피의 격노] 다음 교전 공격력 +6·관통 (처치 시 HP +8)!');
+    } else if (pid === 'SHADOW_AMBUSH') {
+      hero.activeBuff = { name: p.name, bonusAtk: 4, firstStrike: true, onKillGold: 45, onKillArmor: 2 };
+      state.lastAbyssFx.push({ type: 'POWER_BURST', x: hero.x, y: hero.y, color: 0xa855f7, name: p.name });
+      pushBroadcast(state, 'PLUNDER', '🗡️ [영능: 기습 일격] 다음 교전 선제타격·공+4 (처치 시 +45G)!');
+    } else if (pid === 'ARCANE_BOLT') {
+      var mTarget = pickRangedTarget(4);
+      if (!mTarget) {
+        pushBroadcast(state, 'CORONATION_WARNING', '🔮 사거리 4칸 내에 비전 화살을 발사할 적이 없습니다.');
+        return false;
+      }
+      var mDmg = getHeroEffectiveAtk(state, hero) + 3;
+      var mRes = applyDamageToMonster(mTarget, mDmg, { pierce: true });
+      state.lastAbyssFx.push({ type: 'HERO_BOLT', fromX: hero.x, fromY: hero.y, toX: mTarget.x, toY: mTarget.y, color: 0x60a5fa, damage: mRes.hpDamage, actorName: p.name });
+      pushBroadcast(state, 'SPIRIT_RELIC', '🔮 [영능: 비전 화살] ' + mTarget.name + '에게 반격 없는 관통 피해 ' + mRes.hpDamage + '!');
+      if (!mTarget.alive) handleMonsterDeath(state, hero, mTarget, AT);
+    } else if (pid === 'HAWKEYE_SHOT') {
+      updateFog(state, 9);
+      hero.activeBuff = { name: p.name, bonusAtk: 3, firstStrike: true };
+      var rTarget = pickRangedTarget(4);
+      if (rTarget) {
+        var rDmg = getHeroEffectiveAtk(state, hero) + 2;
+        var rRes = applyDamageToMonster(rTarget, rDmg, { pierce: false });
+        state.lastAbyssFx.push({ type: 'HERO_BOLT', fromX: hero.x, fromY: hero.y, toX: rTarget.x, toY: rTarget.y, color: 0x4ade80, damage: rRes.hpDamage, actorName: p.name });
+        pushBroadcast(state, 'SPIRIT_RELIC', '🏹 [영능: 매의 저격] 반경 9칸 시야 확보 + ' + rTarget.name + '에게 원거리 저격 ' + rRes.hpDamage + '!');
+        if (!rTarget.alive) handleMonsterDeath(state, hero, rTarget, AT);
+      } else {
+        state.lastAbyssFx.push({ type: 'POWER_BURST', x: hero.x, y: hero.y, color: 0x4ade80, name: p.name });
+        pushBroadcast(state, 'DIPLOMACY', '🏹 [영능: 매의 저격] 반경 9칸 안개 제거 + 다음 교전 선제·공+3!');
+      }
+    } else if (pid === 'ROYAL_DECREE') {
+      hero.hp = clamp(hero.hp + 6 + (state.healBonus || 0), 1, hero.maxHp);
+      hero.armor = hero.maxArmor;
+      hero.gold += 25;
+      hero.activeBuff = { name: p.name, bonusAtk: 3 };
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 6, armorGain: hero.maxArmor, actorName: p.name });
+      pushBroadcast(state, 'DIPLOMACY', '📜 [영능: 왕실 지휘령] HP +6 · 방어도 풀충전 · +25G · 다음 교전 공+3!');
+    } else if (pid === 'SOUL_SIPHON') {
+      hero.activeBuff = { name: p.name, bonusAtk: 4, lifesteal: true, onKillMaxHp: 3 };
+      state.lastAbyssFx.push({ type: 'POWER_BURST', x: hero.x, y: hero.y, color: 0x9333ea, name: p.name });
+      pushBroadcast(state, 'PLUNDER', '💀 [영능: 영혼 착취] 다음 교전 흡혈 강화·공+4 (처치 시 영구 최대HP +3)!');
+    } else if (pid === 'GOLDEN_ELIXIR') {
+      hero.hp = clamp(hero.hp + 8 + (state.healBonus || 0), 1, hero.maxHp);
+      hero.armor = clamp(hero.armor + 3, 0, hero.maxArmor);
+      var forged = false;
+      if (hero.gold >= 35) {
+        hero.gold -= 35;
+        hero.atk += 1;
+        forged = true;
+      }
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 8, armorGain: 3, actorName: p.name });
+      pushBroadcast(state, 'SPIRIT_RELIC', '⚗️ [영능: 황금 비약] HP +8 · 방어 +3' + (forged ? ' · 35G 연성(영구 공+1)!' : '!'));
+    } else if (pid === 'HOLY_BLESSING') {
+      // Seraphina's Dedicated Solo Hero Power
+      hero.hasDivineShield = true;
+      hero.hp = clamp(hero.hp + 10 + (state.healBonus || 0), 1, hero.maxHp);
+      hero.armor = clamp(hero.armor + 3, 0, hero.maxArmor);
+      hero.activeBuff = { name: p.name, bonusAtk: 4, pierce: true };
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 10, armorGain: 3, actorName: p.name });
+      pushBroadcast(state, 'DIPLOMACY', '✨ [영능: 성광의 축복] HP +10 · 보호막 충전 · 다음 공격 신성 관통(공+4)!');
+    } else if (pid === 'DREAD_CHARGE') {
+      // Phantom Knight's Dedicated Solo Hero Power
+      var pkTarget = pickRangedTarget(3);
+      if (!pkTarget) {
+        pushBroadcast(state, 'CORONATION_WARNING', '👻 사거리 3칸 내에 공포의 돌격을 날릴 적이 없습니다.');
+        return false;
+      }
+      var pkDmg = getHeroEffectiveAtk(state, hero) + 2;
+      var pkRes = applyDamageToMonster(pkTarget, pkDmg, { pierce: true });
+      pkTarget.weakenTurns = 2;
+      pkTarget.weakenAmt = 4;
+      state.lastAbyssFx.push({ type: 'HERO_BOLT', fromX: hero.x, fromY: hero.y, toX: pkTarget.x, toY: pkTarget.y, color: 0x38bdf8, damage: pkRes.hpDamage, actorName: p.name });
+      pushBroadcast(state, 'BOSS_SLAIN', '👻 [영능: 공포의 돌격] ' + pkTarget.name + '에게 관통 일격 ' + pkRes.hpDamage + ' + 2턴간 공격력 -4 약화!');
+      if (!pkTarget.alive) handleMonsterDeath(state, hero, pkTarget, AT);
+    } else if (pid === 'DARK_SURGE') {
+      // Abyss Witch's Dedicated Solo Hero Power
+      var awTarget = pickRangedTarget(3);
+      if (!awTarget) {
+        pushBroadcast(state, 'CORONATION_WARNING', '🧙‍♀️ 사거리 3칸 내에 암흑 쇄도를 시전할 적이 없습니다.');
+        return false;
+      }
+      awTarget.armor = 0;
+      var awDmg = getHeroEffectiveAtk(state, hero) + 4;
+      var awRes = applyDamageToMonster(awTarget, awDmg, { pierce: true });
+      var drain = Math.max(3, Math.round(awRes.hpDamage * 0.5));
+      hero.hp = clamp(hero.hp + drain, 1, hero.maxHp);
+      state.lastAbyssFx.push({ type: 'HERO_BOLT', fromX: hero.x, fromY: hero.y, toX: awTarget.x, toY: awTarget.y, color: 0xc084fc, damage: awRes.hpDamage, actorName: p.name });
+      pushBroadcast(state, 'SPIRIT_RELIC', '🧙‍♀️ [영능: 암흑 쇄도] ' + awTarget.name + ' 방어 파쇄 + 피해 ' + awRes.hpDamage + ' + 흡혈 HP +' + drain + '!');
+      if (!awTarget.alive) handleMonsterDeath(state, hero, awTarget, AT);
+    }
+
+    hero.powerCooldown = baseCd;
+    hero.heroPowerCooldown = baseCd;
+    return true;
+  }
+
+  function resolveTileInteractions(state, hero, x, y, AT) {
+    var cell = state.grid[y][x];
+    var floorTheme = AT.getFloorTheme(state.floor);
+
+    // 1. Lava Floor Hazard
+    if (cell.tileId === TILE.FLOOR_LAVA && !state.trapImmune) {
+      var burn = applyDamageToHero(state, hero, 3, { pierce: true, ignoreShield: false });
+      state.lastAbyssFx.push({ type: 'TRAP_TRIGGER', x: x, y: y, trapType: 'LAVA', damage: burn.hpDamage });
+      pushBroadcast(state, 'PLUNDER', '🔥 용암 균열을 밟아 화상 피해 ' + burn.hpDamage + '!');
+    }
+
+    // 2. Trap Tile (Spike / Curse)
+    if (cell.trap && !cell.trap.triggered && !cell.trap.disarmed) {
+      if (state.trapImmune || hero.id === 'ranger') {
+        cell.trap.disarmed = true;
+        cell.tileId = floorTheme.floorTile;
+        hero.gold += 15;
+        state.stats.trapsDisarmed += 1;
+        state.lastAbyssFx.push({ type: 'TRAP_DISARM', x: x, y: y, actorName: hero.name });
+        pushBroadcast(state, 'DIPLOMACY', '🔧 [함정 해체!] ' + hero.name + '이(가) 함정을 무력화하고 +15G를 회수했습니다!');
+      } else {
+        cell.trap.triggered = true;
+        cell.tileId = floorTheme.floorTile;
+        if (cell.trap.type === 'CURSE') {
+          hero.armor = 0;
+          hero.powerCooldown = Math.min(5, hero.powerCooldown + 1);
+          hero.heroPowerCooldown = hero.powerCooldown;
+          var cRes = applyDamageToHero(state, hero, Math.max(4, Math.floor(cell.trap.damage * 0.7)), { pierce: true });
+          state.lastAbyssFx.push({ type: 'TRAP_TRIGGER', x: x, y: y, trapType: 'CURSE', damage: cRes.hpDamage });
+          pushBroadcast(state, 'PLUNDER', '🔮 [저주 룬 함정!] 방어도 파쇄 · 영능 쿨 +1 · HP -' + cRes.hpDamage + '!');
+        } else {
+          var sRes = applyDamageToHero(state, hero, cell.trap.damage, { pierce: false });
+          state.lastAbyssFx.push({ type: 'TRAP_TRIGGER', x: x, y: y, trapType: 'SPIKE', damage: sRes.hpDamage });
+          pushBroadcast(state, 'PLUNDER', '🗡️ [가시 함정 발동!] HP -' + sRes.hpDamage + ' 피해!');
+        }
+      }
+    }
+
+    // 3. Treasure Chest
+    if (cell.tileId === TILE.TREASURE_CHEST) {
+      cell.tileId = floorTheme.floorTile;
+      var gBonus = 45 + state.floor * 15;
+      hero.gold += gBonus;
+      hero.atk += 1;
+      var gotPot = false;
+      if (hero.potions < hero.maxPotions) {
+        hero.potions += 1;
+        gotPot = true;
+      }
+      state.lastAbyssFx.push({ type: 'POWER_BURST', x: x, y: y, color: 0xfacc15, name: '보물상자' });
+      pushBroadcast(state, 'SPIRIT_RELIC', '💎 [보물상자!] +' + gBonus + 'G · 공격력 +1' + (gotPot ? ' · 물약 +1' : '') + ' 획득!');
+    }
+
+    // 4. Healing Well
+    if (cell.tileId === TILE.HEALING_WELL) {
+      cell.tileId = floorTheme.floorTile;
+      var heal = Math.round(hero.maxHp * 0.7) + (state.healBonus || 0);
+      hero.hp = clamp(hero.hp + heal, 1, hero.maxHp);
+      hero.armor = hero.maxArmor;
+      if (hasKeyword(hero, 'DIVINE_SHIELD')) hero.hasDivineShield = true;
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: x, fromY: y, toX: x, toY: y, amount: heal, armorGain: hero.maxArmor, actorName: '성수 샘' });
+      pushBroadcast(state, 'DIPLOMACY', '⛲ [성수의 치유 샘] 체력 +' + heal + ' 회복 · 방어도 완전 충전!');
+    }
+
+    // 5. Dark Altar (3-Choice High-Risk/High-Reward Modal)
+    if (cell.tileId === TILE.DARK_ALTAR && !cell.used) {
+      cell.used = true;
+      cell.tileId = floorTheme.floorTile;
+      state.pendingAltarEvent = {
+        floor: state.floor,
+        choices: AT.ALTAR_CHOICES
+      };
+    }
+
+    // 6. Black-Market Merchant (Shop Modal — reusable on that tile!)
+    if (cell.tileId === TILE.MERCHANT_CAMP) {
+      state.pendingMerchantEvent = {
+        floor: state.floor,
+        discountRatio: hero.id === 'diplomat' ? 0.7 : 1.0,
+        items: AT.MERCHANT_ITEMS
+      };
+    }
+
+    // 7. Stairs Descent
+    if (cell.tileId === TILE.STAIRS_LOCKED) {
+      pushBroadcast(state, 'CORONATION_WARNING', '🔒 계단이 봉인되어 있습니다! 이 층의 수호자(보스)를 격파해야 내려갈 수 있습니다.');
+    } else if (cell.tileId === TILE.STAIRS_OPEN && state.floor < 5) {
+      descendToNextFloor(state);
     }
   }
+
+  // ============================================================================
+  // 7. MONSTER & 2-PHASE ABYSS DRAGON AI TURN
+  // ============================================================================
+
+  function stepMonstersAndBoss(state, hero, AT) {
+    if (!hero.alive || state.status !== 'PLAYING') return;
+
+    var clashedMonsterId = (state.lastCombatResult && state.lastCombatResult.defenderId) ? state.lastCombatResult.defenderId : null;
+
+    for (var i = 0; i < state.monsters.length; i++) {
+      var m = state.monsters[i];
+      if (!m.alive) continue;
+
+      if (m.weakenTurns > 0) m.weakenTurns -= 1;
+      if (m.vulnerableTurns > 0) m.vulnerableTurns -= 1;
+
+      // Skip melee double-attack for the monster that ALREADY exchanged blows with the player this turn!
+      var alreadyClashed = Boolean(clashedMonsterId && m.id === clashedMonsterId);
+
+      var dist = Math.abs(m.x - hero.x) + Math.abs(m.y - hero.y);
+
+      // === B5F Abyss Dragon 2-Phase Boss AI ===
+      if (m.id === 'abyss_dragon_boss') {
+        var bDef = AT.getFloorTheme(5).boss;
+        if (state.bossPhase === 1 && m.hp <= Math.floor(m.maxHp * bDef.phase2Ratio)) {
+          state.bossPhase = 2;
+          m.atk += bDef.phase2AtkBonus;
+          m.armor = clamp(m.armor + 4, 0, m.maxArmor);
+          // Ignite extra outer lava fissures on Phase 2 awakening
+          var p2Lava = [[4, 9], [19, 9], [4, 14], [19, 14]];
+          for (var pl = 0; pl < p2Lava.length; pl++) {
+            var lx = p2Lava[pl][0];
+            var ly = p2Lava[pl][1];
+            if (!(lx === hero.x && ly === hero.y)) state.grid[ly][lx].tileId = TILE.FLOOR_LAVA;
+          }
+          state.lastAbyssFx.push({ type: 'POWER_BURST', x: m.x, y: m.y, color: 0xdc2626, name: '심연 각성' });
+          pushBroadcast(state, 'CENTRAL_RAID', '🐉🔥 [Phase 2: 심연 각성!] 어비스 드래곤이 광폭화했습니다! 공격력 +3 · 『멸망의 심연 낙뢰』 패턴 해금!');
+        }
+
+        // Cast telegraph if none active from dragon on alternating turns
+        var hasActiveTg = state.telegraphs.some(function (tg) { return tg.ownerId === m.id; });
+        if (!hasActiveTg && (state.bossPhase >= 2 || state.turn % 2 === 1)) {
+          var dtg = buildDragonTelegraph(state, m, hero, AT);
+          if (dtg) {
+            state.telegraphs.push(dtg);
+            pushBroadcast(state, 'CORONATION_WARNING', '⚠️ [보스 패턴 예고!] 어비스 드래곤이 『' + dtg.name + '』을 준비합니다! 다음 턴 붉은 장판을 피하세요!');
+            continue;
+          }
+        }
+
+        if (alreadyClashed) continue;
+
+        if (dist === 1) {
+          var dAff = checkAffinity(m.combatRole, hero.combatRole);
+          var dAtk = Math.max(1, m.atk - (m.weakenTurns > 0 ? m.weakenAmt : 0) + (dAff ? 2 : 0));
+          var dHit = applyDamageToHero(state, hero, dAtk, { pierce: hasKeyword(m, 'PIERCE'), ignoreArmor: dAff ? 2 : 0 });
+          pushBroadcast(state, 'CENTRAL_RAID', '🐉 어비스 드래곤의 발톱 강타! HP -' + dHit.hpDamage);
+        } else {
+          // Stalk closer toward player
+          var bx = m.x + (hero.x > m.x ? 1 : (hero.x < m.x ? -1 : 0));
+          var by = m.y + (hero.y > m.y ? 1 : (hero.y < m.y ? -1 : 0));
+          if (bx !== m.x && isWalkable(state, bx, m.y) && !(bx === hero.x && m.y === hero.y)) m.x = bx;
+          else if (by !== m.y && isWalkable(state, m.x, by) && !(m.x === hero.x && by === hero.y)) m.y = by;
+        }
+        continue;
+      }
+
+      // === Floor Gatekeeper AI (Telegraph + Guard/Chase) ===
+      if (m.isGatekeeper) {
+        if (m.telegraphCd > 0) m.telegraphCd -= 1;
+        var gkHasTg = state.telegraphs.some(function (tg) { return tg.ownerId === m.id; });
+        if (dist <= 5 && !gkHasTg && m.telegraphCd <= 0) {
+          var gtg = buildGatekeeperTelegraph(state, m, hero);
+          if (gtg) {
+            state.telegraphs.push(gtg);
+            m.telegraphCd = m.telegraphInterval || 3;
+            pushBroadcast(state, 'CORONATION_WARNING', '⚠️ [수호자 예고!] ' + m.name + '이(가) 『' + gtg.name + '』을 준비합니다!');
+            continue;
+          }
+        }
+      }
+
+      if (alreadyClashed) continue;
+
+      // === Regular Monster & Gatekeeper Chase / Attack ===
+      if (dist === 1) {
+        var mAff = checkAffinity(m.combatRole, hero.combatRole);
+        var effAtk = Math.max(1, m.atk - (m.weakenTurns > 0 ? m.weakenAmt : 0) + (mAff ? 2 : 0));
+        var mHit = applyDamageToHero(state, hero, effAtk, { pierce: hasKeyword(m, 'PIERCE'), ignoreArmor: mAff ? 2 : 0 });
+        if (hasKeyword(m, 'LIFESTEAL') && mHit.hpDamage > 0 && m.alive) {
+          m.hp = clamp(m.hp + Math.max(2, Math.round(mHit.hpDamage * 0.35)), 1, m.maxHp);
+        }
+        if (mHit.hpDamage > 0) {
+          pushBroadcast(state, 'PLUNDER', '⚔️ ' + m.name + '의 공격! HP -' + mHit.hpDamage);
+        }
+      } else if (dist <= (m.isGatekeeper ? 5 : 6)) {
+        var sx = m.x + (hero.x > m.x ? 1 : (hero.x < m.x ? -1 : 0));
+        var sy = m.y + (hero.y > m.y ? 1 : (hero.y < m.y ? -1 : 0));
+        var canStep = function (tx, ty) {
+          if (!isWalkable(state, tx, ty)) return false;
+          if (tx === hero.x && ty === hero.y) return false;
+          if (getMonsterAt(state, tx, ty)) return false;
+          if (state.grid[ty][tx].tileId === TILE.FLOOR_LAVA) return false;
+          return true;
+        };
+        if (sx !== m.x && canStep(sx, m.y)) m.x = sx;
+        else if (sy !== m.y && canStep(m.x, sy)) m.y = sy;
+      }
+    }
+  }
+
+  // ============================================================================
+  // 8. SMART AUTO-EXPLORE (SOLO DUNGEON)
+  // ============================================================================
+
+  function computeAutoExploreMove(state, hero) {
+    if (state.pendingRelicChoices || state.pendingAltarEvent || state.pendingMerchantEvent) {
+      return { stopReason: 'ENCOUNTER_TRIGGERED' };
+    }
+    if (hero.hp <= Math.floor(hero.maxHp * 0.32)) {
+      return { stopReason: 'LOW_HP' };
+    }
+    if (state.telegraphs.length > 0) {
+      return { stopReason: 'DANGEROUS_ENEMY_SPOTTED' };
+    }
+
+    // Stop if boss or gatekeeper is adjacent and ready to clash
+    for (var mi = 0; mi < state.monsters.length; mi++) {
+      var mon = state.monsters[mi];
+      if (!mon.alive) continue;
+      var md = Math.abs(mon.x - hero.x) + Math.abs(mon.y - hero.y);
+      if (md <= 2 && (mon.isBoss || mon.isGatekeeper)) {
+        return { stopReason: 'DANGEROUS_ENEMY_SPOTTED' };
+      }
+    }
+
+    // BFS to nearest goal: open stairs -> healing well (if hurt) -> treasure -> unexplored tile -> gatekeeper
+    var isTargetTile = function (x, y) {
+      var cell = state.grid[y][x];
+      if (!state.stairsSealed && cell.tileId === TILE.STAIRS_OPEN) return 1;
+      if (hero.hp < hero.maxHp * 0.75 && cell.tileId === TILE.HEALING_WELL) return 2;
+      if (cell.tileId === TILE.TREASURE_CHEST) return 3;
+      if (cell.fog === 0) return 4;
+      var mAt = getMonsterAt(state, x, y);
+      if (mAt && mAt.isGatekeeper) return 5;
+      if (mAt && !mAt.isBoss) return 6;
+      return 0;
+    };
+
+    var queue = [{ x: hero.x, y: hero.y, firstDx: 0, firstDy: 0 }];
+    var vis = {};
+    vis[hero.x + ',' + hero.y] = true;
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    var bestGoal = null;
+    var bestPrio = 99;
+    var head = 0;
+
+    while (head < queue.length) {
+      var cur = queue[head++];
+      for (var d = 0; d < dirs.length; d++) {
+        var nx = cur.x + dirs[d][0];
+        var ny = cur.y + dirs[d][1];
+        var key = nx + ',' + ny;
+        if (vis[key] || !isWalkable(state, nx, ny)) continue;
+        // Avoid stepping onto known un-disarmed traps or lava during auto-explore
+        var cell = state.grid[ny][nx];
+        if (!state.trapImmune && cell.fog >= 1 && (cell.tileId === TILE.FLOOR_LAVA || (cell.trap && !cell.trap.triggered && !cell.trap.disarmed))) {
+          continue;
+        }
+        vis[key] = true;
+        var fdx = cur.firstDx === 0 && cur.firstDy === 0 ? dirs[d][0] : cur.firstDx;
+        var fdy = cur.firstDx === 0 && cur.firstDy === 0 ? dirs[d][1] : cur.firstDy;
+        var prio = isTargetTile(nx, ny);
+        if (prio > 0 && prio < bestPrio) {
+          bestPrio = prio;
+          bestGoal = { dx: fdx, dy: fdy };
+          if (prio <= 3) return bestGoal;
+        }
+        queue.push({ x: nx, y: ny, firstDx: fdx, firstDy: fdy });
+      }
+    }
+
+    if (bestGoal) return bestGoal;
+    return { stopReason: 'NO_MORE_TARGETS' };
+  }
+
+  // ============================================================================
+  // 9. MAIN PURE REDUCER: dispatchAbyssAction(prevState, action)
+  // ============================================================================
 
   function dispatchAbyssAction(prevState, action) {
+    if (!prevState || !action) return prevState;
     var AT = getAbyssTypes();
     var state = JSON.parse(JSON.stringify(prevState));
-    if (!action || state.status !== 'PLAYING') return state;
-
-    var leader = state.playerParty[0];
-    if (!leader || !leader.alive) return state;
-
-    var pay = action.payload || action;
-
-    // Instant non-turn-consuming modal resolutions (Relic 3-choice & Scout 3-choice)
-    if (action.type === 'PICK_ABYSS_RELIC' && Array.isArray(state.pendingRelicChoices)) {
-      var chosen = null;
-      for (var ri0 = 0; ri0 < state.pendingRelicChoices.length; ri0++) {
-        if (state.pendingRelicChoices[ri0].id === pay.relicId) { chosen = state.pendingRelicChoices[ri0]; break; }
-      }
-      if (!chosen) chosen = state.pendingRelicChoices[0];
-      if (chosen) {
-        if (!Array.isArray(state.collectedRelics)) state.collectedRelics = [];
-        state.collectedRelics.push(chosen.id);
-        state.synPowerBonus = (state.synPowerBonus || 0) + (chosen.synPower || 0);
-        state.synCdReduce = (state.synCdReduce || 0) + (chosen.synCdReduce || 0);
-        state.healBonus = (state.healBonus || 0) + (chosen.healBonus || 0);
-        if (chosen.bonusGold) state.gold += chosen.bonusGold;
-        if (chosen.bonusPotions) leader.potions = clamp((leader.potions || 0) + chosen.bonusPotions, 0, 5);
-        for (var u0 = 0; u0 < state.playerParty.length; u0++) {
-          var pu = state.playerParty[u0];
-          pu.atk += (chosen.atk || 0);
-          pu.maxHp += (chosen.maxHp || 0);
-          if (pu.alive) pu.hp = clamp(pu.hp + (chosen.maxHp || 0), 1, pu.maxHp);
-          pu.maxArmor += (chosen.maxArmor || 0);
-          if (pu.alive) pu.armor = clamp(pu.armor + (chosen.maxArmor || 0), 0, pu.maxArmor);
-        }
-        pushBroadcast(state, 'SPIRIT_RELIC', '👑 [심연 유물 획득!] ' + chosen.icon + ' 『' + chosen.name + '』 — ' + chosen.desc);
-      }
-      state.pendingRelicChoices = null;
-      projectRenderEntities(state);
-      return state;
-    }
-
-    if (action.type === 'RESOLVE_SCOUT_EVENT' && state.pendingScoutEvent) {
-      var choice = pay.choice || 'EXCHANGE';
-      if (choice === 'RAID') {
-        state.gold += 90;
-        for (var u1 = 0; u1 < state.playerParty.length; u1++) state.playerParty[u1].atk += 1;
-        damageHero(leader, 6);
-        pushBroadcast(state, 'PLUNDER', '⚔️ [정찰대 기습 약탈!] +90G · 전원 공격력 +1 획득! (리더 경상 -6 HP)');
-      } else if (choice === 'EXCHANGE') {
-        for (var fy = 0; fy < state.height; fy++) {
-          for (var fx = 0; fx < state.width; fx++) {
-            if (state.grid[fy][fx].fog === 0) state.grid[fy][fx].fog = 1;
-          }
-        }
-        pushBroadcast(state, 'DIPLOMACY', '🗺️ [정보 교환!] 현재 층의 모든 안개가 걷혀 수호자·보물·계단 위치가 드러났습니다!');
-      } else {
-        for (var u2 = 0; u2 < state.playerParty.length; u2++) state.playerParty[u2].atk += 2;
-        pushBroadcast(state, 'ALLIANCE', '🔥 [도발!] 투지가 끓어올라 파티 전원 공격력 +2 상승!');
-      }
-      state.pendingScoutEvent = null;
-      projectRenderEntities(state);
-      return state;
-    }
-
-    state.turn += 1;
     state.lastCombatResult = null;
     state.lastAbyssFx = [];
-    if (state.synergyCooldown > 0) state.synergyCooldown -= 1;
+    state.autoExploreStopReason = null;
 
-    if (action.type === 'AUTO_EXPLORE_STEP') {
-      state.autoExploreStopReason = null;
-      if (leader.hp <= Math.floor(leader.maxHp * 0.28)) {
-        state.autoExploreStopReason = 'LOW_HP';
-        projectRenderEntities(state);
-        return state;
-      }
-      var dirs = [{ dx: 1, dy: 0 }, { dx: -1, dy: 0 }, { dx: 0, dy: 1 }, { dx: 0, dy: -1 }];
-      var visited = {};
-      var queue = [{ x: leader.x, y: leader.y, firstDir: null }];
-      visited[leader.x + ',' + leader.y] = true;
-      var chosenDir = null;
-      var needHeal = leader.hp < Math.floor(leader.maxHp * 0.72);
-      var hasLivingScout = Boolean(findLivingRole(state.playerParty, 'SCOUT'));
-      var qHead = 0;
+    var hero = state.heroes[0];
+    if (!hero) return prevState;
+    var pay = (action.payload && typeof action.payload === 'object') ? action.payload : action;
 
-      // Priority pass 1: Gatekeeper / unlocked stairs / spring (when wounded) / treasure / enemy / unexplored
-      // If floor is sealed, actively hunt gatekeeper or B3F rival squad!
-      while (qHead < queue.length && !chosenDir) {
-        var cur = queue[qHead++];
-        for (var d = 0; d < dirs.length; d++) {
-          var tx = cur.x + dirs[d].dx;
-          var ty = cur.y + dirs[d].dy;
-          var key = tx + ',' + ty;
-          if (visited[key] || !isWalkable(state, tx, ty)) continue;
-          visited[key] = true;
-          var fDir = cur.firstDir || dirs[d];
-          var tCell = state.grid[ty][tx];
-          var hitCheck = getEnemyAt(state, tx, ty);
-          var isVisibleTrap = Boolean(
-            !hasLivingScout &&
-            tCell.trap &&
-            !tCell.trap.triggered &&
-            !tCell.trap.disarmed &&
-            tCell.fog === 2
-          );
-          var isGoal =
-            (!state.stairsSealed && tCell.tileId === TILE.STAIRS) ||
-            (needHeal && tCell.tileId === TILE.SPRING) ||
-            Boolean(hitCheck && (hitCheck.kind === 'RIVAL' || hitCheck.entity.isGatekeeper || hitCheck.entity.id === 'abyss_dragon_boss')) ||
-            tCell.tileId === TILE.TREASURE ||
-            Boolean(hitCheck) ||
-            tCell.fog === 0;
-          if (isGoal) {
-            chosenDir = fDir;
-            break;
-          }
-          // Prefer stepping around un-disarmed visible traps if no scout
-          if (isVisibleTrap && queue.length < 250) continue;
-          queue.push({ x: tx, y: ty, firstDir: fDir });
-        }
+    // === Modal-Resolution Actions (do not advance monster turns) ===
+    if (action.type === 'CHOOSE_RELIC') {
+      if (!state.pendingRelicChoices) return prevState;
+      var picked = null;
+      for (var r = 0; r < state.pendingRelicChoices.length; r++) {
+        if (state.pendingRelicChoices[r].id === pay.relicId) { picked = state.pendingRelicChoices[r]; break; }
       }
-
-      // Fallback BFS ignoring traps if path blocked by trap
-      if (!chosenDir) {
-        visited = {};
-        queue = [{ x: leader.x, y: leader.y, firstDir: null }];
-        visited[leader.x + ',' + leader.y] = true;
-        qHead = 0;
-        while (qHead < queue.length && !chosenDir) {
-          var cur2 = queue[qHead++];
-          for (var d2 = 0; d2 < dirs.length; d2++) {
-            var tx2 = cur2.x + dirs[d2].dx;
-            var ty2 = cur2.y + dirs[d2].dy;
-            var key2 = tx2 + ',' + ty2;
-            if (visited[key2] || !isWalkable(state, tx2, ty2)) continue;
-            visited[key2] = true;
-            var fDir2 = cur2.firstDir || dirs[d2];
-            var tCell2 = state.grid[ty2][tx2];
-            var isGoal2 = tCell2.fog === 0 ||
-              tCell2.tileId === TILE.TREASURE ||
-              (needHeal && tCell2.tileId === TILE.SPRING) ||
-              Boolean(getEnemyAt(state, tx2, ty2)) ||
-              (!state.stairsSealed && tCell2.tileId === TILE.STAIRS);
-            if (isGoal2) {
-              chosenDir = fDir2;
-              break;
-            }
-            queue.push({ x: tx2, y: ty2, firstDir: fDir2 });
-          }
-        }
+      if (!picked) picked = state.pendingRelicChoices[0];
+      if (picked) {
+        state.collectedRelics.push(picked);
+        if (picked.atk) hero.atk += picked.atk;
+        if (picked.maxHp) { hero.maxHp += picked.maxHp; hero.hp = clamp(hero.hp + picked.maxHp, 1, hero.maxHp); }
+        if (picked.maxArmor) { hero.maxArmor = Math.min(18, hero.maxArmor + picked.maxArmor); hero.armor = hero.maxArmor; }
+        if (picked.keyword) addKeyword(hero, picked.keyword);
+        if (picked.healBonus) state.healBonus += picked.healBonus;
+        if (picked.powerCdReduce) state.powerCdReduce = Math.min(2, state.powerCdReduce + picked.powerCdReduce);
+        if (picked.dashCdReduce) state.dashCdReduce = Math.min(2, state.dashCdReduce + picked.dashCdReduce);
+        if (picked.passiveArmorRegen) state.passiveArmorRegen += picked.passiveArmorRegen;
+        if (picked.trapImmune) state.trapImmune = true;
+        if (picked.lowHpAtkBonus) state.lowHpAtkBonus += picked.lowHpAtkBonus;
+        if (picked.bonusGold) hero.gold += picked.bonusGold;
+        if (picked.bonusPotions) hero.potions = Math.min(hero.maxPotions, hero.potions + picked.bonusPotions);
+        pushBroadcast(state, 'SPIRIT_RELIC', '✨ [심연 유물 획득!] 『' + picked.name + '』 — ' + picked.desc);
       }
-
-      if (!chosenDir) {
-        state.autoExploreStopReason = 'NO_MORE_TARGETS';
-        projectRenderEntities(state);
-        return state;
-      }
-      state.autoExploreStopReason = null;
-      return dispatchAbyssAction(prevState, { type: 'MOVE_OR_BUMP', dx: chosenDir.dx, dy: chosenDir.dy });
-    }
-
-    if (action.type === 'USE_POTION') {
-      if (leader.potions > 0 && leader.hp < leader.maxHp) {
-        leader.potions -= 1;
-        for (var ph = 0; ph < state.playerParty.length; ph++) {
-          if (state.playerParty[ph].alive) {
-            state.playerParty[ph].hp = clamp(state.playerParty[ph].hp + 12, 1, state.playerParty[ph].maxHp);
-          }
-        }
-        state.lastAbyssFx.push({
-          type: 'HEAL_WAVE',
-          fromX: leader.x,
-          fromY: leader.y,
-          toX: leader.x,
-          toY: leader.y,
-          amount: 12,
-          armorGain: 0,
-          actorName: leader.name
-        });
-        pushBroadcast(state, 'DIPLOMACY', '🧪 치유 물약 사용! 3인 파티 전원 HP +12 회복.');
-      }
-      updateFog(state);
-      projectRenderEntities(state);
+      state.pendingRelicChoices = null;
       return state;
     }
 
-    // 1. Synergy Skill (Hero Power button / Space)
-    if (action.type === 'USE_HERO_POWER' || action.type === 'USE_SYNERGY') {
-      if (state.synergyCooldown > 0) return state;
-      var syn = state.playerSynergy;
-      state.synergyCooldown = Math.max(2, 4 - (state.synCdReduce || 0));
-      var synTotalPow = (syn.power || 0) + (state.synPowerBonus || 0);
-      for (var p = 0; p < state.playerParty.length; p++) {
-        var u = state.playerParty[p];
-        if (!u.alive) continue;
-        if (syn.heal) u.hp = clamp(u.hp + syn.heal + (state.healBonus || 0), 1, u.maxHp);
-        if (syn.armor) u.armor = clamp(u.armor + syn.armor, 0, u.maxArmor);
+    if (action.type === 'ALTAR_CHOICE') {
+      if (!state.pendingAltarEvent) return prevState;
+      var cid = pay.choiceId || 'humble_prayer';
+      if (cid === 'blood_pact') {
+        var costHp = Math.max(4, Math.floor(hero.hp * 0.25));
+        hero.hp = Math.max(1, hero.hp - costHp);
+        hero.atk += 4;
+        addKeyword(hero, 'LIFESTEAL');
+        pushBroadcast(state, 'PLUNDER', '🩸 [피의 서약] HP -' + costHp + ' 봉헌 → 영구 공격력 +4 & 『흡혈』 각성!');
+      } else if (cid === 'shadow_blessing') {
+        if (hero.gold >= 50) {
+          hero.gold -= 50;
+          hero.maxArmor = Math.min(18, hero.maxArmor + 2);
+          hero.armor = hero.maxArmor;
+          hero.hp = hero.maxHp;
+          pushBroadcast(state, 'DIPLOMACY', '🌑 [그림자 봉헌] 50G 봉헌 → HP/방어도 완전 회복 & 최대 방어도 +2!');
+        } else {
+          hero.hp = clamp(hero.hp + 10, 1, hero.maxHp);
+          pushBroadcast(state, 'DIPLOMACY', '✨ 골드 부족으로 가벼운 축복(HP +10)을 받았습니다.');
+        }
+      } else {
+        hero.hp = clamp(hero.hp + 12 + (state.healBonus || 0), 1, hero.maxHp);
+        hero.powerCooldown = 0;
+        hero.heroPowerCooldown = 0;
+        hero.dashCooldown = 0;
+        pushBroadcast(state, 'DIPLOMACY', '✨ [경건한 기도] HP +12 회복 및 영능·질주 쿨타임 초기화!');
       }
-      if (synTotalPow > 0) {
-        for (var m = 0; m < state.monsters.length; m++) {
-          var mon = state.monsters[m];
-          if (!mon.alive) continue;
-          if (Math.max(Math.abs(leader.x - mon.x), Math.abs(leader.y - mon.y)) <= 4) {
-            mon.hp = Math.max(0, mon.hp - synTotalPow);
-            if (mon.hp <= 0) {
-              mon.alive = false;
-              if (mon.isGatekeeper) {
-                state.stairsSealed = false;
-                state.pendingRelicChoices = rollRelicChoices(state, AT);
-                if (state.stairsPos) {
-                  state.lastAbyssFx.push({ type: 'STAIRS_UNSEAL', x: state.stairsPos.x, y: state.stairsPos.y });
-                }
-                pushBroadcast(state, 'BOSS_SLAIN', '🔓 [층 수호자 격파!] ' + mon.name + ' 처치! 계단 봉인이 해제되고 심연의 유물 3지선다가 열렸습니다!');
-              } else if (mon.id === 'abyss_dragon_boss') {
-                state.status = 'VICTORY';
-                state.winner = { isPlayer: true, name: leader.fullName, reason: '🤝 어비스 드래곤 토벌 & 양 진영 화해 엔딩!' };
-                pushBroadcast(state, 'VICTORY', '🐉💥 협동기로 어비스 드래곤 격파! 빛과 어둠 두 진영이 전우애로 화해하며 심연을 봉인했습니다!');
-              }
-            }
-          }
+      state.pendingAltarEvent = null;
+      return state;
+    }
+
+    if (action.type === 'MERCHANT_BUY') {
+      if (!state.pendingMerchantEvent) return prevState;
+      var disc = state.pendingMerchantEvent.discountRatio || 1.0;
+      var item = null;
+      for (var mi = 0; mi < AT.MERCHANT_ITEMS.length; mi++) {
+        if (AT.MERCHANT_ITEMS[mi].id === pay.itemId) { item = AT.MERCHANT_ITEMS[mi]; break; }
+      }
+      if (!item) return prevState;
+      var price = Math.round(item.cost * disc);
+      if (hero.gold < price) {
+        pushBroadcast(state, 'CORONATION_WARNING', '💰 골드가 부족합니다! (필요: ' + price + 'G)');
+        return state;
+      }
+      if (item.potions && hero.potions >= hero.maxPotions) {
+        pushBroadcast(state, 'CORONATION_WARNING', '🧪 물약이 이미 최대치(' + hero.maxPotions + '개)입니다!');
+        return state;
+      }
+      hero.gold -= price;
+      if (item.atk) hero.atk += item.atk;
+      if (item.maxArmor) { hero.maxArmor = Math.min(18, hero.maxArmor + item.maxArmor); hero.armor = hero.maxArmor; }
+      if (item.maxHp) { hero.maxHp += item.maxHp; hero.hp = clamp(hero.hp + (item.heal || item.maxHp), 1, hero.maxHp); }
+      if (item.potions) hero.potions = Math.min(hero.maxPotions, hero.potions + item.potions);
+      pushBroadcast(state, 'SPIRIT_RELIC', '🛒 [암시장 구매] ' + item.name + ' 획득 (-' + price + 'G)!');
+      return state;
+    }
+
+    if (action.type === 'CLOSE_MERCHANT') {
+      state.pendingMerchantEvent = null;
+      return state;
+    }
+
+    // Stop gameplay actions if not PLAYING or modal is blocking
+    if (state.status !== 'PLAYING' || !hero.alive) return prevState;
+    if (state.pendingRelicChoices || state.pendingAltarEvent) return prevState;
+    if (state.pendingMerchantEvent && action.type !== 'MOVE_OR_BUMP') {
+      state.pendingMerchantEvent = null;
+    }
+
+    // === Auto-Explore Wrapper ===
+    if (action.type === 'AUTO_EXPLORE_STEP') {
+      var move = computeAutoExploreMove(state, hero);
+      if (move.stopReason) {
+        state.autoExploreStopReason = move.stopReason;
+        return state;
+      }
+      return dispatchAbyssAction(prevState, { type: 'MOVE_OR_BUMP', payload: { dx: move.dx, dy: move.dy } });
+    }
+
+    // === Turn-Advancing Player Actions ===
+    var turnConsumed = false;
+    var enteredNewFloor = false;
+    var floorBefore = state.floor;
+
+    if (action.type === 'USE_POTION') {
+      if (hero.potions <= 0 || hero.hp >= hero.maxHp) return prevState;
+      hero.potions -= 1;
+      var potHeal = 14 + (state.healBonus || 0);
+      hero.hp = clamp(hero.hp + potHeal, 1, hero.maxHp);
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: potHeal, armorGain: 0, actorName: '물약' });
+      pushBroadcast(state, 'DIPLOMACY', '🧪 치유 물약 사용! HP +' + potHeal + ' 회복 (남은 물약 ' + hero.potions + '개)');
+      turnConsumed = true;
+    } else if (action.type === 'USE_HERO_POWER') {
+      var okPower = resolveHeroPower(state, hero, pay, AT);
+      if (!okPower) return state;
+      turnConsumed = true;
+    } else if (action.type === 'DASH' || action.type === 'DASH_PURSUIT') {
+      if (hero.dashCooldown > 0) return prevState;
+      var tx;
+      var ty;
+      if (pay.targetX !== undefined && pay.targetY !== undefined) {
+        tx = clamp(pay.targetX, 0, MAP_W - 1);
+        ty = clamp(pay.targetY, 0, MAP_H - 1);
+      } else {
+        var ddx = clamp(pay.dx || 0, -1, 1);
+        var ddy = clamp(pay.dy || 0, -1, 1);
+        if (ddx === 0 && ddy === 0) return prevState;
+        var tx2 = clamp(hero.x + ddx * 2, 0, MAP_W - 1);
+        var ty2 = clamp(hero.y + ddy * 2, 0, MAP_H - 1);
+        if (isWalkable(state, tx2, ty2) && !getMonsterAt(state, tx2, ty2)) {
+          tx = tx2;
+          ty = ty2;
+        } else {
+          tx = clamp(hero.x + ddx, 0, MAP_W - 1);
+          ty = clamp(hero.y + ddy, 0, MAP_H - 1);
         }
       }
-      state.lastAbyssFx.push({
-        type: 'SYNERGY_BURST',
-        x: leader.x,
-        y: leader.y,
-        name: syn.name,
-        faction: state.faction
-      });
-      pushBroadcast(state, 'PENTAGON_FORGE', '✨ [협동기 발동!] 『' + syn.name + '』 — ' + syn.desc);
+      var dDist = Math.abs(tx - hero.x) + Math.abs(ty - hero.y);
+      if (dDist < 1 || dDist > 2 || !isWalkable(state, tx, ty) || getMonsterAt(state, tx, ty)) {
+        return prevState;
+      }
+      var fromX = hero.x;
+      var fromY = hero.y;
+      hero.x = tx;
+      hero.y = ty;
+      hero.dashCooldown = Math.max(2, 4 - (state.dashCdReduce || 0));
+      state.pendingMerchantEvent = null;
+      state.lastAbyssFx.push({ type: 'HERO_DASH', fromX: fromX, fromY: fromY, toX: tx, toY: ty });
+      resolveTileInteractions(state, hero, tx, ty, AT);
+      if (state.floor !== floorBefore) enteredNewFloor = true;
+      turnConsumed = true;
     } else if (action.type === 'REST') {
-      for (var ri = 0; ri < state.playerParty.length; ri++) {
-        if (state.playerParty[ri].alive) {
-          state.playerParty[ri].hp = clamp(state.playerParty[ri].hp + 5, 1, state.playerParty[ri].maxHp);
-          state.playerParty[ri].armor = clamp(state.playerParty[ri].armor + 2, 0, state.playerParty[ri].maxArmor);
-        }
-      }
+      var restHeal = 6 + (state.healBonus || 0);
+      hero.hp = clamp(hero.hp + restHeal, 1, hero.maxHp);
+      hero.armor = clamp(hero.armor + 3, 0, hero.maxArmor);
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: restHeal, armorGain: 3, actorName: '휴식' });
+      turnConsumed = true;
     } else if (action.type === 'MOVE_OR_BUMP') {
       var dx = clamp(pay.dx, -1, 1);
       var dy = clamp(pay.dy, -1, 1);
-      var nx = leader.x + dx;
-      var ny = leader.y + dy;
+      if (dx === 0 && dy === 0) return prevState;
+      var nx = hero.x + dx;
+      var ny = hero.y + dy;
       if (!isWalkable(state, nx, ny)) return prevState;
 
-      var hit = getEnemyAt(state, nx, ny);
-      if (hit) {
-        // 3-Hero Squad Attack with Companion Bolt FX!
-        var totalAtk = Math.max(leader.atk, Math.round(partyTotalAtk(state.playerParty) * 0.72));
-        var target = hit.entity;
-        var dealt = Math.max(1, totalAtk - Math.floor((target.armor || 0) * 0.4));
-        target.hp = Math.max(0, target.hp - dealt);
-        if (target.hp <= 0) target.alive = false;
-
-        emitCompanionBolts(state, target, AT);
-
-        if (target.alive) {
-          damageHero(leader, target.atk);
-        }
-        state.lastCombatResult = {
-          turn: state.turn,
-          attackerId: leader.id,
-          defenderId: target.id,
-          attackerX: leader.x,
-          attackerY: leader.y,
-          defenderX: target.x,
-          defenderY: target.y,
-          attackerStrike: { hpDamage: dealt, armorDamage: 0, blockedByShield: false },
-          defenderStrike: target.alive ? { hpDamage: target.atk, armorDamage: 0, blockedByShield: false } : null,
-          attackerAfter: { hp: leader.hp, died: !leader.alive },
-          defenderAfter: { hp: target.hp, died: !target.alive }
-        };
-
-        // Check Floor Gatekeeper Slain -> Unseal Stairs & Offer 3-Choice Abyss Relic!
-        if (target.isGatekeeper && !target.alive) {
-          state.stairsSealed = false;
-          state.pendingRelicChoices = rollRelicChoices(state, AT);
-          if (state.stairsPos) {
-            state.lastAbyssFx.push({ type: 'STAIRS_UNSEAL', x: state.stairsPos.x, y: state.stairsPos.y });
-          }
-          pushBroadcast(state, 'BOSS_SLAIN', '🔓 [층 수호자 격파!] ' + target.name + ' 처치! 계단 봉인이 해제되고 심연의 유물 3지선다가 열렸습니다!');
-        }
-
-        // Check B3F Rival Clash Win!
-        if (hit.kind === 'RIVAL') {
-          var rivalLeft = state.rivalParty.some(function (rv) { return rv.alive; });
-          if (!rivalLeft) {
-            state.b3ClashOutcome = 'PLAYER_WIN';
-            state.stairsSealed = false;
-            state.pendingRelicChoices = rollRelicChoices(state, AT);
-            if (state.stairsPos) {
-              state.lastAbyssFx.push({ type: 'STAIRS_UNSEAL', x: state.stairsPos.x, y: state.stairsPos.y });
-            }
-            state.gold += 120;
-            leader.gold = state.gold;
-            for (var b = 0; b < state.playerParty.length; b++) {
-              state.playerParty[b].atk += 3;
-              state.playerParty[b].maxArmor += 2;
-              state.playerParty[b].armor = state.playerParty[b].maxArmor;
-            }
-            pushBroadcast(state, 'VICTORY', '🏆 [B3F 힘싸움 승리!] 반대 진영이 퇴각하며 +120G·장비(공+3/방+2)와 심연 유물을 남겼습니다!');
-          }
-        }
-
-        // Check B5F Abyss Dragon Slain -> Reconciliation Ending!
-        if (target.id === 'abyss_dragon_boss' && !target.alive) {
-          state.status = 'VICTORY';
-          state.winner = { isPlayer: true, name: leader.fullName, reason: '🤝 어비스 드래곤 토벌 & 양 진영 화해 엔딩!' };
-          pushBroadcast(state, 'VICTORY', '🐉💥 어비스 드래곤 격파! 빛과 어둠 두 진영이 전우애로 화해하며 심연의 미궁을 봉인했습니다!');
-          updateFog(state);
-          projectRenderEntities(state);
-          return state;
-        }
+      state.pendingMerchantEvent = null;
+      var enemy = getMonsterAt(state, nx, ny);
+      if (enemy) {
+        resolveSoloClash(state, hero, enemy, AT);
       } else {
-        // Move formation: companions follow leader's previous trail!
-        var prevX = leader.x;
-        var prevY = leader.y;
-        var prev1X = state.playerParty[1].x;
-        var prev1Y = state.playerParty[1].y;
-        leader.x = nx;
-        leader.y = ny;
-        state.grid[prevY][prevX].footprintTurn = state.turn;
-        if (state.playerParty[1].alive) { state.playerParty[1].x = prevX; state.playerParty[1].y = prevY; }
-        if (state.playerParty[2].alive) { state.playerParty[2].x = prev1X; state.playerParty[2].y = prev1Y; }
+        hero.x = nx;
+        hero.y = ny;
+        resolveTileInteractions(state, hero, nx, ny, AT);
+        if (state.floor !== floorBefore) enteredNewFloor = true;
+      }
+      turnConsumed = true;
+    }
 
-        // Check trap tile on stepped cell
-        resolveTrapIfPresent(state, leader, nx, ny, AT);
+    if (!turnConsumed) return prevState;
 
-        var cell = state.grid[ny][nx];
-        if (cell.tileId === TILE.TREASURE) {
-          cell.tileId = TILE.FLOOR;
-          state.gold += 60;
-          leader.gold = state.gold;
-          for (var t = 0; t < state.playerParty.length; t++) state.playerParty[t].atk += 2;
-          pushBroadcast(state, 'SPIRIT_RELIC', '💎 심연 보물상자 획득! +60G · 3인 파티 전원 공격력 +2');
-        } else if (cell.tileId === TILE.SPRING) {
-          cell.tileId = TILE.FLOOR;
-          for (var s = 0; s < state.playerParty.length; s++) {
-            if (state.playerParty[s].alive) {
-              state.playerParty[s].hp = state.playerParty[s].maxHp;
-              state.playerParty[s].armor = state.playerParty[s].maxArmor;
-            }
-          }
-          state.lastAbyssFx.push({
-            type: 'HEAL_WAVE',
-            fromX: nx,
-            fromY: ny,
-            toX: nx,
-            toY: ny,
-            amount: 99,
-            armorGain: 99,
-            actorName: '치유의 샘'
-          });
-          pushBroadcast(state, 'DIPLOMACY', '⛲ 치유의 샘 발견! 3인 파티 전원 체력·방어도 완전 회복!');
-        } else if (cell.tileId === TILE.STAIRS && state.floor < 5) {
-          if (state.stairsSealed) {
-            pushBroadcast(state, 'CORONATION_WARNING', '🔒 계단이 봉인되어 있습니다! 이 층의 수호자(보스)를 처치해야 내려갈 수 있습니다.');
-          } else {
-            descendToNextFloor(state);
-          }
-        }
+    // Advance turn counters & cooldowns
+    state.turn += 1;
+    if (action.type !== 'USE_HERO_POWER' && hero.powerCooldown > 0) {
+      hero.powerCooldown -= 1;
+      hero.heroPowerCooldown = hero.powerCooldown;
+    }
+    if (action.type !== 'DASH' && action.type !== 'DASH_PURSUIT' && hero.dashCooldown > 0) {
+      hero.dashCooldown -= 1;
+    }
 
-        // B1F~B2F Rival Faction Scout Encounter in Central Plaza!
-        if ((state.floor === 1 || state.floor === 2) && !state.scoutDoneFloors[state.floor] && nx >= 7 && nx <= 10 && ny >= 7 && ny <= 10) {
-          state.scoutDoneFloors[state.floor] = true;
-          state.pendingScoutEvent = {
-            floor: state.floor,
-            rivalName: AT.FACTIONS[state.rivalFaction].name
-          };
-        }
+    // Passive out-of-combat armor recovery
+    if (!state.lastCombatResult && hero.alive) {
+      var regen = 1 + (state.passiveArmorRegen || 0);
+      hero.armor = clamp(hero.armor + regen, 0, hero.maxArmor);
+    }
+
+    // Resolve telegraphs & monster AI if still playing on the same floor
+    if (!enteredNewFloor && state.status === 'PLAYING' && hero.alive) {
+      resolveTelegraphs(state, hero);
+      if (hero.alive && state.status === 'PLAYING') {
+        stepMonstersAndBoss(state, hero, AT);
       }
     }
 
-    // 2. Enemy Chasers move 1 step toward player's footprint/leader each turn!
-    for (var mi = 0; mi < state.monsters.length; mi++) {
-      var chaser = state.monsters[mi];
-      if (!chaser.alive || chaser.id === 'abyss_dragon_boss') continue;
-      var dist = Math.abs(chaser.x - leader.x) + Math.abs(chaser.y - leader.y);
-      if (dist === 1) {
-        damageHero(leader, chaser.atk);
-      } else if (dist <= 7) {
-        var sx = chaser.x + (leader.x > chaser.x ? 1 : (leader.x < chaser.x ? -1 : 0));
-        var sy = chaser.y + (leader.y > chaser.y ? 1 : (leader.y < chaser.y ? -1 : 0));
-        if (isWalkable(state, sx, chaser.y) && !getEnemyAt(state, sx, chaser.y) && !(sx === leader.x && chaser.y === leader.y)) {
-          chaser.x = sx;
-        } else if (isWalkable(state, chaser.x, sy) && !getEnemyAt(state, chaser.x, sy) && !(chaser.x === leader.x && sy === leader.y)) {
-          chaser.y = sy;
-        }
-      }
-    }
-
-    // 2b. Passive +2 armor recovery out of combat & Rear-line AI Healer (Seraphina)
-    if (!state.lastCombatResult && leader.alive) {
-      leader.armor = clamp(leader.armor + 2, 0, leader.maxArmor);
-    }
-    for (var hc = 1; hc < state.playerParty.length; hc++) {
-      var comp = state.playerParty[hc];
-      if (comp && comp.alive && comp.role === 'HEALER' && state.turn % 2 === 0 && leader.alive && leader.hp < leader.maxHp) {
-        var healAmt = 9 + (state.healBonus || 0);
-        leader.hp = clamp(leader.hp + healAmt, 1, leader.maxHp);
-        leader.armor = clamp(leader.armor + 3, 0, leader.maxArmor);
-        state.lastAbyssFx.push({
-          type: 'HEAL_WAVE',
-          fromX: comp.x,
-          fromY: comp.y,
-          toX: leader.x,
-          toY: leader.y,
-          amount: healAmt,
-          armorGain: 3,
-          actorName: comp.name
-        });
-        pushBroadcast(state, 'DIPLOMACY', '✨ [후방 치유] ' + comp.name + '이(가) 뒤에서 전열 ' + leader.name + '의 HP +' + healAmt + ' · 방어도 +3을 지원했습니다!');
-      }
-    }
-
-    // 3. B5F Allied Rival Party assists against Abyss Dragon every turn!
-    if (state.floor === 5 && state.status === 'PLAYING') {
-      var boss = state.monsters[0];
-      if (boss && boss.alive) {
-        var allyHit = state.dragonRoleRival === 'HEAD' ? 18 : 13;
-        boss.hp = Math.max(0, boss.hp - allyHit);
-        var allyUnit = state.rivalParty[0];
-        if (allyUnit) {
-          state.lastAbyssFx.push({
-            type: 'COMPANION_BOLT',
-            fromX: allyUnit.x,
-            fromY: allyUnit.y,
-            toX: boss.x,
-            toY: boss.y,
-            color: state.rivalFaction === 'DARK' ? 0xc084fc : 0xfde047,
-            actorName: allyUnit.name,
-            role: allyUnit.role
-          });
-        }
-        if (boss.hp <= 0) {
-          boss.alive = false;
-          state.status = 'VICTORY';
-          state.winner = { isPlayer: true, name: leader.fullName, reason: '🤝 어비스 드래곤 토벌 & 양 진영 화해 엔딩!' };
-          pushBroadcast(state, 'VICTORY', '🐉💥 양 진영 협공으로 어비스 드래곤 격파! 두 진영이 화해하며 심연을 봉인했습니다!');
-        }
-      }
-    }
-
-    // 4. Leader defeat check: transfer control to next surviving party member! Only defeat when ALL 3 fall.
-    if (!leader.alive) {
-      var nextAliveIdx = -1;
-      for (var na = 1; na < state.playerParty.length; na++) {
-        if (state.playerParty[na] && state.playerParty[na].alive) {
-          nextAliveIdx = na;
-          break;
-        }
-      }
-      if (nextAliveIdx !== -1) {
-        var fallenName = leader.name;
-        var nextLeader = state.playerParty[nextAliveIdx];
-        leader.isPlayer = false;
-        nextLeader.isPlayer = true;
-        nextLeader.potions = leader.potions;
-        nextLeader.gold = state.gold;
-        state.playerParty[nextAliveIdx] = leader;
-        state.playerParty[0] = nextLeader;
-        pushBroadcast(state, 'HERO_SLAIN', '⚠️ [리더 교대] ' + fallenName + '이(가) 쓰러졌습니다! 이제 ' + nextLeader.name + '이(가) 원정대를 지휘합니다!');
-      } else if (state.floor === 3 && !state.b3ClashOutcome) {
-        state.b3ClashOutcome = 'RIVAL_WIN';
-        state.stairsSealed = false;
-        if (state.stairsPos) {
-          state.lastAbyssFx.push({ type: 'STAIRS_UNSEAL', x: state.stairsPos.x, y: state.stairsPos.y });
-        }
-        var lostG = Math.floor(state.gold * 0.4);
-        state.gold = Math.max(0, state.gold - lostG);
-        for (var rev = 0; rev < state.playerParty.length; rev++) {
-          state.playerParty[rev].alive = true;
-          state.playerParty[rev].hp = Math.ceil(state.playerParty[rev].maxHp * 0.65);
-          state.playerParty[rev].armor = state.playerParty[rev].maxArmor;
-        }
-        state.playerParty[0].gold = state.gold;
-        var fallbackSpawn = { x: 3, y: 3 };
-        if (!isWalkable(state, fallbackSpawn.x, fallbackSpawn.y)) {
-          outer: for (var sy0 = 1; sy0 < 6; sy0++) {
-            for (var sx0 = 1; sx0 < 6; sx0++) {
-              if (isWalkable(state, sx0, sy0)) { fallbackSpawn = { x: sx0, y: sy0 }; break outer; }
-            }
-          }
-        }
-        state.playerParty[0].x = fallbackSpawn.x;
-        state.playerParty[0].y = fallbackSpawn.y;
-        // Reposition surviving companions adjacent to fallbackSpawn
-        var adjOffsets = [[-1, 0], [0, -1], [1, 0], [0, 1], [-1, -1], [1, 1]];
-        var compIdx = 1;
-        for (var ao = 0; ao < adjOffsets.length && compIdx < state.playerParty.length; ao++) {
-          var cx = fallbackSpawn.x + adjOffsets[ao][0];
-          var cy = fallbackSpawn.y + adjOffsets[ao][1];
-          if (isWalkable(state, cx, cy)) {
-            state.playerParty[compIdx].x = cx;
-            state.playerParty[compIdx].y = cy;
-            compIdx++;
-          }
-        }
-        for (; compIdx < state.playerParty.length; compIdx++) {
-          state.playerParty[compIdx].x = fallbackSpawn.x;
-          state.playerParty[compIdx].y = fallbackSpawn.y;
-        }
-        for (var rv2 = 0; rv2 < state.rivalParty.length; rv2++) { state.rivalParty[rv2].x = -1; state.rivalParty[rv2].y = -1; }
-        pushBroadcast(state, 'PLUNDER', '🏃 [B3F 힘싸움 패배 — 도주!] -' + lostG + 'G를 빼앗기고 입구로 퇴각했습니다. 계단 봉인이 풀렸으니 B5F에서 설욕하세요!');
-      } else {
-        state.status = 'PLAYER_DEAD';
-        pushBroadcast(state, 'HERO_SLAIN', '💀 원정대 전원(3인)이 심연 속에서 쓰러졌습니다...');
-      }
+    // Permadeath check
+    if (!hero.alive && state.status === 'PLAYING') {
+      state.status = 'PLAYER_DEAD';
+      state.winner = {
+        isPlayer: false,
+        name: hero.fullName,
+        reason: '💀 B' + state.floor + 'F 심연 속에서 단신 영웅이 쓰러졌습니다...'
+      };
+      pushBroadcast(state, 'HERO_SLAIN', '💀 [영구 탈락] ' + hero.fullName + '이(가) B' + state.floor + 'F 심연에서 쓰러졌습니다.');
     }
 
     updateFog(state);
-    projectRenderEntities(state);
     return state;
   }
 
   return Object.freeze({
     TILE: TILE,
+    MAP_W: MAP_W,
+    MAP_H: MAP_H,
     generateFloorGrid: generateFloorGrid,
-    projectRenderEntities: projectRenderEntities,
     createAbyssState: createAbyssState,
-    dispatchAbyssAction: dispatchAbyssAction
+    dispatchAbyssAction: dispatchAbyssAction,
+    findDashTargets: findDashTargets,
+    findPowerTargets: findPowerTargets
   });
 });

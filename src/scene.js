@@ -170,7 +170,7 @@
       maxHp: maxHp,
       shield: hasShield,
       keywords: kw,
-      combatRole: null,
+      combatRole: m.combatRole || null,
       isHero: false
     };
   }
@@ -183,13 +183,19 @@
         if (kw.indexOf(h.tempBuff.keywords[i]) === -1) kw.push(h.tempBuff.keywords[i]);
       }
     }
-    var hasShield = Boolean(h.shield);
+    if (h.activeBuff) {
+      if (h.activeBuff.pierce && kw.indexOf('PIERCE') === -1) kw.push('PIERCE');
+      if (h.activeBuff.firstStrike && kw.indexOf('FIRST_STRIKE') === -1) kw.push('FIRST_STRIKE');
+      if (h.activeBuff.lifesteal && kw.indexOf('LIFESTEAL') === -1) kw.push('LIFESTEAL');
+    }
+    var hasShield = Boolean(h.shield || h.hasDivineShield);
     var maxArm = Math.max(0, safeInt(h.maxArmor, 0));
     var arm = Math.max(0, safeInt(h.armor !== undefined ? h.armor : maxArm, maxArm));
     var maxHp = Math.max(1, safeInt(h.maxHp, 20));
     var hp = Math.max(0, safeInt(h.hp, maxHp));
+    var buffAtk = (h.tempBuff ? safeInt(h.tempBuff.atk, 0) : 0) + (h.activeBuff ? safeInt(h.activeBuff.bonusAtk, 0) : 0);
     return {
-      atk: Math.max(1, safeInt(h.atk, 4)),
+      atk: Math.max(1, safeInt(h.atk, 4) + buffAtk),
       armor: arm,
       maxArmor: maxArm,
       hp: hp,
@@ -211,7 +217,10 @@
     var cell = getTileCell(state, tx, ty);
     var fog = getTileFog(state, tx, ty, cell);
     var tileId = getTileId(cell);
-    var tileMeta = T.TILE_METADATA[tileId] || T.TILE_METADATA[0];
+    var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
+    var tileMeta = (state.mode === 'ABYSS_DUNGEON' && AT && AT.TILE_META && AT.TILE_META[tileId])
+      ? { name: AT.TILE_META[tileId].name, restHeal: 6, passable: AT.TILE_META[tileId].passable }
+      : (T.TILE_METADATA[tileId] || T.TILE_METADATA[0]);
     var player = getPlayerHero(state);
     var worldRelic = getUnclaimedWorldRelicAt(state, tx, ty);
     var rival = getAliveRivalAt(state, tx, ty);
@@ -293,7 +302,9 @@
         }
       }
       var clash = T.previewClash(pCombatant, targetCombatant, { assistHero: assistHero });
-      var affinity = rival ? T.getAffinityAdvantage(player.combatRole, rival.combatRole) : { hasAdvantage: false, isDisadvantaged: false, bonusAtk: 0, ignoreArmor: 0 };
+      var affinity = (rival || (monster && monster.combatRole))
+        ? T.getAffinityAdvantage(player.combatRole, rival ? rival.combatRole : monster.combatRole)
+        : { hasAdvantage: false, isDisadvantaged: false, bonusAtk: 0, ignoreArmor: 0 };
 
       // Estimate rounds to kill
       var dmgPerTurn = Math.max(1, targetCombatant.hp - clash.defenderAfter.hp);
@@ -312,9 +323,13 @@
         var isHiddenVamp = !isAbyssMon && monster.category === 'HIDDEN_BOSS';
         var isBoss = monster.category === 'WORLD_BOSS' || monster.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
         if (isAbyssMon) {
-          lootHint = monster.id === 'abyss_dragon_boss'
-            ? '🤝 최종 보스! 격파 시 양 진영 화해 엔딩 달성!'
-            : (monster.isGatekeeper ? '🔓 층 수호자! 격파 시 계단 봉인 해제 + 👑 심연 유물 3지선다!' : '3인 원정대 협공 대상 · 이동/공격으로 제압');
+          var vulnNote = monster.vulnerableTurns > 0 ? '⚡ [빈틈 노출! 받는 피해 +35%] · ' : '';
+          var weakNote = monster.weakenTurns > 0 ? ('👻 [약화 -' + (monster.weakenAmt || 4) + '공] · ') : '';
+          lootHint = vulnNote + weakNote + (monster.id === 'abyss_dragon_boss'
+            ? '🐉 최하층 보스 (Phase ' + T.safeInt(state.bossPhase, 1) + ')! 붉은 장판을 질주([F])로 피해 빈틈을 노리세요!'
+            : (monster.isGatekeeper
+              ? '🔓 층 수호자! 격파 시 계단 봉인 해제 + 👑 심연 유물 3지선다! (+' + T.safeInt(monster.goldReward, 70) + 'G)'
+              : ('+' + T.safeInt(monster.goldReward, 20) + 'G · +' + T.safeInt(monster.xpReward, 20) + 'XP')));
         } else {
           lootHint = '+' + T.safeInt(monster.goldReward, 20) + 'G · +' + T.safeInt(monster.xpReward, 20) + 'XP' +
             (isHiddenVamp
@@ -332,14 +347,16 @@
         targetId: rival ? rival.id : monster.id,
         targetName: rival ? (rival.fullName || rival.name) : monster.name,
         targetClass: rival ? rival.className : (state.mode === 'ABYSS_DUNGEON'
-          ? (monster.id === 'abyss_dragon_boss' ? '심연 최종 보스' : (monster.isGatekeeper ? '층 수호자' : '심연 추격자'))
+          ? (monster.id === 'abyss_dragon_boss' ? '심연 최종 보스' : (monster.isGatekeeper ? '층 수호자' : '심연 몬스터'))
           : (monster.category === 'HIDDEN_BOSS' ? '혈월의 진조 (히든 보스)' : (monster.category === 'CENTRAL_RAID' ? '중앙 재앙 레이드' : (monster.category === 'WORLD_BOSS' ? '고대 월드보스' : '야생 몬스터')))),
         targetLevel: rival ? T.safeInt(rival.level, 1) : T.safeInt(monster.tier, 1),
         spriteFrame: T.safeInt(targetRefObj.spriteFrame, 8),
         abyssFrame: typeof targetRefObj.abyssFrame === 'number' ? targetRefObj.abyssFrame : undefined,
         extFrame: typeof targetRefObj.extFrame === 'number' ? targetRefObj.extFrame : undefined,
         playerRoleLabel: T.COMBAT_ROLE_LABELS[player.combatRole] || '',
-        targetRoleLabel: rival ? (T.COMBAT_ROLE_LABELS[rival.combatRole] || '') : '몬스터',
+        targetRoleLabel: (rival || (monster && monster.combatRole))
+          ? (T.COMBAT_ROLE_LABELS[rival ? rival.combatRole : monster.combatRole] || '몬스터')
+          : '몬스터',
         hasAdvantage: affinity.hasAdvantage,
         isDisadvantaged: affinity.isDisadvantaged,
         playerStats: pCombatant,
@@ -353,6 +370,13 @@
     }
 
     return result;
+  }
+
+  function isStateTilePassable(state, tileId, T) {
+    if (state && state.mode === 'ABYSS_DUNGEON') {
+      return tileId !== 0 && tileId !== 1 && tileId !== 5;
+    }
+    return T.isTilePassable(tileId);
   }
 
   /**
@@ -374,7 +398,7 @@
       var destCell = getTileCell(state, targetX, targetY);
       var destFog = getTileFog(state, targetX, targetY, destCell);
       var destTileId = getTileId(destCell);
-      if (destFog === T.FOG_STATES.UNEXPLORED || T.isTilePassable(destTileId) || getAliveMonsterAt(state, targetX, targetY) || getAliveRivalAt(state, targetX, targetY)) {
+      if (destFog === T.FOG_STATES.UNEXPLORED || isStateTilePassable(state, destTileId, T) || getAliveMonsterAt(state, targetX, targetY) || getAliveRivalAt(state, targetX, targetY)) {
         return { dx: ddx, dy: ddy, nextX: targetX, nextY: targetY };
       }
       return null;
@@ -399,7 +423,7 @@
       var tileId = getTileId(cell);
 
       var isDest = nx === targetX && ny === targetY;
-      var passable = fog === T.FOG_STATES.UNEXPLORED || T.isTilePassable(tileId);
+      var passable = fog === T.FOG_STATES.UNEXPLORED || isStateTilePassable(state, tileId, T);
       if (!passable && !isDest) continue;
 
       // Avoid stepping accidentally into an adjacent visible monster/rival when pathing to a distant tile
@@ -436,7 +460,7 @@
         var tFog = getTileFog(state, tx, ty, tCell);
         var tId = getTileId(tCell);
         var reached = tx === targetX && ty === targetY;
-        var canWalk = tFog === T.FOG_STATES.UNEXPLORED || T.isTilePassable(tId);
+        var canWalk = tFog === T.FOG_STATES.UNEXPLORED || isStateTilePassable(state, tId, T);
         if (!canWalk && !reached) continue;
 
         if (!reached && tFog === T.FOG_STATES.VISIBLE) {
@@ -483,10 +507,30 @@
           return;
         }
 
+        function loadAbyssTilesetAndStart() {
+          var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
+          if (!ab || !ab.tilesetDataUri || scene.textures.exists('abyss_tileset')) {
+            scene.scene.start('WorldScene');
+            return;
+          }
+          var tsImg = new Image();
+          tsImg.onload = function () {
+            if (!scene.textures.exists('abyss_tileset')) {
+              scene.textures.addSpriteSheet('abyss_tileset', tsImg, {
+                frameWidth: ab.tileFrameWidth || 64,
+                frameHeight: ab.tileFrameHeight || 64
+              });
+            }
+            scene.scene.start('WorldScene');
+          };
+          tsImg.onerror = function () { scene.scene.start('WorldScene'); };
+          tsImg.src = ab.tilesetDataUri;
+        }
+
         function loadAbyssAndStart() {
           var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
           if (!ab || !ab.dataUri || scene.textures.exists('abyss_sprites')) {
-            scene.scene.start('WorldScene');
+            loadAbyssTilesetAndStart();
             return;
           }
           var abImg = new Image();
@@ -497,9 +541,9 @@
                 frameHeight: ab.frameHeight || 96
               });
             }
-            scene.scene.start('WorldScene');
+            loadAbyssTilesetAndStart();
           };
-          abImg.onerror = function () { scene.scene.start('WorldScene'); };
+          abImg.onerror = function () { loadAbyssTilesetAndStart(); };
           abImg.src = ab.dataUri;
         }
 
@@ -1183,12 +1227,17 @@
         if (!T || !player || !player.alive) return;
 
         var range = (player.heroPower && player.heroPower.range) || 4;
+        var isAbyssRange = this.currentState.mode === 'ABYSS_DUNGEON';
         for (var dy = -range; dy <= range; dy++) {
           for (var dx = -range; dx <= range; dx++) {
             var gx = player.x + dx;
             var gy = player.y + dy;
             if (!T.inBounds(gx, gy, this.mapWidth, this.mapHeight)) continue;
-            if (T.manhattanDist(player.x, player.y, gx, gy) > range && T.chebyshevDist(player.x, player.y, gx, gy) > range) continue;
+            if (isAbyssRange) {
+              if (T.manhattanDist(player.x, player.y, gx, gy) > range) continue;
+            } else if (T.manhattanDist(player.x, player.y, gx, gy) > range && T.chebyshevDist(player.x, player.y, gx, gy) > range) {
+              continue;
+            }
             var cell = getTileCell(this.currentState, gx, gy);
             if (getTileFog(this.currentState, gx, gy, cell) !== T.FOG_STATES.VISIBLE) continue;
 
@@ -1270,6 +1319,17 @@
         var prevPositions = this.prevEntityPositions || {};
         this.currentState = state;
 
+        // Keep active map dimensions & camera bounds synchronized between 36x36 Continent and 24x24 Abyss Dungeon
+        var nextW = T.safeInt(state.width, 36);
+        var nextH = T.safeInt(state.height, 36);
+        if (this.mapWidth !== nextW || this.mapHeight !== nextH) {
+          this.mapWidth = nextW;
+          this.mapHeight = nextH;
+          if (this.cameras && this.cameras.main) {
+            this.cameras.main.setBounds(-TILE_SIZE * 2, -TILE_SIZE * 2, nextW * TILE_SIZE + TILE_SIZE * 4, nextH * TILE_SIZE + TILE_SIZE * 4);
+          }
+        }
+
         var player = getPlayerHero(state);
 
         // 1. Terrain & 3-Stage Fog of War
@@ -1295,31 +1355,27 @@
             var fog = getTileFog(state, x, y, cell);
 
             var safeFrame = T.clamp(tileId, 0, 15);
-            img.setFrame(safeFrame);
+            var desiredTex = (state.mode === 'ABYSS_DUNGEON' && this.textures && this.textures.exists('abyss_tileset'))
+              ? 'abyss_tileset'
+              : 'tileset_clean';
+            if (img.texture && img.texture.key !== desiredTex) {
+              img.setTexture(desiredTex, safeFrame);
+            } else {
+              img.setFrame(safeFrame);
+            }
 
             var worldRelicHere = getUnclaimedWorldRelicAt(state, x, y);
             var targetAlpha = 0;
 
             if (fog === T.FOG_STATES.VISIBLE) {
-              if (state.mode === 'ABYSS_DUNGEON') {
-                if (tileId === 2) {
-                  img.setTint(0x282138); // Obsidian dungeon wall
-                } else if (tileId === 5) {
-                  var floorTints = [0x6f6885, 0x56708a, 0x7d5860, 0x5c4b75, 0x4b406b];
-                  img.setTint(floorTints[Math.max(0, Math.min(4, (state.floor || 1) - 1))]);
-                } else {
-                  img.clearTint();
-                }
-              } else {
-                img.clearTint();
-              }
+              img.clearTint();
               targetAlpha = 0;
             } else if (fog === T.FOG_STATES.EXPLORED) {
               img.setTint(0x6e6a82);
-              targetAlpha = 0.32;
+              targetAlpha = 0.34;
             } else {
               img.setTint(0x171426);
-              targetAlpha = worldRelicHere ? 0.52 : 0.92;
+              targetAlpha = worldRelicHere ? 0.52 : 0.94;
             }
 
             var prevAlpha = (this.fogTargetAlphas[y] && this.fogTargetAlphas[y][x] !== undefined)
@@ -1447,6 +1503,13 @@
             } else {
               this.playCombatSequence(cr, prevPositions, state, T);
             }
+          }
+        } else if (opts.terminalCombat && !opts.skipCombatAnim) {
+          // Non-melee fatal death (trap, lava, telegraph AoE, or enemy-turn lethal hit)
+          var nonMeleeSig = 'term:' + state.turn + ':' + (opts.terminalCombat.defeatedId || '') + ':' + (opts.terminalCombat.outcome || '');
+          if (nonMeleeSig !== this.lastAnimatedCombatKey) {
+            this.lastAnimatedCombatKey = nonMeleeSig;
+            this.playTerminalCombatSequence(opts.terminalCombat, opts.onTerminalComplete, T, prevPositions);
           }
         }
 
@@ -2163,7 +2226,7 @@
             mView.nameBg.setVisible(true);
             mView.nameTxt.setVisible(true);
             var bossLabel = isAbyssMode
-              ? (mon.name || (isAbyssDragon ? '🐉 어비스 드래곤' : '수호자'))
+              ? ((mon.vulnerableTurns > 0 ? '⚡취약 ' : '') + (mon.name || (isAbyssDragon ? '🐉 어비스 드래곤' : '수호자')))
               : (isHiddenBoss ? '🦇 진조 노스페라투 [히든]' :
                 (isRaidBoss ? '🔥 심연의 재앙룡 바하무트 (2×2)' :
                 (isBoss ? '🐉 적룡 보스' : '👑 비고 수호자')));
@@ -2293,15 +2356,18 @@
           hView.nameBg.setSize(Math.max(54, hView.nameTxt.width + 10), 13);
 
           // [Top-Left] Blue Mana-Crystal Level Gem (gold trim at Lv.7+)
-          var hLvl = T.clamp(hero.level, 1, 10);
+          var hLvl = T.clamp(hero.level, 1, state.mode === 'ABYSS_DUNGEON' ? 12 : 10);
           var isHighLvl = hLvl >= 7;
           hView.lvlOrb.setFillStyle(isHighLvl ? 0x4338ca : 0x1d4ed8, 0.98);
           hView.lvlOrb.setStrokeStyle(1.9, isHighLvl ? 0xfde047 : 0x93c5fd, 0.98);
           hView.lvlTxt.setText(String(hLvl));
           hView.lvlTxt.setColor(isHighLvl ? '#fef08a' : '#ffffff');
 
-          // [Bottom-Left] Yellow Attack Orb (green buffed text when tempBuff active!)
-          var isBuffedAtk = Boolean(hero.tempBuff && T.safeInt(hero.tempBuff.atk, 0) > 0);
+          // [Bottom-Left] Yellow Attack Orb (green buffed text when tempBuff/activeBuff active!)
+          var isBuffedAtk = Boolean(
+            (hero.tempBuff && T.safeInt(hero.tempBuff.atk, 0) > 0) ||
+            (hero.activeBuff && T.safeInt(hero.activeBuff.bonusAtk, 0) > 0)
+          );
           hView.atkTxt.setText('⚔ ' + hCombat.atk);
           hView.atkTxt.setColor(isBuffedAtk ? '#86efac' : '#ffffff');
 
@@ -3091,11 +3157,16 @@
               this.abyssTrapPool[tp0].setVisible(false);
             }
           }
+          if (Array.isArray(this.abyssTelegraphPool)) {
+            for (var tg0 = 0; tg0 < this.abyssTelegraphPool.length; tg0++) {
+              this.abyssTelegraphPool[tg0].setVisible(false);
+            }
+          }
           return;
         }
 
-        var stateW = T.safeInt(state.width, 18);
-        var stateH = T.safeInt(state.height, 18);
+        var stateW = T.safeInt(state.width, 24);
+        var stateH = T.safeInt(state.height, 24);
         var stairsFound = null;
         var trapIdx = 0;
 
@@ -3104,7 +3175,7 @@
             var cell = getTileCell(state, x, y);
             if (!cell) continue;
             var fog = getTileFog(state, x, y, cell);
-            if (cell.tileId === 14 && fog !== T.FOG_STATES.UNEXPLORED) {
+            if ((cell.tileId === 12 || cell.tileId === 13) && fog !== T.FOG_STATES.UNEXPLORED) {
               stairsFound = { x: x, y: y, fog: fog };
             }
             if (cell.trap && (fog === T.FOG_STATES.VISIBLE || cell.trap.triggered || cell.trap.disarmed)) {
@@ -3112,11 +3183,11 @@
               while (this.abyssTrapPool.length <= trapIdx) {
                 var tc = this.add.container(0, 0);
                 tc.setDepth(16);
-                var trRing = this.add.circle(0, 0, 14, 0x7f1d1d, 0.28);
-                trRing.setStrokeStyle(1.8, 0xf87171, 0.9);
-                var trTxt = this.add.text(0, 0, '▲', {
+                var trRing = this.add.circle(0, 0, 13, 0x7f1d1d, 0.24);
+                trRing.setStrokeStyle(1.6, 0xf87171, 0.85);
+                var trTxt = this.add.text(0, 0, '⚠', {
                   fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-                  fontSize: '12px',
+                  fontSize: '11px',
                   fontStyle: 'bold',
                   color: '#fca5a5',
                   stroke: '#0c0a14',
@@ -3130,27 +3201,27 @@
               var tView = this.abyssTrapPool[trapIdx++];
               tView.setPosition(x * TILE_SIZE + TILE_SIZE * 0.5, y * TILE_SIZE + TILE_SIZE * 0.5);
               if (cell.trap.disarmed) {
-                tView.ringRef.setFillStyle(0x064e3b, 0.24);
-                tView.ringRef.setStrokeStyle(1.5, 0x34d399, 0.78);
+                tView.ringRef.setFillStyle(0x064e3b, 0.22);
+                tView.ringRef.setStrokeStyle(1.4, 0x34d399, 0.72);
                 tView.txtRef.setText('✓');
                 tView.txtRef.setColor('#6ee7b7');
               } else if (cell.trap.triggered) {
-                tView.ringRef.setFillStyle(0x450a0a, 0.28);
-                tView.ringRef.setStrokeStyle(1.4, 0xef4444, 0.55);
+                tView.ringRef.setFillStyle(0x450a0a, 0.22);
+                tView.ringRef.setStrokeStyle(1.2, 0xef4444, 0.5);
                 tView.txtRef.setText('×');
                 tView.txtRef.setColor('#fca5a5');
               } else if (cell.trap.type === 'CURSE') {
-                tView.ringRef.setFillStyle(0x3b0764, 0.34);
-                tView.ringRef.setStrokeStyle(2, 0xc084fc, 0.92);
+                tView.ringRef.setFillStyle(0x3b0764, 0.22);
+                tView.ringRef.setStrokeStyle(1.8, 0xc084fc, 0.9);
                 tView.txtRef.setText('✦');
                 tView.txtRef.setColor('#e9d5ff');
               } else {
-                tView.ringRef.setFillStyle(0x7f1d1d, 0.34);
-                tView.ringRef.setStrokeStyle(2, 0xf87171, 0.92);
+                tView.ringRef.setFillStyle(0x7f1d1d, 0.24);
+                tView.ringRef.setStrokeStyle(1.8, 0xf87171, 0.9);
                 tView.txtRef.setText('⚠');
                 tView.txtRef.setColor('#fde047');
               }
-              tView.setAlpha(fog === T.FOG_STATES.VISIBLE ? 0.96 : 0.56);
+              tView.setAlpha(fog === T.FOG_STATES.VISIBLE ? 0.9 : 0.48);
               tView.setVisible(true);
             }
           }
@@ -3159,6 +3230,48 @@
           for (var tk = trapIdx; tk < this.abyssTrapPool.length; tk++) {
             this.abyssTrapPool[tk].setVisible(false);
           }
+        }
+
+        // Boss & Gatekeeper Telegraphed Danger Zones (`state.telegraphs`)
+        if (!this.abyssTelegraphPool) this.abyssTelegraphPool = [];
+        var tgIdx = 0;
+        var telegraphs = Array.isArray(state.telegraphs) ? state.telegraphs : [];
+        for (var ti = 0; ti < telegraphs.length; ti++) {
+          var tg = telegraphs[ti];
+          if (!tg || !Array.isArray(tg.tiles)) continue;
+          var isMeteor = tg.kind === 'ABYSS_METEOR';
+          var fillCol = isMeteor ? 0x9333ea : 0xef4444;
+          var strokeCol = isMeteor ? 0xe879f9 : 0xfde047;
+          for (var tt = 0; tt < tg.tiles.length; tt++) {
+            var tile = tg.tiles[tt];
+            while (this.abyssTelegraphPool.length <= tgIdx) {
+              var tgc = this.add.container(0, 0);
+              tgc.setDepth(18);
+              var rect = this.add.rectangle(0, 0, TILE_SIZE - 4, TILE_SIZE - 4, 0xef4444, 0.36);
+              rect.setStrokeStyle(2.5, 0xfde047, 0.95);
+              var warnTxt = this.add.text(0, 0, '⚠️', {
+                fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+                fontSize: '15px',
+                fontStyle: 'bold',
+                color: '#fef08a',
+                stroke: '#450a0a',
+                strokeThickness: 3
+              }).setOrigin(0.5, 0.5);
+              tgc.add([rect, warnTxt]);
+              tgc.rectRef = rect;
+              tgc.txtRef = warnTxt;
+              this.abyssTelegraphPool.push(tgc);
+            }
+            var tgView = this.abyssTelegraphPool[tgIdx++];
+            tgView.setPosition(tile.x * TILE_SIZE + TILE_SIZE * 0.5, tile.y * TILE_SIZE + TILE_SIZE * 0.5);
+            tgView.rectRef.setFillStyle(fillCol, 0.38);
+            tgView.rectRef.setStrokeStyle(2.5, strokeCol, 0.96);
+            tgView.txtRef.setText(tt === 0 ? ('⚠️ ' + tg.damage) : '⚠️');
+            tgView.setVisible(true);
+          }
+        }
+        for (var tgk = tgIdx; tgk < this.abyssTelegraphPool.length; tgk++) {
+          this.abyssTelegraphPool[tgk].setVisible(false);
         }
 
         // Stairs Sealed / Unlocked Marker
@@ -3204,52 +3317,113 @@
       playAbyssFx(fxList, state, T) {
         if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
         var self = this;
-        var boltIdx = 0;
 
         for (var i = 0; i < fxList.length; i++) {
           var fx = fxList[i];
           if (!fx) continue;
 
-          if (fx.type === 'COMPANION_BOLT') {
-            (function (ev, delayMs) {
-              self.time.delayedCall(delayMs, function () {
-                if (!self.scene || !self.add) return;
-                var sx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-                var sy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-                var ex = ev.toX * TILE_SIZE + TILE_SIZE * 0.5;
-                var ey = ev.toY * TILE_SIZE + TILE_SIZE * 0.5;
-                var col = typeof ev.color === 'number' ? ev.color : 0xfde047;
-                var orb = self.add.circle(sx, sy, 6.5, col, 0.95);
-                orb.setStrokeStyle(1.6, 0xffffff, 0.95);
-                orb.setDepth(37);
-                self.tweens.add({
-                  targets: orb,
-                  x: ex,
-                  y: ey,
-                  scale: 1.25,
-                  duration: 240,
-                  ease: 'Cubic.easeIn',
-                  onComplete: function () {
-                    orb.destroy();
-                    var burst = self.add.circle(ex, ey, 12, col, 0.45);
-                    burst.setStrokeStyle(2, 0xffffff, 0.9);
-                    burst.setDepth(37);
-                    self.tweens.add({
-                      targets: burst,
-                      scale: 2.1,
-                      alpha: 0,
-                      duration: 220,
-                      ease: 'Quad.easeOut',
-                      onComplete: function () { burst.destroy(); }
-                    });
+          if (fx.type === 'HERO_BOLT') {
+            (function (ev) {
+              var sx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+              var sy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+              var ex = ev.toX * TILE_SIZE + TILE_SIZE * 0.5;
+              var ey = ev.toY * TILE_SIZE + TILE_SIZE * 0.5;
+              var col = typeof ev.color === 'number' ? ev.color : 0x60a5fa;
+              var orb = self.add.circle(sx, sy, 8, col, 0.96);
+              orb.setStrokeStyle(2, 0xffffff, 0.98);
+              orb.setDepth(38);
+              self.tweens.add({
+                targets: orb,
+                x: ex,
+                y: ey,
+                scale: 1.3,
+                duration: 210,
+                ease: 'Cubic.easeIn',
+                onComplete: function () {
+                  orb.destroy();
+                  var burst = self.add.circle(ex, ey, 16, col, 0.45);
+                  burst.setStrokeStyle(2.5, 0xffffff, 0.95);
+                  burst.setDepth(38);
+                  self.tweens.add({
+                    targets: burst,
+                    scale: 2.3,
+                    alpha: 0,
+                    duration: 240,
+                    ease: 'Quad.easeOut',
+                    onComplete: function () { burst.destroy(); }
+                  });
+                  if (ev.damage) {
+                    self.spawnFloatingText(ex, ey - 18, '-' + ev.damage + ' ✨', '#93c5fd', 0);
                   }
-                });
+                }
               });
-            })(fx, boltIdx * 70);
-            boltIdx++;
+            })(fx);
+          } else if (fx.type === 'HERO_DASH') {
+            var dsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var dsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var dex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var dey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            var trail = this.add.circle(dsx, dsy, 16, 0x38bdf8, 0.45);
+            trail.setDepth(34);
+            this.tweens.add({
+              targets: trail,
+              x: dex,
+              y: dey,
+              scale: 0.4,
+              alpha: 0,
+              duration: 260,
+              ease: 'Cubic.easeOut',
+              onComplete: function () { trail.destroy(); }
+            });
+            this.spawnFloatingText(dex, dey - 24, '💨 질주!', '#7dd3fc', 0);
+          } else if (fx.type === 'TELEGRAPH_BLAST' && Array.isArray(fx.tiles)) {
+            if (this.cameras && this.cameras.main) this.cameras.main.shake(fx.hitPlayer ? 240 : 120, fx.hitPlayer ? 0.008 : 0.004);
+            for (var tb = 0; tb < fx.tiles.length; tb++) {
+              var bTile = fx.tiles[tb];
+              var bx = bTile.x * TILE_SIZE + TILE_SIZE * 0.5;
+              var by = bTile.y * TILE_SIZE + TILE_SIZE * 0.5;
+              var blast = this.add.rectangle(bx, by, TILE_SIZE - 4, TILE_SIZE - 4, fx.hitPlayer ? 0xdc2626 : 0xf97316, 0.72);
+              blast.setStrokeStyle(2, 0xfef08a, 0.95);
+              blast.setDepth(36);
+              this.tweens.add({
+                targets: blast,
+                scale: 1.15,
+                alpha: 0,
+                duration: 420,
+                ease: 'Cubic.easeOut',
+                onComplete: function () { blast.destroy(); }
+              });
+            }
+            var pHero = getPlayerHero(state);
+            if (pHero) {
+              var pwx = pHero.x * TILE_SIZE + TILE_SIZE * 0.5;
+              var pwy = pHero.y * TILE_SIZE + TILE_SIZE * 0.5;
+              if (fx.hitPlayer) {
+                this.spawnFloatingText(pwx, pwy - 28, fx.blocked ? '🛡️ 장판 방어!' : ('🔥 -' + (fx.damage || 15)), fx.blocked ? '#fde047' : '#ff6b7a', 0);
+              } else {
+                this.spawnFloatingText(pwx, pwy - 28, '⚡ 회피 성공! 보스 빈틈!', '#6ee7b7', 0);
+              }
+            }
+          } else if (fx.type === 'POWER_BURST') {
+            var sx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var sy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var pCol = typeof fx.color === 'number' ? fx.color : 0xfde047;
+            var rOuter = this.add.circle(sx0, sy0, 18);
+            rOuter.setStrokeStyle(3.5, pCol, 0.95);
+            rOuter.isFilled = false;
+            rOuter.setDepth(38);
+            this.tweens.add({
+              targets: rOuter,
+              scale: 3.4,
+              alpha: 0,
+              duration: 460,
+              ease: 'Cubic.easeOut',
+              onComplete: function () { rOuter.destroy(); }
+            });
+            if (fx.name) {
+              this.spawnFloatingText(sx0, sy0 - 30, '✨ ' + fx.name, '#fef08a', 0);
+            }
           } else if (fx.type === 'HEAL_WAVE') {
-            var hx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-            var hy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var hx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var hy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
             var hRing = this.add.circle(hx2, hy2, 16, 0x34d399, 0.25);
@@ -3263,78 +3437,7 @@
               ease: 'Cubic.easeOut',
               onComplete: function () { hRing.destroy(); }
             });
-            if (hx1 !== hx2 || hy1 !== hy2) {
-              var hOrb = this.add.circle(hx1, hy1, 5.5, 0x6ee7b7, 0.95);
-              hOrb.setDepth(36);
-              this.tweens.add({
-                targets: hOrb,
-                x: hx2,
-                y: hy2,
-                alpha: 0.2,
-                duration: 260,
-                ease: 'Sine.easeOut',
-                onComplete: function () { hOrb.destroy(); }
-              });
-            }
-            var hTxt = this.add.text(hx2, hy2 - 26, '+' + (fx.amount >= 99 ? '전회복' : fx.amount + '♥') + (fx.armorGain && fx.armorGain < 99 ? ' +' + fx.armorGain + '🛡' : ''), {
-              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-              fontSize: '12px',
-              fontStyle: 'bold',
-              color: '#6ee7b7',
-              stroke: '#052e16',
-              strokeThickness: 3.5
-            }).setOrigin(0.5, 0.5).setDepth(39);
-            this.tweens.add({
-              targets: hTxt,
-              y: hy2 - 52,
-              alpha: 0,
-              duration: 850,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { hTxt.destroy(); }
-            });
-          } else if (fx.type === 'SYNERGY_BURST') {
-            var sx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var sy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var synCol = fx.faction === 'DARK' ? 0xc084fc : 0xfde047;
-            var rOuter = this.add.circle(sx0, sy0, 22);
-            rOuter.setStrokeStyle(4, synCol, 0.95);
-            rOuter.isFilled = false;
-            rOuter.setDepth(38);
-            this.tweens.add({
-              targets: rOuter,
-              scale: 4.5,
-              alpha: 0,
-              duration: 580,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { rOuter.destroy(); }
-            });
-            var rInner = this.add.circle(sx0, sy0, 14, synCol, 0.42);
-            rInner.setDepth(37);
-            this.tweens.add({
-              targets: rInner,
-              scale: 3.2,
-              alpha: 0,
-              duration: 420,
-              ease: 'Quad.easeOut',
-              onComplete: function () { rInner.destroy(); }
-            });
-            var synTxt = this.add.text(sx0, sy0 - 40, '✨ ' + (fx.name || '협동기!'), {
-              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-              fontSize: '15px',
-              fontStyle: 'bold',
-              color: fx.faction === 'DARK' ? '#e9d5ff' : '#fef08a',
-              stroke: '#0c0a14',
-              strokeThickness: 4,
-              backgroundColor: '#1a1226'
-            }).setOrigin(0.5, 0.5).setPadding(8, 3, 8, 3).setDepth(42);
-            this.tweens.add({
-              targets: synTxt,
-              y: sy0 - 76,
-              alpha: 0,
-              duration: 1150,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { synTxt.destroy(); }
-            });
+            this.spawnFloatingText(hx2, hy2 - 26, '+' + (fx.amount >= 99 ? '전회복' : fx.amount + '♥') + (fx.armorGain && fx.armorGain < 99 ? ' +' + fx.armorGain + '🛡' : ''), '#6ee7b7', 0);
           } else if (fx.type === 'STAIRS_UNSEAL') {
             var ux = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var uy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
@@ -3348,22 +3451,7 @@
               ease: 'Cubic.easeOut',
               onComplete: function () { pillar.destroy(); }
             });
-            var uTxt = this.add.text(ux, uy - 40, '🔓 계단 개방!', {
-              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-              fontSize: '14px',
-              fontStyle: 'bold',
-              color: '#6ee7b7',
-              stroke: '#052e16',
-              strokeThickness: 4
-            }).setOrigin(0.5, 0.5).setDepth(42);
-            this.tweens.add({
-              targets: uTxt,
-              y: uy - 78,
-              alpha: 0,
-              duration: 1400,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { uTxt.destroy(); }
-            });
+            this.spawnFloatingText(ux, uy - 40, '🔓 계단 봉인 해제!', '#6ee7b7', 0);
           } else if (fx.type === 'TRAP_TRIGGER') {
             var tx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var ty0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
@@ -3379,22 +3467,7 @@
               ease: 'Cubic.easeOut',
               onComplete: function () { tRing.destroy(); }
             });
-            var tTxt = this.add.text(tx0, ty0 - 28, '⚠ 함정! -' + (fx.damage || 6), {
-              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-              fontSize: '13px',
-              fontStyle: 'bold',
-              color: '#fecaca',
-              stroke: '#450a0a',
-              strokeThickness: 4
-            }).setOrigin(0.5, 0.5).setDepth(41);
-            this.tweens.add({
-              targets: tTxt,
-              y: ty0 - 58,
-              alpha: 0,
-              duration: 950,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { tTxt.destroy(); }
-            });
+            this.spawnFloatingText(tx0, ty0 - 28, (fx.trapType === 'LAVA' ? '🔥 용암! -' : '⚠ 함정! -') + (fx.damage || 6), '#fecaca', 0);
           } else if (fx.type === 'TRAP_DISARM') {
             var dx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var dy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
@@ -3410,22 +3483,7 @@
               ease: 'Quad.easeOut',
               onComplete: function () { dRing.destroy(); }
             });
-            var dTxt = this.add.text(dx0, dy0 - 26, '✓ 함정 해체!', {
-              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-              fontSize: '12px',
-              fontStyle: 'bold',
-              color: '#6ee7b7',
-              stroke: '#052e16',
-              strokeThickness: 3.5
-            }).setOrigin(0.5, 0.5).setDepth(40);
-            this.tweens.add({
-              targets: dTxt,
-              y: dy0 - 52,
-              alpha: 0,
-              duration: 900,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { dTxt.destroy(); }
-            });
+            this.spawnFloatingText(dx0, dy0 - 26, '🔧 함정 해체! +15G', '#6ee7b7', 0);
           }
         }
       }
@@ -3850,6 +3908,16 @@
         if (this.abyssStairsMarker && this.abyssStairsMarker.container && this.abyssStairsMarker.container.visible) {
           if (this.abyssStairsMarker.ring) {
             this.abyssStairsMarker.ring.setScale(1 + Math.sin(this.pulsePhase * 1.4) * 0.12);
+          }
+        }
+
+        if (Array.isArray(this.abyssTelegraphPool)) {
+          var tgAlpha = 0.28 + (Math.sin(this.pulsePhase * 2.2) + 1) * 0.14;
+          for (var tgp = 0; tgp < this.abyssTelegraphPool.length; tgp++) {
+            var tgItem = this.abyssTelegraphPool[tgp];
+            if (tgItem && tgItem.visible && tgItem.rectRef) {
+              tgItem.rectRef.setAlpha(tgAlpha);
+            }
           }
         }
 

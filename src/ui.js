@@ -599,7 +599,7 @@
     if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
       window.OtherHeroesPlayLog.recordAction(action, prevState, nextState);
     }
-    if (typeof window !== 'undefined' && window.OtherHeroesAchievements) {
+    if (nextState.mode !== 'ABYSS_DUNGEON' && typeof window !== 'undefined' && window.OtherHeroesAchievements) {
       var achRes = window.OtherHeroesAchievements.evaluateProgress(prevState, nextState);
       if (achRes && Array.isArray(achRes.newlyUnlocked) && achRes.newlyUnlocked.length > 0) {
         if (Audio && typeof Audio.playAchievementUnlock === 'function') Audio.playAchievementUnlock();
@@ -615,11 +615,13 @@
     var sceneApi = getSceneApi();
     var worldScene = sceneApi ? sceneApi.getWorldScene() : null;
     if (worldScene) {
-      if (action.type === T.ACTIONS.USE_HERO_POWER && prevPlayer) {
+      if (nextState.mode !== 'ABYSS_DUNGEON' && action.type === T.ACTIONS.USE_HERO_POWER && prevPlayer) {
         var pName = prevPlayer.heroPower ? prevPlayer.heroPower.name : '영웅 능력';
         worldScene.playHeroPowerVfx(prevPlayer.x, prevPlayer.y, pName, action.targetX, action.targetY);
       }
+      var floorChanged = Boolean(nextState.mode === 'ABYSS_DUNGEON' && prevState && nextState.floor !== prevState.floor);
       worldScene.syncState(nextState, {
+        forceCenter: floorChanged,
         panToPlayer: !options.keepCamera,
         terminalCombat: terminalCombat,
         onTerminalComplete: terminalCombat ? function () { completeTerminalCinematic(true); } : null
@@ -637,15 +639,19 @@
     });
 
     renderAll();
-    if (nextState && nextState.mode === 'ABYSS_DUNGEON') {
+    if (nextState && nextState.mode === 'ABYSS_DUNGEON' && nextState.status === 'PLAYING') {
       if (Array.isArray(nextState.pendingRelicChoices) && nextState.pendingRelicChoices.length > 0) {
         stopAutoExplore();
         stopAutoTargetOrder();
         openAbyssModal('relic_pick');
-      } else if (nextState.pendingScoutEvent) {
+      } else if (nextState.pendingAltarEvent) {
         stopAutoExplore();
         stopAutoTargetOrder();
-        openAbyssModal('scout_event');
+        openAbyssModal('altar_event');
+      } else if (nextState.pendingMerchantEvent) {
+        stopAutoExplore();
+        stopAutoTargetOrder();
+        openAbyssModal('merchant_shop');
       }
     }
     return nextState;
@@ -915,7 +921,7 @@
       return;
     }
 
-    // Stage 2 Abyssal Dungeon Contextual 16-Bit SFX
+    // Stage 2 Solo Hardcore Abyssal Dungeon Contextual 16-Bit SFX
     if (nextState.mode === 'ABYSS_DUNGEON') {
       var prevColRel = Array.isArray(prevState.collectedRelics) ? prevState.collectedRelics.length : 0;
       var nextColRel = Array.isArray(nextState.collectedRelics) ? nextState.collectedRelics.length : 0;
@@ -926,7 +932,7 @@
         }
         showToast('👑 심연 유물 획득!', 'tone-gold');
       }
-      if (nextState.pendingScoutEvent && !prevState.pendingScoutEvent) {
+      if ((nextState.pendingAltarEvent && !prevState.pendingAltarEvent) || (nextState.pendingMerchantEvent && !prevState.pendingMerchantEvent)) {
         stopAutoExplore();
         stopAutoTargetOrder();
         if (Audio) Audio.playEncounterAlert();
@@ -936,27 +942,27 @@
         showToast('🪜 B' + nextState.floor + 'F 진입!', 'tone-blue');
       }
       if (Array.isArray(nextState.lastAbyssFx) && Audio) {
-        var playedBolt = false;
         for (var fxI = 0; fxI < nextState.lastAbyssFx.length; fxI++) {
           var fx = nextState.lastAbyssFx[fxI];
           if (!fx) continue;
-          if (fx.type === 'SYNERGY_BURST') {
-            if (Audio.playPentagonForge) Audio.playPentagonForge();
-            else if (Audio.playHeroPower) Audio.playHeroPower(nextPlayer ? nextPlayer.id : '');
+          if (fx.type === 'HERO_BOLT' || fx.type === 'POWER_BURST') {
+            if (Audio.playHeroPower) Audio.playHeroPower(nextPlayer ? nextPlayer.id : '');
+          } else if (fx.type === 'HERO_DASH') {
+            if (Audio.playStep) Audio.playStep();
+          } else if (fx.type === 'TELEGRAPH_BLAST') {
+            if (fx.hitPlayer && Audio.playCityPlunder) Audio.playCityPlunder();
+            else if (!fx.hitPlayer && Audio.playShieldBlock) Audio.playShieldBlock();
           } else if (fx.type === 'STAIRS_UNSEAL') {
             if (Audio.playCityAlly) Audio.playCityAlly();
             showToast('🔓 수호자 격파! 계단 봉인이 해제되었습니다!', 'tone-emerald');
           } else if (fx.type === 'TRAP_TRIGGER') {
             if (Audio.playCityPlunder) Audio.playCityPlunder();
-            showToast('⚠️ 함정 발동! -' + (fx.damage || 6) + ' 피해', 'tone-crimson');
+            showToast((fx.trapType === 'LAVA' ? '🔥 용암 화상! -' : '⚠️ 함정 발동! -') + (fx.damage || 6), 'tone-crimson');
           } else if (fx.type === 'TRAP_DISARM') {
             if (Audio.playShieldBlock) Audio.playShieldBlock();
-            showToast('🏹 정찰가가 함정을 해체했습니다!', 'tone-emerald');
+            showToast('🔧 함정 해체 성공! (+15G)', 'tone-emerald');
           } else if (fx.type === 'HEAL_WAVE') {
             if (Audio.playHeal) Audio.playHeal();
-          } else if (fx.type === 'COMPANION_BOLT' && !playedBolt) {
-            playedBolt = true;
-            if (Audio.playBumpHit) Audio.playBumpHit();
           }
         }
       }
@@ -968,11 +974,11 @@
         if (Audio) Audio.playStep();
       } else if (action.type === 'USE_POTION' && Audio) {
         Audio.playHeal();
-        showToast('🧪 치유 물약: 전원 +12♥', 'tone-emerald');
+        showToast('🧪 치유 물약: HP +' + (14 + T.safeInt(nextState.healBonus, 0)), 'tone-emerald');
       }
       if (nextState.status === 'PLAYING' && nextState.autoExploreStopReason === 'LOW_HP') {
         stopAutoExplore();
-        showToast('⚠️ 리더 체력 위험 — 자동탐험 중지', 'tone-crimson');
+        showToast('⚠️ 체력 위험 — 자동탐험 중지', 'tone-crimson');
       }
       return;
     }
@@ -1174,20 +1180,20 @@
         if (
           cell &&
           cell.fog >= T.FOG_STATES.EXPLORED &&
-          cell.tileId === T.TILE_TYPES.HEALING_SPRING &&
+          cell.tileId === (state.mode === 'ABYSS_DUNGEON' ? 9 : T.TILE_TYPES.HEALING_SPRING) &&
           T.safeInt(cell.springCooldown, 0) <= 0
         ) {
           var d = Math.abs(x - player.x) + Math.abs(y - player.y);
           if (d > 0 && d < bestDist) {
             bestDist = d;
-            best = { kind: 'TILE', tx: x, ty: y, label: '치유의 샘' };
+            best = { kind: 'TILE', x: x, y: y, tx: x, ty: y, label: state.mode === 'ABYSS_DUNGEON' ? '성수의 치유 샘' : '치유의 샘' };
           }
         }
       }
     }
 
-    // 2. Check explored open City-States
-    if (Array.isArray(state.cityStates)) {
+    // 2. Check explored open City-States (Stage 1 only)
+    if (state.mode !== 'ABYSS_DUNGEON' && Array.isArray(state.cityStates)) {
       for (var i = 0; i < state.cityStates.length; i++) {
         var c = state.cityStates[i];
         if (!c || c.isRuined || c.isClosed) continue;
@@ -1209,9 +1215,11 @@
     var state = uiState.gameState;
     var player = getPlayerHero(state);
     if (!T || !state || state.status !== 'PLAYING' || !player || !player.alive) return;
-    if (state.activeEncounter) return;
+    if (state.activeEncounter || isAnyBlockingModalOpen()) return;
 
-    var lowRatio = (T.WORLD_CONFIG && T.WORLD_CONFIG.autoExploreConfig && T.WORLD_CONFIG.autoExploreConfig.lowHpStopRatio) || 0.4;
+    var lowRatio = state.mode === 'ABYSS_DUNGEON'
+      ? 0.32
+      : ((T.WORLD_CONFIG && T.WORLD_CONFIG.autoExploreConfig && T.WORLD_CONFIG.autoExploreConfig.lowHpStopRatio) || 0.4);
     var isLowHp = player.hp <= Math.floor(player.maxHp * lowRatio);
     if (isLowHp) {
       if (uiState.lowHpHealPrompted) {
@@ -1222,12 +1230,14 @@
           startAutoTargetOrder(healTarget);
           return;
         }
-        showToast('주변에 밝혀진 샘·도시가 없어 휴식합니다.', 'tone-gold');
+        showToast(state.mode === 'ABYSS_DUNGEON' ? '주변에 밝혀진 성수 샘이 없어 휴식합니다.' : '주변에 밝혀진 샘·도시가 없어 휴식합니다.', 'tone-gold');
         dispatchAction({ type: T.ACTIONS.REST });
         return;
       }
       uiState.lowHpHealPrompted = true;
-      showToast('체력이 낮습니다! 한 번 더 누르면 가까운 샘·도시로 회복 이동합니다.', 'tone-crimson');
+      showToast(state.mode === 'ABYSS_DUNGEON'
+        ? '체력이 낮습니다! 한 번 더 누르면 가까운 성수 샘으로 이동하거나 휴식합니다.'
+        : '체력이 낮습니다! 한 번 더 누르면 가까운 샘·도시로 회복 이동합니다.', 'tone-crimson');
       return;
     }
     uiState.lowHpHealPrompted = false;
@@ -1281,7 +1291,9 @@
         stopAutoExplore('⚡ [' + hpName + '] 사용 가능! [Space]로 발동 후 공격하거나 [O]로 계속 진행하세요.');
         return false;
       }
-      var reasonMsg = STOP_REASON_KO[next.autoExploreStopReason] || ('자동탐험 정지: ' + next.autoExploreStopReason);
+      var reasonMsg = (next.mode === 'ABYSS_DUNGEON' && next.autoExploreStopReason === 'ENCOUNTER_TRIGGERED')
+        ? '던전 이벤트 발생 — 탐험 중지'
+        : (STOP_REASON_KO[next.autoExploreStopReason] || ('자동탐험 정지: ' + next.autoExploreStopReason));
       stopAutoExplore(reasonMsg);
       return false;
     }
@@ -1346,6 +1358,32 @@
     }
 
     var power = player.heroPower || (T.HERO_BY_ID[player.classId || player.id] && T.HERO_BY_ID[player.classId || player.id].heroPower);
+    if (s.mode === 'ABYSS_DUNGEON' && power && power.targetType === 'RANGED_ENEMY') {
+      var abRange = power.range || 3;
+      var AE = (typeof window !== 'undefined' && window.OtherHeroesAbyssEngine) ? window.OtherHeroesAbyssEngine : null;
+      var abTargets = (AE && typeof AE.findPowerTargets === 'function') ? AE.findPowerTargets(s) : getVisibleTargetsInRange(s, abRange);
+      if (abTargets.length === 0) {
+        if (Audio) Audio.playError();
+        showToast('사거리(' + abRange + '칸) 내 시야의 적이 없습니다.', 'tone-crimson');
+        setTargetingPowerMode(false);
+        return;
+      }
+      if (abTargets.length === 1 || uiState.targetingPower) {
+        var abChosen = abTargets[0];
+        setTargetingPowerMode(false);
+        dispatchAction({
+          type: T.ACTIONS.USE_HERO_POWER,
+          targetId: abChosen.id,
+          targetX: abChosen.x,
+          targetY: abChosen.y
+        });
+        return;
+      }
+      setTargetingPowerMode(true);
+      if (Audio) Audio.playUiClick();
+      showToast(power.name + ' 조준 (사거리 ' + abRange + '칸 · Space 최근접)', 'tone-blue');
+      return;
+    }
     if (power && power.effectType === 'RANGED_ARCANE_STRIKE') {
       var range = power.range || 4;
       var targets = getVisibleTargetsInRange(s, range);
@@ -1437,13 +1475,9 @@
     var Engine = getEngine();
     var Audio = getAudio();
     var s = uiState.gameState;
-    if (s && s.mode === 'ABYSS_DUNGEON') {
-      if (Audio && Audio.playError) Audio.playError();
-      showToast('심연의 미궁에서는 질주 추격을 사용할 수 없습니다.', 'tone-gold');
-      return;
-    }
     var player = getPlayerHero(s);
-    if (!T || !Engine || !s || s.status !== 'PLAYING' || !player || !player.alive || s.activeEncounter) return;
+    if (!T || !s || s.status !== 'PLAYING' || !player || !player.alive || s.activeEncounter) return;
+    if (s.mode !== 'ABYSS_DUNGEON' && !Engine) return;
     stopAutoExplore();
     stopAutoTargetOrder();
 
@@ -1456,6 +1490,13 @@
 
     if (uiState.targetingDash) {
       setTargetingDashMode(false);
+      return;
+    }
+
+    if (s.mode === 'ABYSS_DUNGEON') {
+      setTargetingDashMode(true);
+      if (Audio) Audio.playUiClick();
+      showToast('💨 질주 도약: 2칸 내 타일 클릭 또는 방향키(WASD) — 함정/장판 회피!', 'tone-blue');
       return;
     }
 
@@ -1648,6 +1689,7 @@
       updateAutoTargetBannerAndMarker(order, order.x, order.y, false);
       order.ticks++;
       var prevTurnT = s.turn;
+      var prevFloorT = s.floor;
       var prevXT = player.x;
       var prevYT = player.y;
       var nextT = dispatchAction({
@@ -1658,11 +1700,10 @@
         targetY: tStep.nextY
       });
       var pAfterT = getPlayerHero(nextT);
-      if (!nextT || nextT.activeEncounter || nextT.status !== 'PLAYING' || !pAfterT || !pAfterT.alive || (nextT.turn === prevTurnT && pAfterT.x === prevXT && pAfterT.y === prevYT)) {
+      if (!nextT || nextT.activeEncounter || nextT.status !== 'PLAYING' || !pAfterT || !pAfterT.alive || (nextT.mode === 'ABYSS_DUNGEON' && nextT.floor !== prevFloorT) || (nextT.turn === prevTurnT && pAfterT.x === prevXT && pAfterT.y === prevYT)) {
         stopAutoTargetOrder();
         return false;
       }
-      var pAfterT = getPlayerHero(nextT);
       if (pAfterT && pAfterT.x === order.x && pAfterT.y === order.y) {
         stopAutoTargetOrder();
         return false;
@@ -1940,7 +1981,12 @@
     if (uiState.autoTargetOrder && uiState.autoTargetOrder.kind === 'TILE' && uiState.autoTargetOrder.x === gx && uiState.autoTargetOrder.y === gy) {
       return;
     }
-    var destMeta = cellClicked ? (T.TILE_METADATA[cellClicked.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
+    var destMeta = null;
+    if (s.mode === 'ABYSS_DUNGEON' && cellClicked && typeof window !== 'undefined' && window.OtherHeroesAbyssTypes && window.OtherHeroesAbyssTypes.TILE_META) {
+      destMeta = window.OtherHeroesAbyssTypes.TILE_META[cellClicked.tileId] || { name: '지하 바닥' };
+    } else {
+      destMeta = cellClicked ? (T.TILE_METADATA[cellClicked.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
+    }
     startAutoTargetOrder({ kind: 'TILE', x: gx, y: gy, isRelic: false, label: destMeta.name + '(' + gx + ',' + gy + ')' });
   }
 
@@ -1984,6 +2030,7 @@
 
   function isAnyBlockingModalOpen() {
     var heroModal = byId('hero-select-modal');
+    var abyssModal = byId('abyss-modal');
     var cityModal = byId('city-modal');
     var encModal = byId('encounter-modal');
     var endModal = byId('ending-modal');
@@ -1991,6 +2038,7 @@
     var lowHpModal = byId('low-hp-modal');
     return Boolean(
       (heroModal && !heroModal.classList.contains('hidden')) ||
+      (abyssModal && !abyssModal.classList.contains('hidden')) ||
       (cityModal && !cityModal.classList.contains('hidden')) ||
       (encModal && !encModal.classList.contains('hidden')) ||
       (endModal && !endModal.classList.contains('hidden')) ||
@@ -2299,9 +2347,12 @@
     var descentEl = byId('descent-countdown');
     if (descentEl) {
       if (state.mode === 'ABYSS_DUNGEON') {
-        descentEl.textContent = state.floor === 5
-          ? ('🐉 보스 결전 · 아군 ' + (state.dragonRolePlayer === 'HEAD' ? '머리' : '꼬리'))
-          : (state.stairsSealed ? '🔒 수호자 미처치' : '🔓 계단 개방');
+        var tgCnt = Array.isArray(state.telegraphs) ? state.telegraphs.length : 0;
+        descentEl.textContent = tgCnt > 0
+          ? '⚠️ 보스 장판 예고! 질주([F]) 회피!'
+          : (state.floor === 5
+            ? ('🐉 어비스 드래곤 · Phase ' + T.safeInt(state.bossPhase, 1))
+            : (state.stairsSealed ? '🔒 층 수호자 생존' : '🔓 하강 계단 개방'));
       } else {
         var curTurn = T.safeInt(state.turn, 1);
         var descents = T.SPIRIT_DESCENT_TURNS || [25, 55, 85];
@@ -2368,24 +2419,24 @@
 
     if (state.mode === 'ABYSS_DUNGEON') {
       var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
-      var fDef = (AT && AT.FLOORS && AT.FLOORS[state.floor - 1]) || { code: 'B' + state.floor + 'F', name: '심연의 미궁' };
-      var party = Array.isArray(state.playerParty) ? state.playerParty : [];
-      var aliveParty = party.filter(function (u) { return u && u.alive; }).length;
+      var fDef = (AT && typeof AT.getFloorTheme === 'function') ? AT.getFloorTheme(state.floor) : { code: 'B' + state.floor + 'F', name: '심연의 미궁' };
       var relCount = Array.isArray(state.collectedRelics) ? state.collectedRelics.length : 0;
+      var tgCount = Array.isArray(state.telegraphs) ? state.telegraphs.length : 0;
       var sealBadge = state.floor === 5
-        ? '<span class="vt-goal-pill vt-abyss-boss">🐉 어비스 드래곤 (' + (state.dragonRolePlayer === 'HEAD' ? '머리' : '꼬리') + ')</span>'
+        ? '<span class="vt-goal-pill vt-abyss-boss">🐉 어비스 드래곤 · Phase ' + T.safeInt(state.bossPhase, 1) + '</span>'
         : (state.stairsSealed
           ? '<span class="vt-goal-pill vt-abyss-sealed">🔒 수호자 미처치</span>'
           : '<span class="vt-goal-pill vt-abyss-open">🔓 계단 개방!</span>');
-      var trapPill = state.trapTriggerCount > 0 ? '<span class="vt-goal-pill">⚠ 함정 ' + state.trapTriggerCount + '</span>' : '';
+      var warnPill = tgCount > 0 ? '<span class="vt-goal-pill vt-abyss-sealed">⚠️ 예고 장판! 회피!</span>' : '';
+      var slainCnt = state.stats ? T.safeInt(state.stats.monstersSlain, 0) : 0;
       barEl.className = 'victory-tracker-bar vt-mode-abyss';
       barEl.innerHTML =
         '<div class="vt-calm-grid vt-abyss-row">' +
           '<span class="vt-goal-pill"><strong>' + escapeHtml(fDef.code) + '</strong> ' + escapeHtml(fDef.name) + '</span>' +
           sealBadge +
-          '<span class="vt-goal-pill">원정대 <strong>' + aliveParty + '/3</strong></span>' +
+          warnPill +
           '<span class="vt-goal-pill">👑 유물 <strong>' + relCount + '</strong></span>' +
-          trapPill +
+          '<span class="vt-goal-pill">⚔ 처치 <strong>' + slainCnt + '</strong></span>' +
           '<button type="button" class="vt-track-btn vt-abyss-return-btn" id="btn-abyss-to-continent">🗺️ 대륙</button>' +
         '</div>';
       var retBtn = barEl.querySelector('#btn-abyss-to-continent');
@@ -2519,7 +2570,7 @@
     var portraitEl = byId('player-portrait');
     if (portraitEl) {
       applyEntityPortraitToElement(portraitEl, player, player.spriteFrame);
-      portraitEl.classList.toggle('has-divine-shield', Boolean(player.shield));
+      portraitEl.classList.toggle('has-divine-shield', Boolean(player.shield || player.hasDivineShield));
     }
 
     var nameEl = byId('player-fullname');
@@ -2540,18 +2591,19 @@
       classRoleEl.title = player.className + ' · ' + roleLabel + (vicFocusLabel ? ' · ' + vicFocusLabel : '');
     }
 
-    var lvl = T.clamp(player.level, 1, 10);
+    var lvl = T.clamp(player.level, 1, 12);
     var xp = T.safeInt(player.xp, 0);
-    var curBaseXp = T.PROGRESSION.xpThresholds[lvl - 1] || 0;
-    var nextXp = T.getNextLevelXpThreshold(lvl);
-    var ratio = lvl >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(((xp - curBaseXp) / Math.max(1, nextXp - curBaseXp)) * 100)));
+    var curBaseXp = state.mode === 'ABYSS_DUNGEON' ? 0 : (T.PROGRESSION.xpThresholds[lvl - 1] || 0);
+    var nextXp = state.mode === 'ABYSS_DUNGEON' ? Math.max(1, T.safeInt(player.xpToNext, 35)) : T.getNextLevelXpThreshold(lvl);
+    var maxLvl = state.mode === 'ABYSS_DUNGEON' ? 12 : 10;
+    var ratio = lvl >= maxLvl ? 100 : Math.max(0, Math.min(100, Math.round(((xp - curBaseXp) / Math.max(1, nextXp - curBaseXp)) * 100)));
 
     var lvlBadge = byId('player-level-badge');
     if (lvlBadge) lvlBadge.textContent = 'Lv.' + lvl;
     var xpFill = byId('player-xp-fill');
     if (xpFill) xpFill.style.width = ratio + '%';
     var xpTxt = byId('player-xp-text');
-    if (xpTxt) xpTxt.textContent = lvl >= 10 ? '최고 (' + xp + ' 경험치)' : (xp + ' / ' + nextXp + ' 경험치');
+    if (xpTxt) xpTxt.textContent = lvl >= maxLvl ? '최고 (' + xp + ' 경험치)' : (xp + ' / ' + nextXp + ' 경험치');
 
     var suzCount = countHeroSuzerainties(state, player.id);
     var goldEl = byId('stat-gold');
@@ -2589,7 +2641,7 @@
     var atkSub = byId('sub-atk');
     if (atkVal) atkVal.textContent = String(T.safeInt(player.atk, 4));
     if (atkSub) {
-      var tempAtk = player.tempBuff ? T.safeInt(player.tempBuff.atk, 0) : 0;
+      var tempAtk = player.tempBuff ? T.safeInt(player.tempBuff.atk, 0) : (player.activeBuff ? T.safeInt(player.activeBuff.bonusAtk, 0) : 0);
       atkSub.textContent = tempAtk > 0 ? ('+' + tempAtk + ' 버프') : '';
     }
 
@@ -2611,7 +2663,7 @@
     var mhhPortrait = byId('mhh-portrait');
     if (mhhPortrait) {
       applyEntityPortraitToElement(mhhPortrait, player, player.spriteFrame);
-      mhhPortrait.classList.toggle('has-divine-shield', Boolean(player.shield));
+      mhhPortrait.classList.toggle('has-divine-shield', Boolean(player.shield || player.hasDivineShield));
     }
     var mhhName = byId('mhh-name');
     if (mhhName) {
@@ -2672,7 +2724,7 @@
     var kwRow = byId('player-keywords-row');
     if (kwRow) {
       var kws = Array.isArray(player.keywords) ? player.keywords.slice() : [];
-      if (player.shield && kws.indexOf('DIVINE_SHIELD') === -1) kws.push('DIVINE_SHIELD');
+      if ((player.shield || player.hasDivineShield) && kws.indexOf('DIVINE_SHIELD') === -1) kws.push('DIVINE_SHIELD');
       if (player.tempBuff && Array.isArray(player.tempBuff.keywords)) {
         for (var k = 0; k < player.tempBuff.keywords.length; k++) {
           if (kws.indexOf(player.tempBuff.keywords[k]) === -1) kws.push(player.tempBuff.keywords[k]);
@@ -2685,6 +2737,9 @@
         var key = kws[i];
         var label = T.KEYWORD_LABELS[key] || key;
         chipsHtml += '<span class="kw-chip kw-' + key.toLowerCase() + '">' + (kwIcons[key] || '✨') + ' ' + escapeHtml(label) + '</span>';
+      }
+      if (player.activeBuff && player.activeBuff.name) {
+        chipsHtml += '<span class="kw-chip kw-buff">✨ ' + escapeHtml(player.activeBuff.name) + ' (+' + T.safeInt(player.activeBuff.bonusAtk, 0) + '공)</span>';
       }
       if (player.tempBuff && T.safeInt(player.tempBuff.turnsLeft, 0) > 0) {
         chipsHtml += '<span class="kw-chip kw-buff">영능 태세 (' + T.safeInt(player.tempBuff.turnsLeft, 1) + '턴)</span>';
@@ -2731,11 +2786,11 @@
       hpCdEl.className = 'power-cd-pill ' + (cd === 0 ? 'cd-ready' : 'cd-wait');
     }
     if (hpDescEl) {
-      var fullDesc = power.description || '';
+      var fullDesc = power.description || power.desc || '';
       hpDescEl.textContent = fullDesc.length > 22 ? (fullDesc.slice(0, 21) + '…') : fullDesc;
     }
     if (hpBtn) {
-      hpBtn.title = power.description || '';
+      hpBtn.title = power.description || power.desc || '';
       hpBtn.disabled = !player.alive || s.status !== 'PLAYING' || cd > 0;
       hpBtn.classList.toggle('power-targeting-active', uiState.targetingPower);
     }
@@ -2752,10 +2807,10 @@
       : [];
     var topDashTarget = dashTargets.length > 0 ? dashTargets[0] : null;
     if (dashTitleEl) {
-      if (isAbyssAct) {
-        dashTitleEl.textContent = '질주 (미궁 제한)';
-      } else if (uiState.targetingDash) {
-        dashTitleEl.textContent = '[질주 선택] [F]';
+      if (uiState.targetingDash) {
+        dashTitleEl.textContent = '[질주 도약 선택] [F]';
+      } else if (isAbyssAct) {
+        dashTitleEl.textContent = '질주 도약 [F]';
       } else if (dashCd === 0 && topDashTarget) {
         dashTitleEl.textContent = '추격: ' + topDashTarget.name + ' (' + topDashTarget.dist + '칸) [F]';
       } else {
@@ -2764,7 +2819,7 @@
     }
     if (dashDescEl) {
       if (isAbyssAct) {
-        dashDescEl.textContent = '심연 원정대 대열 유지';
+        dashDescEl.textContent = '2칸 도약 · 장판·함정·용암 회피';
       } else if (dashCd === 0 && topDashTarget) {
         dashDescEl.textContent = topDashTarget.reason + ' · 즉시 교전';
       } else {
@@ -2772,12 +2827,12 @@
       }
     }
     if (dashCdEl) {
-      dashCdEl.textContent = isAbyssAct ? '비활성' : (dashCd === 0 ? (topDashTarget ? '추격!' : '준비') : ('대기 ' + dashCd + '턴'));
-      dashCdEl.className = 'power-cd-pill ' + (!isAbyssAct && dashCd === 0 ? 'cd-ready' : 'cd-wait');
+      dashCdEl.textContent = dashCd === 0 ? (topDashTarget ? '추격!' : '준비') : ('대기 ' + dashCd + '턴');
+      dashCdEl.className = 'power-cd-pill ' + (dashCd === 0 ? 'cd-ready' : 'cd-wait');
     }
     if (dashBtn) {
-      dashBtn.disabled = s.mode === 'ABYSS_DUNGEON' || !player.alive || s.status !== 'PLAYING' || dashCd > 0;
-      dashBtn.classList.toggle('dash-ready-pursuit', s.mode !== 'ABYSS_DUNGEON' && dashCd === 0 && Boolean(topDashTarget));
+      dashBtn.disabled = !player.alive || s.status !== 'PLAYING' || dashCd > 0;
+      dashBtn.classList.toggle('dash-ready-pursuit', !isAbyssAct && dashCd === 0 && Boolean(topDashTarget));
       dashBtn.classList.toggle('dash-targeting-active', uiState.targetingDash);
     }
 
@@ -2786,9 +2841,10 @@
     if (potBtn) {
       var pots = T.safeInt(player.potions, 0);
       var maxPotsBtn = s.mode === 'ABYSS_DUNGEON' ? T.safeInt(player.maxPotions, 5) : 3;
+      var potHealLbl = s.mode === 'ABYSS_DUNGEON' ? (14 + T.safeInt(s.healBonus, 0)) : 12;
       potBtn.innerHTML = isMob
         ? ('<span>🧪</span><small>물약 ' + pots + '/' + maxPotsBtn + '</small>')
-        : ('<span><i class="act-ico" aria-hidden="true">🧪</i>물약 [Q]</span><small>+12♥ (' + pots + '/' + maxPotsBtn + ')</small>');
+        : ('<span><i class="act-ico" aria-hidden="true">🧪</i>물약 [Q]</span><small>+' + potHealLbl + '♥ (' + pots + '/' + maxPotsBtn + ')</small>');
       potBtn.setAttribute('aria-label', '물약 사용 (' + pots + '/' + maxPotsBtn + ')');
       potBtn.disabled = !player.alive || s.status !== 'PLAYING' || pots <= 0 || player.hp >= player.maxHp;
     }
@@ -2834,7 +2890,7 @@
         }
       } else if (uiState.isAutoExploring) {
         activeGoalText = isAbyssAct
-          ? (s.floor === 5 ? '어비스 드래곤 협공' : (s.stairsSealed ? '수호자·미탐험 자동탐험' : '계단·보물 자동탐험'))
+          ? (s.floor === 5 ? '어비스 드래곤 결전' : (s.stairsSealed ? '수호자·미탐험 자동탐험' : '계단·보물 자동탐험'))
           : (s.autoExploreGoal || '미탐사 개척');
       }
 
@@ -2844,7 +2900,7 @@
           previewGoal = Engine.previewAutoExploreGoal(s);
         } else if (isAbyssAct) {
           previewGoal = s.floor === 5
-            ? '보스 협공'
+            ? '보스 결전'
             : (s.stairsSealed ? '봉인 해제 전: 수호자·미탐험' : '봉인 해제 후: 계단·보물');
         }
       }
@@ -2866,10 +2922,10 @@
     if (restBtn) {
       var cell = s.grid && s.grid[player.y] ? s.grid[player.y][player.x] : null;
       var tMeta = cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
-      var restHealUi = T.safeInt(tMeta.restHeal, 2) + 1;
+      var restHealUi = s.mode === 'ABYSS_DUNGEON' ? (6 + T.safeInt(s.healBonus, 0)) : (T.safeInt(tMeta.restHeal, 2) + 1);
       restBtn.innerHTML = isMob
         ? ('<span>🏕️</span><small>휴식 +' + restHealUi + '</small>')
-        : ('<span><i class="act-ico" aria-hidden="true">🏕️</i>휴식 [.]</span><small>+' + restHealUi + '♥</small>');
+        : ('<span><i class="act-ico" aria-hidden="true">🏕️</i>휴식 [.]</span><small>+' + restHealUi + '♥' + (s.mode === 'ABYSS_DUNGEON' ? ' +3🛡' : '') + '</small>');
       restBtn.setAttribute('aria-label', '휴식 (+' + restHealUi + ' 체력)');
       restBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
@@ -2937,40 +2993,33 @@
     if (!T || !player) return;
 
     if (state.mode === 'ABYSS_DUNGEON') {
-      var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
       var gearBoxA = byId('gear-summary-box');
       if (gearBoxA) {
-        var synA = state.playerSynergy;
+        var hpObj = player.heroPower || { name: '영웅 능력', desc: '' };
         gearBoxA.innerHTML =
           '<div class="gear-rep-row">' +
-            '<div style="font-size:28px;width:38px;text-align:center;">✨</div>' +
+            '<div style="font-size:26px;width:38px;text-align:center;">' + escapeHtml(player.icon || '⚔️') + '</div>' +
             '<div class="gear-rep-info">' +
-              '<div class="gear-rep-title">협동기: <strong>' + escapeHtml(synA ? synA.name : '없음') + '</strong></div>' +
-              '<div class="gear-rep-bonus">' + escapeHtml(synA ? synA.desc : '3인 원정대 연계 스킬') + '</div>' +
+              '<div class="gear-rep-title">고유 영능: <strong>' + escapeHtml(hpObj.name) + '</strong></div>' +
+              '<div class="gear-rep-bonus">' + escapeHtml(hpObj.desc || hpObj.description || '') + '</div>' +
             '</div>' +
           '</div>';
       }
-      var colIds = Array.isArray(state.collectedRelics) ? state.collectedRelics : [];
+      var colList = Array.isArray(state.collectedRelics) ? state.collectedRelics : [];
       var vanishedBadgeA = byId('vanished-relics-badge');
-      if (vanishedBadgeA) vanishedBadgeA.textContent = '심연 유물 ' + colIds.length + '개';
+      if (vanishedBadgeA) vanishedBadgeA.textContent = '심연 유물 ' + colList.length + '개';
       var cmdTabRelicsA = byId('cmd-tab-relics');
-      if (cmdTabRelicsA) cmdTabRelicsA.textContent = String(colIds.length);
+      if (cmdTabRelicsA) cmdTabRelicsA.textContent = String(colList.length);
       var relicSlotsA = byId('spirit-relic-slots');
       if (relicSlotsA) {
-        if (colIds.length === 0) {
+        if (colList.length === 0) {
           relicSlotsA.innerHTML = '<div class="empty-relic-hint">획득한 심연 유물 없음 (층 수호자 격파 시 3지선다)</div>';
         } else {
           var relHtml = '';
-          for (var ar = 0; ar < colIds.length; ar++) {
-            var rId = colIds[ar];
-            var rObj = null;
-            if (AT && Array.isArray(AT.ABYSS_RELICS)) {
-              for (var rj = 0; rj < AT.ABYSS_RELICS.length; rj++) {
-                if (AT.ABYSS_RELICS[rj].id === rId) { rObj = AT.ABYSS_RELICS[rj]; break; }
-              }
-            }
-            if (!rObj) continue;
-            relHtml += '<div class="relic-slot-card abyss-relic-chip"><span class="abyss-relic-ico">' + escapeHtml(rObj.icon) + '</span><div><strong>' + escapeHtml(rObj.name) + '</strong><small>' + escapeHtml(rObj.desc) + '</small></div></div>';
+          for (var ar = 0; ar < colList.length; ar++) {
+            var rObj = colList[ar];
+            if (!rObj || !rObj.name) continue;
+            relHtml += '<div class="relic-slot-card abyss-relic-chip"><span class="abyss-relic-ico">' + escapeHtml(rObj.icon || '👑') + '</span><div><strong>' + escapeHtml(rObj.name) + '</strong><small>' + escapeHtml(rObj.desc || '') + '</small></div></div>';
           }
           relicSlotsA.innerHTML = relHtml;
         }
@@ -3102,6 +3151,13 @@
 
     var player = getPlayerHero(state);
 
+    var abyssMinimapColors = {
+      0: '#1c1926', 1: '#2a1624', 2: '#474c5c', 3: '#36524b',
+      4: '#ea580c', 5: '#1e3a5f', 6: '#dc2626', 7: '#9333ea',
+      8: '#facc15', 9: '#2dd4bf', 10: '#be123c', 11: '#fbbf24',
+      12: '#ef4444', 13: '#4ade80', 14: '#312042', 15: '#52525b'
+    };
+
     // Base terrain + fog
     for (var y = 0; y < h; y++) {
       var row = state.grid[y];
@@ -3117,8 +3173,25 @@
           domCell.style.backgroundColor = '#0d0b16';
           domCell.style.opacity = '1';
         } else {
-          domCell.style.backgroundColor = MINIMAP_TERRAIN_COLORS[tileId] || '#3c6e37';
+          domCell.style.backgroundColor = state.mode === 'ABYSS_DUNGEON'
+            ? (abyssMinimapColors[tileId] || '#474c5c')
+            : (MINIMAP_TERRAIN_COLORS[tileId] || '#3c6e37');
           domCell.style.opacity = fog === T.FOG_STATES.VISIBLE ? '1' : '0.55';
+        }
+      }
+    }
+
+    if (state.mode === 'ABYSS_DUNGEON' && Array.isArray(state.telegraphs)) {
+      for (var tgi = 0; tgi < state.telegraphs.length; tgi++) {
+        var tgObj = state.telegraphs[tgi];
+        if (!tgObj || !Array.isArray(tgObj.tiles)) continue;
+        for (var tgt = 0; tgt < tgObj.tiles.length; tgt++) {
+          var tgp = tgObj.tiles[tgt];
+          if (T.inBounds(tgp.x, tgp.y, w, h)) {
+            var tgDom = uiState.minimapCells[tgp.y * w + tgp.x];
+            tgDom.style.backgroundColor = '#ff2e4c';
+            tgDom.style.opacity = '1';
+          }
         }
       }
     }
@@ -3213,45 +3286,42 @@
 
     if (state.mode === 'ABYSS_DUNGEON') {
       var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
-      var party = Array.isArray(state.playerParty) ? state.playerParty : [];
-      var aliveP = 0;
-      for (var ap = 0; ap < party.length; ap++) {
-        if (party[ap] && party[ap].alive) aliveP++;
+      var fInfo = (AT && typeof AT.getFloorTheme === 'function') ? AT.getFloorTheme(state.floor) : { code: 'B' + state.floor + 'F', name: '심연의 미궁', desc: '' };
+      var mons = Array.isArray(state.monsters) ? state.monsters : [];
+      var aliveMons = mons.filter(function (m) { return m && m.alive; });
+      var bossMon = null;
+      for (var bm = 0; bm < aliveMons.length; bm++) {
+        if (aliveMons[bm].isBoss || aliveMons[bm].isGatekeeper) { bossMon = aliveMons[bm]; break; }
       }
       var headerBadgeA = byId('rival-alive-badge');
-      if (headerBadgeA) headerBadgeA.textContent = '원정대 ' + aliveP + ' / 3인';
+      if (headerBadgeA) headerBadgeA.textContent = fInfo.code + ' · 적 ' + aliveMons.length;
       var mobAliveBadgeA = byId('mobile-tab-alive');
-      if (mobAliveBadgeA) mobAliveBadgeA.textContent = aliveP + '/3';
+      if (mobAliveBadgeA) mobAliveBadgeA.textContent = fInfo.code;
       var cmdAliveBadgeA = byId('cmd-tab-alive');
-      if (cmdAliveBadgeA) cmdAliveBadgeA.textContent = String(aliveP);
+      if (cmdAliveBadgeA) cmdAliveBadgeA.textContent = String(aliveMons.length);
 
-      var roleLabelMap = { TANK: '선봉 탱커', BRUISER: '광전 딜러', ASSASSIN: '암살자', SCOUT: '정찰·함정해체', MAGE: '마법 딜러', SUPPORT: '지휘 지원', ALCHEMIST: '연금 지원', HEALER: '후방 치유' };
-      var fColor = state.faction === 'DARK' ? '#c084fc' : '#fde047';
-      var fName = (AT && AT.FACTIONS && AT.FACTIONS[state.faction]) ? AT.FACTIONS[state.faction].name : state.faction;
-      var pHtml = '<div class="abyss-side-header" style="color:' + fColor + ';">' + escapeHtml(fName) + ' · 3인 원정대</div>';
-      for (var pu = 0; pu < party.length; pu++) {
-        var unit = party[pu];
-        if (!unit) continue;
-        var uStyle = getEntityPortraitStyle(unit, 40, unit.spriteFrame);
-        var slotTag = pu === 0 ? '👑 리더' : (unit.role === 'HEALER' ? '✨ 후방' : '⚔ 동료');
+      var st = state.stats || {};
+      var pHtml = '<div class="abyss-side-header" style="color:#c084fc;">🕳️ ' + escapeHtml(fInfo.code + ' ' + fInfo.name) + '</div>';
+      pHtml += '<div class="abyss-side-card"><div class="abyss-side-meta"><div class="abyss-side-role">' + escapeHtml(fInfo.desc) + '</div></div></div>';
+      if (bossMon) {
+        var bRole = T.COMBAT_ROLE_LABELS[bossMon.combatRole] || '';
         pHtml +=
-          '<div class="abyss-side-card' + (unit.alive ? '' : ' dead') + (pu === 0 ? ' is-leader' : '') + '">' +
-            '<div class="pixel-sprite abyss-hero-portrait" style="' + uStyle + 'flex:0 0 40px;"></div>' +
+          '<div class="abyss-side-card is-leader">' +
+            '<div class="pixel-sprite abyss-hero-portrait" style="' + getEntityPortraitStyle(bossMon, 42, bossMon.spriteFrame) + 'flex:0 0 42px;"></div>' +
             '<div class="abyss-side-meta">' +
-              '<div class="abyss-side-title"><strong>' + escapeHtml(unit.name) + '</strong><span class="abyss-slot-pill">' + slotTag + '</span></div>' +
-              '<div class="abyss-side-role">' + escapeHtml(roleLabelMap[unit.role] || unit.className || '') + '</div>' +
-              '<div class="abyss-side-stats">' + (unit.alive ? ('⚔' + unit.atk + ' · ♥' + unit.hp + '/' + unit.maxHp + ' · 🛡' + unit.armor + '/' + unit.maxArmor) : '💀 전투 불능') + '</div>' +
+              '<div class="abyss-side-title"><strong>' + escapeHtml(bossMon.name) + '</strong><span class="abyss-slot-pill">' + (bossMon.isBoss ? ('P' + T.safeInt(state.bossPhase, 1)) : '수호자') + '</span></div>' +
+              '<div class="abyss-side-role">상성: ' + escapeHtml(bRole) + (bossMon.vulnerableTurns > 0 ? ' · ⚡빈틈 노출!' : '') + '</div>' +
+              '<div class="abyss-side-stats">⚔' + bossMon.atk + ' · ♥' + bossMon.hp + '/' + bossMon.maxHp + ' · 🛡' + bossMon.armor + '</div>' +
             '</div>' +
           '</div>';
+      } else if (state.floor < 5) {
+        pHtml += '<div class="abyss-side-rival" style="color:#6ee7b7;">🔓 층 수호자 격파 완료! 하강 계단으로 내려가세요.</div>';
       }
-      if ((state.floor === 3 || state.floor === 5) && Array.isArray(state.rivalParty) && AT) {
-        var rvName = AT.FACTIONS[state.rivalFaction] ? AT.FACTIONS[state.rivalFaction].shortName : '상대 진영';
-        var rvAlive = state.rivalParty.filter(function (rv) { return rv && rv.alive; }).length;
-        pHtml += '<div class="abyss-side-rival">' +
-          (state.floor === 5 ? ('🤝 연합군: ' + escapeHtml(rvName) + ' (' + rvAlive + '/3 · ' + (state.dragonRoleRival === 'HEAD' ? '머리' : '꼬리') + ')')
-            : ('⚔️ 숙적: ' + escapeHtml(rvName) + ' (' + rvAlive + '/3 생존)')) +
-        '</div>';
-      }
+      pHtml +=
+        '<div class="abyss-side-card"><div class="abyss-side-meta">' +
+          '<div class="abyss-side-title"><strong>단신 원정 기록</strong></div>' +
+          '<div class="abyss-side-stats">⚔ 처치 ' + T.safeInt(st.monstersSlain, 0) + ' · ⚡ 장판회피 ' + T.safeInt(st.telegraphsDodged, 0) + ' · 🔧 함정해체 ' + T.safeInt(st.trapsDisarmed, 0) + '</div>' +
+        '</div></div>';
       boardEl.innerHTML = pHtml;
       return;
     }
@@ -3367,13 +3437,15 @@
     var cell = state.grid[player.y] ? state.grid[player.y][player.x] : null;
     if (!cell) return;
     if (state.mode === 'ABYSS_DUNGEON') {
-      var abyssTileNames = { 2: '석벽', 3: '용암 균열', 4: '침수 수로', 5: '심연 석판', 6: '보물상자', 7: '치유의 샘', 14: state.stairsSealed ? '봉인된 계단' : '열린 지하 계단' };
-      var aName = abyssTileNames[cell.tileId] || '심연 바닥';
-      var aMsg = 'B' + state.floor + 'F (' + player.x + ',' + player.y + ') ' + aName;
+      var ATBar = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
+      var tMetaA = (ATBar && ATBar.TILE_META && ATBar.TILE_META[cell.tileId]) ? ATBar.TILE_META[cell.tileId] : { name: '지하 석재 바닥' };
+      var aMsg = 'B' + state.floor + 'F (' + player.x + ',' + player.y + ') ' + tMetaA.name;
       if (cell.trap) {
         aMsg += cell.trap.disarmed ? ' · ✓ 함정 해체됨' : (cell.trap.triggered ? ' · × 함정 발동됨' : ' · ⚠ 함정!');
       }
-      if (state.floor < 5) {
+      if (Array.isArray(state.telegraphs) && state.telegraphs.length > 0) {
+        aMsg += ' · ⚠️ 보스 장판 예고! 질주([F]) 회피!';
+      } else if (state.floor < 5) {
         aMsg += state.stairsSealed ? ' · 🔒 수호자 처치 필요' : ' · 🔓 계단으로 내려가세요';
       }
       statusEl.textContent = aMsg;
@@ -4266,51 +4338,23 @@
 
     clearChronicleTimers();
 
-    // Dedicated Stage 2 (Abyssal Dungeon) Ending UI — completely isolated from Stage 1 8-hero chronicle!
+    // Dedicated Stage 2 Solo Hardcore Abyssal Dungeon Ending UI
     if (state.mode === 'ABYSS_DUNGEON') {
       var AT2 = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
       var isWin2 = state.status === 'VICTORY';
       container.classList.toggle('chronicle-sepia-mode', !isWin2);
       container.classList.toggle('victory-royal-mode', isWin2);
 
-      var party2 = Array.isArray(state.playerParty) ? state.playerParty : [];
-      var fDef2 = (AT2 && AT2.FLOORS && AT2.FLOORS[Math.max(0, (state.floor || 1) - 1)]) || { code: 'B' + (state.floor || 1) + 'F', name: '심연의 미궁' };
-      var facName2 = (AT2 && AT2.FACTIONS && AT2.FACTIONS[state.faction]) ? AT2.FACTIONS[state.faction].name : state.faction;
-      var rivName2 = (AT2 && AT2.FACTIONS && AT2.FACTIONS[state.rivalFaction]) ? AT2.FACTIONS[state.rivalFaction].name : state.rivalFaction;
-      var b3Text = state.b3ClashOutcome === 'PLAYER_WIN'
-        ? '승리 (전리품 획득)'
-        : (state.b3ClashOutcome === 'RIVAL_WIN' ? '패배 후 퇴각' : '미도달');
-      var b5Text = state.floor >= 5
-        ? ('아군 ' + (state.dragonRolePlayer === 'HEAD' ? '머리' : '꼬리') + ' / ' + rivName2 + ' ' + (state.dragonRoleRival === 'HEAD' ? '머리' : '꼬리'))
-        : '미도달';
-
-      var partyCardsHtml = '<div class="abyss-ending-party">';
-      for (var ep2 = 0; ep2 < party2.length; ep2++) {
-        var pu2 = party2[ep2];
-        if (!pu2) continue;
-        var st2 = getEntityPortraitStyle(pu2, 54, pu2.spriteFrame);
-        partyCardsHtml +=
-          '<div class="abyss-ending-unit' + (pu2.alive ? '' : ' dead') + '">' +
-            '<div class="pixel-sprite abyss-hero-portrait" style="' + st2 + 'flex:0 0 54px;"></div>' +
-            '<div class="abyss-hero-info">' +
-              '<strong>' + escapeHtml(pu2.name) + (ep2 === 0 ? ' 👑' : '') + '</strong>' +
-              '<span>' + escapeHtml(pu2.className || pu2.role) + '</span>' +
-              '<small>' + (pu2.alive ? ('생존 · ⚔' + pu2.atk + ' ♥' + pu2.hp + '/' + pu2.maxHp + ' 🛡' + pu2.armor) : '전투 불능') + '</small>' +
-            '</div>' +
-          '</div>';
-      }
-      partyCardsHtml += '</div>';
-
+      var soloHero = getPlayerHero(state) || (state.heroes && state.heroes[0]) || {};
+      var fDef2 = (AT2 && typeof AT2.getFloorTheme === 'function') ? AT2.getFloorTheme(state.floor) : { code: 'B' + (state.floor || 1) + 'F', name: '심연의 미궁' };
+      var st2 = state.stats || {};
       var colRel2 = Array.isArray(state.collectedRelics) ? state.collectedRelics : [];
       var relBadgesHtml = '';
-      if (colRel2.length > 0 && AT2 && Array.isArray(AT2.ABYSS_RELICS)) {
+      if (colRel2.length > 0) {
         for (var cr2 = 0; cr2 < colRel2.length; cr2++) {
-          var rd = null;
-          for (var rdi = 0; rdi < AT2.ABYSS_RELICS.length; rdi++) {
-            if (AT2.ABYSS_RELICS[rdi].id === colRel2[cr2]) { rd = AT2.ABYSS_RELICS[rdi]; break; }
-          }
-          if (rd) {
-            relBadgesHtml += '<span class="abyss-ending-relic-pill">' + escapeHtml(rd.icon + ' ' + rd.name) + '</span>';
+          var rd = colRel2[cr2];
+          if (rd && rd.name) {
+            relBadgesHtml += '<span class="abyss-ending-relic-pill">' + escapeHtml((rd.icon || '👑') + ' ' + rd.name) + '</span>';
           }
         }
       } else {
@@ -4319,26 +4363,35 @@
 
       body.innerHTML =
         '<div class="ending-banner ' + (isWin2 ? 'royal-banner' : 'sepia-banner') + '">' +
-          '<div class="ending-eyebrow">STAGE 2 · 심연의 미궁 결산</div>' +
-          '<h2>' + (isWin2 ? '🤝 어비스 드래곤 토벌 & 양 진영 화해 엔딩!' : '💀 3인 원정대 전멸') + '</h2>' +
+          '<div class="ending-eyebrow">STAGE 2 · 심연의 미궁 (단신 하드코어 결산)</div>' +
+          '<h2>' + (isWin2 ? '🐉👑 단신 어비스 드래곤 토벌!' : '💀 심연 속 영구 탈락') + '</h2>' +
           '<p style="margin:6px 0 0;color:#e2e8f0;font-size:13px;">' +
             (isWin2
-              ? escapeHtml(facName2 + '과 ' + rivName2 + '이 힘을 합쳐 어비스 드래곤을 쓰러뜨렸습니다. 두 숙적 진영은 전우애로 화해하며 심연을 봉인했습니다.')
-              : escapeHtml(fDef2.code + ' 『' + fDef2.name + '』에서 원정대 전원이 쓰러졌습니다.')) +
+              ? escapeHtml(soloHero.fullName + '이(가) 동료도 구원도 없는 심연 최하층 B5F에서 어비스 드래곤을 홀로 쓰러뜨렸습니다!')
+              : escapeHtml(fDef2.code + ' 『' + fDef2.name + '』에서 ' + soloHero.fullName + '이(가) 쓰러졌습니다.')) +
           '</p>' +
         '</div>' +
         '<div class="abyss-ending-stats">' +
-          '<div><span>도달 층</span><strong>' + escapeHtml(fDef2.code) + ' (' + T.safeInt(state.turn, 1) + '턴)</strong></div>' +
-          '<div><span>B3F 진영 격돌</span><strong>' + escapeHtml(b3Text) + '</strong></div>' +
-          '<div><span>B5F 협공 역할</span><strong>' + escapeHtml(b5Text) + '</strong></div>' +
-          '<div><span>발동 함정 / 골드</span><strong>' + T.safeInt(state.trapTriggerCount, 0) + '회 / ' + T.safeInt(state.gold, 0) + 'G</strong></div>' +
+          '<div><span>도달 심층</span><strong>' + escapeHtml(fDef2.code) + ' (' + T.safeInt(state.turn, 1) + '턴)</strong></div>' +
+          '<div><span>처치 몬스터</span><strong>' + T.safeInt(st2.monstersSlain, 0) + '체</strong></div>' +
+          '<div><span>장판 회피 / 함정 해체</span><strong>' + T.safeInt(st2.telegraphsDodged, 0) + '회 / ' + T.safeInt(st2.trapsDisarmed, 0) + '회</strong></div>' +
+          '<div><span>최종 레벨 / 골드</span><strong>Lv.' + T.safeInt(soloHero.level, 1) + ' / ' + T.safeInt(soloHero.gold, 0) + 'G</strong></div>' +
         '</div>' +
-        '<h4 class="abyss-ending-sub">3인 원정대 최종 상태</h4>' +
-        partyCardsHtml +
+        '<h4 class="abyss-ending-sub">단신 영웅 최종 빌드</h4>' +
+        '<div class="abyss-ending-party">' +
+          '<div class="abyss-ending-unit' + (soloHero.alive ? '' : ' dead') + '">' +
+            '<div class="pixel-sprite abyss-hero-portrait" style="' + getEntityPortraitStyle(soloHero, 58, soloHero.spriteFrame) + 'flex:0 0 58px;"></div>' +
+            '<div class="abyss-hero-info">' +
+              '<strong>' + escapeHtml(soloHero.fullName || soloHero.name || '영웅') + '</strong>' +
+              '<span>Lv.' + T.safeInt(soloHero.level, 1) + ' · ⚔' + T.safeInt(soloHero.atk, 0) + ' · ♥' + T.safeInt(soloHero.hp, 0) + '/' + T.safeInt(soloHero.maxHp, 0) + ' · 🛡' + T.safeInt(soloHero.armor, 0) + '/' + T.safeInt(soloHero.maxArmor, 0) + '</span>' +
+              '<small>영능: ' + escapeHtml(soloHero.heroPower ? soloHero.heroPower.name : '') + ' (사용 ' + T.safeInt(st2.heroPowersUsed, 0) + '회)</small>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
         '<h4 class="abyss-ending-sub">획득한 심연 유물 (' + colRel2.length + '개)</h4>' +
         '<div class="abyss-ending-relics">' + relBadgesHtml + '</div>' +
         '<div class="abyss-ending-actions">' +
-          '<button type="button" class="primary-button" id="btn-abyss-end-retry">🐉 심연 원정 다시 편성</button>' +
+          '<button type="button" class="primary-button" id="btn-abyss-end-retry">🕳️ 심연 단신 재도전</button>' +
           '<button type="button" class="secondary-button" id="btn-abyss-end-continent">🗺️ 대륙 모드로 복귀</button>' +
         '</div>';
 
@@ -4938,9 +4991,18 @@
     var closeAbyssBtn = byId('btn-close-abyss');
     if (closeAbyssBtn) {
       closeAbyssBtn.addEventListener('click', function () {
-        if (abyssUiState.view === 'relic_pick' || abyssUiState.view === 'scout_event') return showToast('먼저 선택을 완료해 주세요.', 'tone-gold');
+        if (abyssUiState.view === 'relic_pick' || abyssUiState.view === 'altar_event') {
+          return showToast('먼저 선택을 완료해 주세요.', 'tone-gold');
+        }
+        if (abyssUiState.view === 'merchant_shop') {
+          byId('abyss-modal').classList.add('hidden');
+          dispatchAction({ type: 'CLOSE_MERCHANT' });
+          return;
+        }
         byId('abyss-modal').classList.add('hidden');
-        if (!uiState.gameState || uiState.gameState.mode !== 'ABYSS_DUNGEON') openHeroSelectModal();
+        if (!uiState.gameState || uiState.gameState.mode !== 'ABYSS_DUNGEON' || uiState.gameState.status !== 'PLAYING') {
+          openHeroSelectModal();
+        }
       });
     }
 
@@ -5477,10 +5539,9 @@
   }
 
   var abyssUiState = {
-    view: 'prologue', // 'prologue' | 'setup' | 'relic_pick' | 'scout_event'
+    view: 'prologue', // 'prologue' | 'setup' | 'relic_pick' | 'altar_event' | 'merchant_shop'
     prologueIdx: 0,
-    faction: 'LIGHT',
-    selectedIds: ['paladin', 'archmage', 'healer']
+    selectedHeroId: 'healer'
   };
 
   function openAbyssModal(viewKey) {
@@ -5495,7 +5556,7 @@
 
     if (abyssUiState.view === 'prologue') {
       var slide = AT.PROLOGUE_SLIDES[abyssUiState.prologueIdx] || AT.PROLOGUE_SLIDES[0];
-      if (titleEl) titleEl.textContent = '📜 프롤로그 — 심연의 미궁';
+      if (titleEl) titleEl.textContent = '📜 프롤로그 — 심연의 미궁 (단신 하드코어)';
       var isLast = abyssUiState.prologueIdx >= AT.PROLOGUE_SLIDES.length - 1;
       body.innerHTML =
         '<div class="abyss-prologue-box">' +
@@ -5505,7 +5566,7 @@
         '</div>' +
         '<div class="ach-backup-row">' +
           '<button type="button" class="secondary-button ab-btn-skip">프롤로그 건너뛰기</button>' +
-          '<button type="button" class="primary-button ab-btn-next">' + (isLast ? '진영 · 파티 편성으로 →' : '다음 →') + '</button>' +
+          '<button type="button" class="primary-button ab-btn-next">' + (isLast ? '단신 영웅 선택으로 →' : '다음 →') + '</button>' +
         '</div>';
 
       var skipBtn = body.querySelector('.ab-btn-skip');
@@ -5518,68 +5579,44 @@
         });
       }
     } else if (abyssUiState.view === 'setup') {
-      if (titleEl) titleEl.textContent = '🐉 Stage 2 · 진영 & 3인 원정대 편성';
-      var fLight = AT.FACTIONS.LIGHT;
-      var fDark = AT.FACTIONS.DARK;
-      var pool = AT.getHeroesByFaction(abyssUiState.faction);
-      var syn = AT.resolvePartySynergy(abyssUiState.faction, abyssUiState.selectedIds);
+      if (titleEl) titleEl.textContent = '🕳️ Stage 2 · 단신 영웅 선택 (하드코어 던전 크롤)';
+      // Show 3 new Abyss heroes first, followed by 8 classic heroes
+      var ordered = AT.ABYSS_HEROES.slice().sort(function (a, b) {
+        if (Boolean(a.isNewAbyssHero) !== Boolean(b.isNewAbyssHero)) return a.isNewAbyssHero ? -1 : 1;
+        return 0;
+      });
+      var selHero = AT.getHeroById(abyssUiState.selectedHeroId);
 
       var poolHtml = '<div class="abyss-hero-grid">';
-      for (var i = 0; i < pool.length; i++) {
-        var h = pool[i];
-        var picked = abyssUiState.selectedIds.indexOf(h.id) !== -1;
+      for (var i = 0; i < ordered.length; i++) {
+        var h = ordered[i];
+        var picked = h.id === selHero.id;
         poolHtml += '<button type="button" class="abyss-hero-card ab-hero-btn' + (picked ? ' equipped' : '') + '" data-ab-hero="' + escapeHtml(h.id) + '">' +
           '<div class="pixel-sprite abyss-hero-portrait" style="' + getEntityPortraitStyle(h, 48, h.spriteFrame) + '"></div>' +
           '<div class="abyss-hero-info">' +
-            '<strong>' + escapeHtml(h.name) + (picked ? ' ✓' : '') + '</strong>' +
-            '<span>' + escapeHtml(h.title) + ' · ⚔' + h.atk + ' ♥' + h.maxHp + ' 🛡' + h.maxArmor + '</span>' +
-            '<small>' + escapeHtml(h.skillName + ': ' + h.skillDesc) + '</small>' +
+            '<strong>' + escapeHtml(h.name) + (h.isNewAbyssHero ? ' <em style="color:#fde047;font-style:normal;font-size:11px;">NEW</em>' : '') + (picked ? ' ✓' : '') + '</strong>' +
+            '<span>' + escapeHtml(h.title + ' [' + h.roleLabel + ']') + ' · ⚔' + h.atk + ' ♥' + h.maxHp + ' 🛡' + h.maxArmor + '</span>' +
+            '<small>✨ ' + escapeHtml(h.power.name + ': ' + h.power.desc) + '</small>' +
           '</div>' +
         '</button>';
       }
       poolHtml += '</div>';
 
       body.innerHTML =
-        '<div class="cosmetic-section"><h4>1. 진영 선택 (반대 진영은 B3F 숙적 · B5F 연합군으로 출현)</h4>' +
-          '<div class="cosmetic-pills">' +
-            '<button type="button" class="cosmetic-pill ab-fac-btn' + (abyssUiState.faction === 'LIGHT' ? ' equipped' : '') + '" data-ab-fac="LIGHT">🛡️ ' + escapeHtml(fLight.name) + '</button>' +
-            '<button type="button" class="cosmetic-pill ab-fac-btn' + (abyssUiState.faction === 'DARK' ? ' equipped' : '') + '" data-ab-fac="DARK">💀 ' + escapeHtml(fDark.name) + '</button>' +
-          '</div>' +
-          '<small style="display:block;margin-top:6px;color:#94a3b8;">' + escapeHtml(AT.FACTIONS[abyssUiState.faction].desc) + '</small>' +
+        '<div class="cosmetic-section"><h4>단신 출정 영웅 선택 (11인 · 전원 고유 영웅 능력 + 질주[F] + 4각 상성)</h4>' + poolHtml + '</div>' +
+        '<div class="cosmetic-section"><h4>선택 영웅: ' + escapeHtml(selHero.name + ' (' + selHero.title + ')') + ' — ✨ ' + escapeHtml(selHero.power.name) + ' (쿨 ' + selHero.power.cooldown + '턴)</h4>' +
+          '<small style="color:#cbd5e1;">' + escapeHtml(selHero.power.desc) + (selHero.passiveDesc ? (' · ' + escapeHtml(selHero.passiveDesc)) : '') + '</small>' +
         '</div>' +
-        '<div class="cosmetic-section"><h4>2. 3인 파티 선택 (' + abyssUiState.selectedIds.length + ' / 3)</h4>' + poolHtml + '</div>' +
-        '<div class="cosmetic-section"><h4>✨ 활성화 협동기: ' + escapeHtml(syn.name) + '</h4><small style="color:#cbd5e1;">' + escapeHtml(syn.desc) + '</small></div>' +
         '<div class="ach-backup-row">' +
           '<button type="button" class="secondary-button ab-btn-reprologue">프롤로그 다시 보기</button>' +
-          '<button type="button" class="primary-button ab-btn-start"' + (abyssUiState.selectedIds.length === 3 ? '' : ' disabled') + '>🐉 B1F 심연의 미궁 출정</button>' +
+          '<button type="button" class="primary-button ab-btn-start">🕳️ B1F 심연의 미궁 단신 출정</button>' +
         '</div>';
-
-      var facBtns = body.querySelectorAll('.ab-fac-btn');
-      for (var fi = 0; fi < facBtns.length; fi++) {
-        (function (btn) {
-          btn.addEventListener('click', function () {
-            var nf = btn.getAttribute('data-ab-fac') === 'DARK' ? 'DARK' : 'LIGHT';
-            if (nf !== abyssUiState.faction) {
-              abyssUiState.faction = nf;
-              var np = AT.getHeroesByFaction(nf);
-              abyssUiState.selectedIds = [np[0].id, np[1].id, np[2].id];
-              openAbyssModal('setup');
-            }
-          });
-        })(facBtns[fi]);
-      }
 
       var hBtns = body.querySelectorAll('.ab-hero-btn');
       for (var hi = 0; hi < hBtns.length; hi++) {
         (function (btn) {
           btn.addEventListener('click', function () {
-            var hid = btn.getAttribute('data-ab-hero');
-            var idx = abyssUiState.selectedIds.indexOf(hid);
-            if (idx !== -1) {
-              abyssUiState.selectedIds.splice(idx, 1);
-            } else if (abyssUiState.selectedIds.length < 3) {
-              abyssUiState.selectedIds.push(hid);
-            }
+            abyssUiState.selectedHeroId = btn.getAttribute('data-ab-hero') || 'paladin';
             openAbyssModal('setup');
           });
         })(hBtns[hi]);
@@ -5591,9 +5628,28 @@
       var stBtn = body.querySelector('.ab-btn-start');
       if (stBtn) {
         stBtn.addEventListener('click', function () {
-          var abyssSt = AE.createAbyssState({ faction: abyssUiState.faction, heroIds: abyssUiState.selectedIds });
+          stopAutoExplore();
+          stopAutoTargetOrder();
+          setTargetingPowerMode(false);
+          setTargetingDashMode(false);
+          closeCityModal();
+          closeEncounterModal();
+          closeEndingModal();
+          closeLowHpModal();
+          closeVictoryWarningPopup();
+          clearChronicleTimers();
+          uiState.lowHpHealPrompted = false;
+          uiState.terminalCinematicActive = false;
+          var Audio = getAudio();
+          if (Audio && typeof Audio.unlock === 'function') Audio.unlock();
+
+          var newSeed = Math.floor(100000 + Math.random() * 899999);
+          var abyssSt = AE.createAbyssState({ seed: newSeed, heroId: abyssUiState.selectedHeroId });
           uiState.gameState = abyssSt;
           uiState.endingShownForTurnStatus = null;
+          if (typeof window !== 'undefined' && window.OtherHeroesPlayLog && typeof window.OtherHeroesPlayLog.startSession === 'function') {
+            window.OtherHeroesPlayLog.startSession(abyssSt);
+          }
           var m = byId('abyss-modal');
           if (m) m.classList.add('hidden');
           closeHeroSelectModal();
@@ -5606,7 +5662,7 @@
             ws.syncState(abyssSt, { forceCenter: true, skipCombatAnim: true });
           }
           renderAll();
-          showToast('🐉 B1F 심연의 미궁 출정! 방향키/클릭으로 3인 파티를 이동하세요!', 'tone-gold');
+          showToast('🕳️ B1F 심연의 미궁 단신 출정! 수호자를 쓰러뜨려 계단 봉인을 해제하세요!', 'tone-gold');
         });
       }
     } else if (abyssUiState.view === 'relic_pick' && uiState.gameState && Array.isArray(uiState.gameState.pendingRelicChoices)) {
@@ -5621,39 +5677,80 @@
         '</button>';
       }
       rHtml += '</div>';
-      body.innerHTML = '<div class="cosmetic-section"><h4>계단 봉인이 해제되었습니다! 파티를 강화할 심연의 유물 1개를 선택하세요.</h4>' + rHtml + '</div>';
+      body.innerHTML = '<div class="cosmetic-section"><h4>하강 계단 봉인이 해제되었습니다! 영웅 빌드를 강화할 심연의 유물 1개를 선택하세요.</h4>' + rHtml + '</div>';
       var rBtns = body.querySelectorAll('.ab-relic-pick');
       for (var rb = 0; rb < rBtns.length; rb++) {
         (function (btn) {
           btn.addEventListener('click', function () {
             var rid = btn.getAttribute('data-rel-id');
             modal.classList.add('hidden');
-            dispatchAction({ type: 'PICK_ABYSS_RELIC', payload: { relicId: rid } });
+            dispatchAction({ type: 'CHOOSE_RELIC', payload: { relicId: rid } });
           });
         })(rBtns[rb]);
       }
-    } else if (abyssUiState.view === 'scout_event' && uiState.gameState && uiState.gameState.pendingScoutEvent) {
-      var sev = uiState.gameState.pendingScoutEvent;
-      if (titleEl) titleEl.textContent = '👁️ B' + sev.floor + 'F 반대 진영 정찰대 조우!';
+    } else if (abyssUiState.view === 'altar_event' && uiState.gameState && uiState.gameState.pendingAltarEvent) {
+      var aev = uiState.gameState.pendingAltarEvent;
+      if (titleEl) titleEl.textContent = '🩸 B' + aev.floor + 'F 심연의 제단 — 위험한 거래';
+      var aChoices = Array.isArray(aev.choices) ? aev.choices : AT.ALTAR_CHOICES;
+      var aHtml = '<div class="abyss-hero-grid">';
+      for (var ai = 0; ai < aChoices.length; ai++) {
+        var ch = aChoices[ai];
+        aHtml += '<button type="button" class="abyss-hero-card ab-altar-btn" data-altar-id="' + escapeHtml(ch.id) + '">' +
+          '<div style="font-size:28px;flex:0 0 36px;text-align:center;">' + escapeHtml(ch.icon) + '</div>' +
+          '<div class="abyss-hero-info"><strong>' + escapeHtml(ch.name) + '</strong><small>' + escapeHtml(ch.desc) + '</small></div>' +
+        '</button>';
+      }
+      aHtml += '</div>';
       body.innerHTML =
-        '<div class="abyss-prologue-box">' +
-          '<h3>' + escapeHtml(sev.rivalName) + ' 선봉 정찰대와 마주쳤습니다!</h3>' +
-          '<p>어둠 속에서 반대 진영의 정찰병들이 보물과 지도를 챙기고 있습니다. 어떻게 대응하시겠습니까?</p>' +
-        '</div>' +
-        '<div class="abyss-hero-grid">' +
-          '<button type="button" class="abyss-hero-card ab-scout-btn" data-sc="RAID"><div class="abyss-hero-info"><strong>⚔️ 기습 약탈</strong><small>+90G · 전원 공격력 +1 (리더 HP -6)</small></div></button>' +
-          '<button type="button" class="abyss-hero-card ab-scout-btn" data-sc="EXCHANGE"><div class="abyss-hero-info"><strong>🗺️ 정보 교환</strong><small>현재 층 전체 안개 해제 (수호자·보물·계단 위치 공개)</small></div></button>' +
-          '<button type="button" class="abyss-hero-card ab-scout-btn" data-sc="TAUNT"><div class="abyss-hero-info"><strong>🔥 도발 후 지나가기</strong><small>전투 투지 상승: 파티 전원 공격력 +2</small></div></button>' +
-        '</div>';
-      var sBtns = body.querySelectorAll('.ab-scout-btn');
-      for (var sb = 0; sb < sBtns.length; sb++) {
+        '<div class="abyss-prologue-box"><h3>고대의 붉은 혈석 제단이 속삭입니다...</h3><p>대가 없는 힘은 없지만, 감수한 만큼 심연 최하층에 가까워집니다.</p></div>' + aHtml;
+      var aBtns = body.querySelectorAll('.ab-altar-btn');
+      for (var ab = 0; ab < aBtns.length; ab++) {
         (function (btn) {
           btn.addEventListener('click', function () {
-            var sc = btn.getAttribute('data-sc');
+            var cid = btn.getAttribute('data-altar-id');
             modal.classList.add('hidden');
-            dispatchAction({ type: 'RESOLVE_SCOUT_EVENT', payload: { choice: sc } });
+            dispatchAction({ type: 'ALTAR_CHOICE', payload: { choiceId: cid } });
           });
-        })(sBtns[sb]);
+        })(aBtns[ab]);
+      }
+    } else if (abyssUiState.view === 'merchant_shop' && uiState.gameState && uiState.gameState.pendingMerchantEvent) {
+      var mev = uiState.gameState.pendingMerchantEvent;
+      var curHero = getPlayerHero(uiState.gameState);
+      var disc = mev.discountRatio || 1.0;
+      if (titleEl) titleEl.textContent = '🛒 B' + mev.floor + 'F 지하 암시장 상인 (보유 ' + (curHero ? curHero.gold : 0) + 'G)';
+      var mItems = Array.isArray(mev.items) ? mev.items : AT.MERCHANT_ITEMS;
+      var mHtml = '<div class="abyss-hero-grid">';
+      for (var mi = 0; mi < mItems.length; mi++) {
+        var it = mItems[mi];
+        var cost = Math.round(it.cost * disc);
+        var canAfford = curHero && curHero.gold >= cost && (!it.potions || curHero.potions < curHero.maxPotions);
+        mHtml += '<button type="button" class="abyss-hero-card ab-shop-btn" data-shop-id="' + escapeHtml(it.id) + '"' + (canAfford ? '' : ' disabled') + '>' +
+          '<div style="font-size:28px;flex:0 0 36px;text-align:center;">' + escapeHtml(it.icon) + '</div>' +
+          '<div class="abyss-hero-info"><strong>' + escapeHtml(it.name) + ' · ' + cost + 'G</strong><small>' + escapeHtml(it.desc) + '</small></div>' +
+        '</button>';
+      }
+      mHtml += '</div>';
+      body.innerHTML =
+        '<div class="cosmetic-section"><h4>보유 골드: 💰 ' + (curHero ? curHero.gold : 0) + 'G' + (disc < 1 ? ' (외교관 30% 할인 적용!)' : '') + '</h4>' + mHtml + '</div>' +
+        '<div class="ach-backup-row"><button type="button" class="primary-button ab-shop-close">거래 마치고 탐험 계속</button></div>';
+      var mBtns = body.querySelectorAll('.ab-shop-btn');
+      for (var mb = 0; mb < mBtns.length; mb++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            var sid = btn.getAttribute('data-shop-id');
+            dispatchAction({ type: 'MERCHANT_BUY', payload: { itemId: sid } });
+            if (uiState.gameState && uiState.gameState.pendingMerchantEvent) {
+              openAbyssModal('merchant_shop');
+            }
+          });
+        })(mBtns[mb]);
+      }
+      var mClose = body.querySelector('.ab-shop-close');
+      if (mClose) {
+        mClose.addEventListener('click', function () {
+          modal.classList.add('hidden');
+          dispatchAction({ type: 'CLOSE_MERCHANT' });
+        });
       }
     }
 
