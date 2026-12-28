@@ -5305,31 +5305,55 @@ body.blood-moon-active::after {
   animation-delay: calc(var(--card-idx, 0) * 65ms);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
-.sts-card.tier-legend {
-  --tier-accent: #facc15;
-  --tier-glow: rgba(250, 204, 21, 0.48);
-  --tier-bg-top: rgba(133, 77, 14, 0.46);
+@keyframes stsLegendPulse {
+  0%, 100% { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), 0 0 22px rgba(250, 204, 21, 0.35), inset 0 1px 0 rgba(255, 251, 200, 0.35); }
+  50%      { box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 38px rgba(250, 204, 21, 0.68), inset 0 0 18px rgba(250, 204, 21, 0.22); }
+}
+
+.sts-card.tier-common {
+  --tier-accent: #94a3b8;
+  --tier-ribbon-end: #e2e8f0;
+  --tier-glow: rgba(148, 163, 184, 0.32);
+  --tier-bg-top: rgba(51, 65, 85, 0.48);
+  --tier-cta-top: #cbd5e1;
+}
+.sts-card.tier-rare {
+  --tier-accent: #38bdf8;
+  --tier-ribbon-end: #bae6fd;
+  --tier-glow: rgba(56, 189, 248, 0.48);
+  --tier-bg-top: rgba(12, 74, 110, 0.56);
+  --tier-cta-top: #7dd3fc;
 }
 .sts-card.tier-epic {
   --tier-accent: #c084fc;
-  --tier-glow: rgba(192, 132, 252, 0.48);
-  --tier-bg-top: rgba(88, 28, 135, 0.5);
+  --tier-ribbon-end: #f3e8ff;
+  --tier-glow: rgba(192, 132, 252, 0.56);
+  --tier-bg-top: rgba(88, 28, 135, 0.62);
+  --tier-cta-top: #e9d5ff;
 }
-.sts-card.tier-crimson {
-  --tier-accent: #fb7185;
-  --tier-glow: rgba(244, 63, 94, 0.5);
-  --tier-bg-top: rgba(136, 19, 55, 0.52);
+.sts-card.tier-legendary,
+.sts-card.tier-legend {
+  --tier-accent: #facc15;
+  --tier-ribbon-end: #fffbeb;
+  --tier-glow: rgba(250, 204, 21, 0.68);
+  --tier-bg-top: rgba(161, 98, 7, 0.62);
+  --tier-cta-top: #fef9c3;
+  border-width: 2.5px;
+  animation: stsCardDeal 0.34s cubic-bezier(0.22, 1, 0.36, 1) both, stsLegendPulse 2.4s ease-in-out 0.4s infinite;
+  animation-delay: calc(var(--card-idx, 0) * 65ms), calc(var(--card-idx, 0) * 65ms + 380ms);
 }
-.sts-card.tier-emerald {
-  --tier-accent: #34d399;
-  --tier-glow: rgba(52, 211, 153, 0.46);
-  --tier-bg-top: rgba(6, 78, 59, 0.5);
+.sts-card.tier-legendary .sts-card-name {
+  color: #fef08a;
+  text-shadow: 0 0 12px rgba(250, 204, 21, 0.55), 0 2px 6px rgba(0, 0, 0, 0.85);
 }
+.sts-card.tier-epic .sts-card-name { color: #f3e8ff; }
+.sts-card.tier-rare .sts-card-name { color: #e0f2fe; }
+.sts-card.tier-common .sts-card-name { color: #e2e8f0; }
 
 .sts-card:not(.is-disabled):hover,
 .sts-card:not(.is-disabled):focus-visible {
   transform: translateY(-9px) scale(1.03);
-  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.7), 0 0 28px var(--tier-glow), inset 0 0 20px rgba(255, 255, 255, 0.12);
+  box-shadow: 0 20px 38px rgba(0, 0, 0, 0.7), 0 0 32px var(--tier-glow), inset 0 0 22px rgba(255, 255, 255, 0.14);
   outline: none;
 }
 .sts-card:not(.is-disabled):active {
@@ -5339,12 +5363,13 @@ body.blood-moon-active::after {
   opacity: 0.46;
   filter: grayscale(0.55);
   cursor: not-allowed;
+  animation: stsCardDeal 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .sts-shimmer {
   position: absolute;
   inset: -40% -80%;
-  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.22) 50%, transparent 58%);
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.26) 50%, transparent 58%);
   transform: translateX(-60%);
   transition: transform 0.65s ease;
   pointer-events: none;
@@ -5354,14 +5379,14 @@ body.blood-moon-active::after {
 }
 
 .sts-card-ribbon {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 900;
-  letter-spacing: 0.12em;
-  padding: 3px 10px;
+  letter-spacing: 0.06em;
+  padding: 3px 12px;
   border-radius: 999px;
   color: #0f0a19;
-  background: linear-gradient(90deg, var(--tier-accent), #fff7cc);
-  box-shadow: 0 2px 10px var(--tier-glow);
+  background: linear-gradient(90deg, var(--tier-accent), var(--tier-ribbon-end, #fff7cc));
+  box-shadow: 0 2px 12px var(--tier-glow);
 }
 
 .sts-medallion {
@@ -5468,7 +5493,7 @@ body.blood-moon-active::after {
   font-weight: 900;
   letter-spacing: 0.02em;
   color: #140f1e;
-  background: linear-gradient(180deg, #fef08a, var(--tier-accent));
+  background: linear-gradient(180deg, var(--tier-cta-top, #fef08a), var(--tier-accent));
   box-shadow: 0 4px 14px var(--tier-glow);
 }
 .sts-card.is-disabled .sts-card-cta {

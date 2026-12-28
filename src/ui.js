@@ -5687,22 +5687,25 @@
       var rList = uiState.gameState.pendingRelicChoices;
       var curHRel = getPlayerHero(uiState.gameState);
       var RELIC_ART = {
-        rel_blade:     { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'legend',  badge: 'LEGENDARY', flavor: '심연의 벼림이 깃든 파괴의 검기' },
-        rel_fang:      { atlas: 'spritesheet_ext_clean', frame: 14, tier: 'crimson', badge: 'BLOOD',     flavor: '적의 생명력을 빨아들이는 밤의 송곳니' },
-        rel_lance:     { atlas: 'spritesheet_ext_clean', frame: 6,  tier: 'epic',    badge: 'VOID EPIC', flavor: '어떠한 철갑도 종잇장처럼 꿰뚫는 창' },
-        rel_cloak:     { atlas: 'spritesheet_ext_clean', frame: 8,  tier: 'emerald', badge: 'SWIFT',     flavor: '적보다 한 박자 먼저 베고 사라지는 망토' },
-        rel_chalice:   { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'emerald', badge: 'HOLY',      flavor: '성녀의 축복이 마르지 않는 황금 성배' },
-        rel_aegis:     { atlas: 'spritesheet_ext_clean', frame: 11, tier: 'legend',  badge: 'LEGENDARY', flavor: '룬이 새겨진 난공불락의 심연 갑주' },
-        rel_hourglass: { atlas: 'spritesheet_ext_clean', frame: 7,  tier: 'epic',    badge: 'ARCANE',    flavor: '영능의 흐름을 되감는 고대 시공간 구슬' },
-        rel_disarm:    { atlas: 'spritesheet_clean',     frame: 15, tier: 'emerald', badge: 'TACTICAL',  flavor: '함정과 용암을 지배하는 노련한 도구' },
-        rel_bloodlust: { atlas: 'spritesheet_ext_clean', frame: 12, tier: 'crimson', badge: 'BERSERK',   flavor: '벼랑 끝에서 폭발하는 광전사의 투지' },
-        rel_crown:     { atlas: 'spritesheet_ext_clean', frame: 15, tier: 'legend',  badge: 'MYTHIC',    flavor: '용의 날개가 돋은 황금 탐욕의 왕관' }
+        // ★ 전설 (LEGENDARY — 황금빛)
+        rel_crown:     { atlas: 'spritesheet_ext_clean', frame: 15, tier: 'legendary', badge: '★ 전설', flavor: '용의 날개가 돋은 황금 탐욕의 왕관' },
+        rel_aegis:     { atlas: 'spritesheet_ext_clean', frame: 11, tier: 'legendary', badge: '★ 전설', flavor: '룬이 새겨진 난공불락의 심연 갑주' },
+        rel_hourglass: { atlas: 'spritesheet_ext_clean', frame: 7,  tier: 'legendary', badge: '★ 전설', flavor: '영능의 흐름을 되감는 고대 시공간 구슬' },
+        // ◆ 영웅 (EPIC — 보라빛)
+        rel_fang:      { atlas: 'spritesheet_ext_clean', frame: 14, tier: 'epic',      badge: '◆ 영웅', flavor: '적의 생명력을 빨아들이는 밤의 송곳니' },
+        rel_lance:     { atlas: 'spritesheet_ext_clean', frame: 6,  tier: 'epic',      badge: '◆ 영웅', flavor: '어떠한 철갑도 종잇장처럼 꿰뚫는 창' },
+        rel_cloak:     { atlas: 'spritesheet_ext_clean', frame: 8,  tier: 'epic',      badge: '◆ 영웅', flavor: '적보다 한 박자 먼저 베고 사라지는 망토' },
+        rel_bloodlust: { atlas: 'spritesheet_ext_clean', frame: 12, tier: 'epic',      badge: '◆ 영웅', flavor: '벼랑 끝에서 폭발하는 광전사의 투지' },
+        // ● 희귀 (RARE — 파란빛)
+        rel_blade:     { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'rare',      badge: '● 희귀', flavor: '심연의 벼림이 깃든 파괴의 검기' },
+        rel_chalice:   { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'rare',      badge: '● 희귀', flavor: '성녀의 축복이 마르지 않는 황금 성배' },
+        rel_disarm:    { atlas: 'spritesheet_clean',     frame: 15, tier: 'rare',      badge: '● 희귀', flavor: '함정과 용암을 지배하는 노련한 도구' }
       };
       var kwNamesKo = { LIFESTEAL: '🩸 흡혈 각성', PIERCE: '🗡️ 관통 각성', FIRST_STRIKE: '⚡ 선제타격', DIVINE_SHIELD: '🛡️ 보호막' };
       var rHtml = '<div class="sts-card-grid sts-cols-3">';
       for (var ri = 0; ri < rList.length; ri++) {
         var rel = rList[ri];
-        var art = RELIC_ART[rel.id] || { atlas: 'spritesheet_ext_clean', frame: 4, tier: 'legend', badge: 'RELIC', flavor: '고대 심연의 힘' };
+        var art = RELIC_ART[rel.id] || { atlas: 'spritesheet_ext_clean', frame: 4, tier: 'rare', badge: '● 희귀', flavor: '고대 심연의 힘' };
         var deltaChips = '';
         if (rel.atk && curHRel) deltaChips += '<span class="sts-delta-chip delta-atk">⚔ ' + curHRel.atk + ' → <b>' + (curHRel.atk + rel.atk) + '</b></span>';
         if (rel.maxHp && curHRel) deltaChips += '<span class="sts-delta-chip delta-hp">♥ ' + curHRel.maxHp + ' → <b>' + (curHRel.maxHp + rel.maxHp) + '</b></span>';
@@ -5761,27 +5764,27 @@
       var has50G = curHAlt && curHAlt.gold >= 50;
       var ALTAR_ART = {
         blood_pact: {
-          tier: 'crimson', badge: 'HIGH RISK · BLOOD', artStyle: getAtlasSpriteStyle('spritesheet_ext_clean', 5, 74),
-          flavor: '피를 바치는 자에게 끝없는 갈증과 힘을...',
+          tier: 'legendary', badge: '★ 전설 · 금기', artStyle: getAtlasSpriteStyle('spritesheet_ext_clean', 5, 74),
+          flavor: '피를 바치는 자에게 전설의 힘과 흡혈을...',
           costTag: '대가: HP -' + hpSac + (curHAlt ? (' (' + curHAlt.hp + '→' + Math.max(1, curHAlt.hp - hpSac) + ')') : ''),
           rewardTags: ['⚔ 공격력 +4' + (curHAlt ? (' (' + curHAlt.atk + '→' + (curHAlt.atk + 4) + ')') : ''), '🩸 흡혈 각성'],
-          cta: '🩸 피의 서약 체결'
+          cta: '★ 피의 서약 체결'
         },
         shadow_blessing: {
-          tier: 'epic', badge: 'OFFERING · SHADOW', artStyle: getAtlasSpriteStyle('spritesheet_ext_clean', 7, 74),
+          tier: 'epic', badge: '◆ 영웅 · 봉헌', artStyle: getAtlasSpriteStyle('spritesheet_ext_clean', 7, 74),
           flavor: '황금을 바치면 심연의 갑주가 몸을 감싼다.',
           costTag: has50G ? ('대가: 💰 50G (보유 ' + curHAlt.gold + 'G)') : ('골드 부족 (' + (curHAlt ? curHAlt.gold : 0) + '/50G · 소폭 회복)'),
           rewardTags: has50G
             ? ['♥ HP · 🛡 방어 풀회복', '🛡 최대 방어 +2' + (curHAlt ? (' (' + curHAlt.maxArmor + '→' + Math.min(18, curHAlt.maxArmor + 2) + ')') : '')]
             : ['✨ 가벼운 축복 (HP +10)'],
-          cta: has50G ? '🌑 50G 봉헌하기' : '🌑 소소한 축복 받기'
+          cta: has50G ? '◆ 50G 봉헌하기' : '● 소소한 축복 받기'
         },
         humble_prayer: {
-          tier: 'emerald', badge: 'SAFE · SANCTUARY', artStyle: getAbyssTileStyle(9, 68),
+          tier: 'rare', badge: '● 희귀 · 안전', artStyle: getAbyssTileStyle(9, 68),
           flavor: '욕심을 내려놓으면 고요한 회복이 찾아온다.',
           costTag: '대가 없음 (안전)',
           rewardTags: ['♥ HP +' + (12 + (uiState.gameState.healBonus || 0)), '⏳ 영능·질주 쿨 초기화'],
-          cta: '✨ 경건히 기도하기'
+          cta: '● 경건히 기도하기'
         }
       };
 
@@ -5836,16 +5839,16 @@
       if (titleEl) titleEl.textContent = '🛒 B' + mev.floor + 'F 지하 암시장 상인';
       var mItems = Array.isArray(mev.items) ? mev.items : AT.MERCHANT_ITEMS;
       var SHOP_ART = {
-        buy_weapon:   { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'legend',  badge: 'WEAPON',   flavor: '어둠 속에서 단조한 날 선 병기' },
-        buy_armor:    { atlas: 'spritesheet_ext_clean', frame: 9,  tier: 'epic',    badge: 'ARMOR',    flavor: '보스 브레스도 견디는 흑요석 판금' },
-        buy_vitality: { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'crimson', badge: 'VITALITY', flavor: '심연의 생기를 벼려 넣은 붉은 비약' },
-        buy_potion:   { atlas: 'spritesheet_clean',     frame: 7,  tier: 'emerald', badge: 'SUPPLY',   flavor: '위급할 때 생명을 잇는 치유 플라스크' }
+        buy_weapon:   { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'legendary', badge: '★ 전설', flavor: '어둠 속에서 단조한 전설급 병기' },
+        buy_armor:    { atlas: 'spritesheet_ext_clean', frame: 9,  tier: 'epic',      badge: '◆ 영웅', flavor: '보스 브레스도 견디는 흑요석 판금' },
+        buy_vitality: { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'rare',      badge: '● 희귀', flavor: '심연의 생기를 벼려 넣은 비약 각인' },
+        buy_potion:   { atlas: 'spritesheet_clean',     frame: 7,  tier: 'common',    badge: '· 일반', flavor: '위급할 때 생명을 잇는 치유 물약' }
       };
 
       var mHtml = '<div class="sts-card-grid sts-cols-4">';
       for (var mi = 0; mi < mItems.length; mi++) {
         var it = mItems[mi];
-        var sArt = SHOP_ART[it.id] || { atlas: 'spritesheet_clean', frame: 15, tier: 'legend', badge: 'ITEM', flavor: '암시장 특제 보급품' };
+        var sArt = SHOP_ART[it.id] || { atlas: 'spritesheet_clean', frame: 15, tier: 'common', badge: '· 일반', flavor: '암시장 보급품' };
         var cost = Math.round(it.cost * disc);
         var isPotFull = Boolean(it.potions && curHero && curHero.potions >= curHero.maxPotions);
         var lackGold = Boolean(!curHero || curHero.gold < cost);
