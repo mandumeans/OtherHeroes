@@ -179,6 +179,23 @@
     return (ab && ab.dataUri) ? ab.dataUri : '';
   }
 
+  function getAbyssTileStyle(tileId, sizePx) {
+    var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
+    var uri = (ab && ab.tilesetDataUri) ? ab.tilesetDataUri : '';
+    var safe = Math.max(0, Math.min(15, Math.trunc(Number(tileId) || 0)));
+    var col = safe % 4;
+    var row = Math.floor(safe / 4);
+    var posX = (col * 100) / 3;
+    var posY = (row * 100) / 3;
+    var sz = Number(sizePx) || 64;
+    return (
+      'width:' + sz + 'px;height:' + sz + 'px;' +
+      (uri ? 'background-image:url(\'' + uri + '\');' : '') +
+      'background-size:400% 400%;' +
+      'background-position:' + posX.toFixed(4) + '% ' + posY.toFixed(4) + '%;'
+    );
+  }
+
   /**
    * Unified entity portrait style helper across Stage 1 & Stage 2:
    * Priority: abyssFrame (2x2 AbyssSpriteBundle) -> extFrame (4x4 spritesheet_ext_clean) -> spriteFrame (4x4 spritesheet_clean)
@@ -5666,18 +5683,65 @@
         });
       }
     } else if (abyssUiState.view === 'relic_pick' && uiState.gameState && Array.isArray(uiState.gameState.pendingRelicChoices)) {
-      if (titleEl) titleEl.textContent = '👑 층 수호자 격파! 심연의 유물 선택 (3지선다)';
+      if (titleEl) titleEl.textContent = '👑 심연의 유물 각성 — 단 하나를 선택하라';
       var rList = uiState.gameState.pendingRelicChoices;
-      var rHtml = '<div class="abyss-hero-grid">';
+      var curHRel = getPlayerHero(uiState.gameState);
+      var RELIC_ART = {
+        rel_blade:     { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'legend',  badge: 'LEGENDARY', flavor: '심연의 벼림이 깃든 파괴의 검기' },
+        rel_fang:      { atlas: 'spritesheet_ext_clean', frame: 14, tier: 'crimson', badge: 'BLOOD',     flavor: '적의 생명력을 빨아들이는 밤의 송곳니' },
+        rel_lance:     { atlas: 'spritesheet_ext_clean', frame: 6,  tier: 'epic',    badge: 'VOID EPIC', flavor: '어떠한 철갑도 종잇장처럼 꿰뚫는 창' },
+        rel_cloak:     { atlas: 'spritesheet_ext_clean', frame: 8,  tier: 'emerald', badge: 'SWIFT',     flavor: '적보다 한 박자 먼저 베고 사라지는 망토' },
+        rel_chalice:   { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'emerald', badge: 'HOLY',      flavor: '성녀의 축복이 마르지 않는 황금 성배' },
+        rel_aegis:     { atlas: 'spritesheet_ext_clean', frame: 11, tier: 'legend',  badge: 'LEGENDARY', flavor: '룬이 새겨진 난공불락의 심연 갑주' },
+        rel_hourglass: { atlas: 'spritesheet_ext_clean', frame: 7,  tier: 'epic',    badge: 'ARCANE',    flavor: '영능의 흐름을 되감는 고대 시공간 구슬' },
+        rel_disarm:    { atlas: 'spritesheet_clean',     frame: 15, tier: 'emerald', badge: 'TACTICAL',  flavor: '함정과 용암을 지배하는 노련한 도구' },
+        rel_bloodlust: { atlas: 'spritesheet_ext_clean', frame: 12, tier: 'crimson', badge: 'BERSERK',   flavor: '벼랑 끝에서 폭발하는 광전사의 투지' },
+        rel_crown:     { atlas: 'spritesheet_ext_clean', frame: 15, tier: 'legend',  badge: 'MYTHIC',    flavor: '용의 날개가 돋은 황금 탐욕의 왕관' }
+      };
+      var kwNamesKo = { LIFESTEAL: '🩸 흡혈 각성', PIERCE: '🗡️ 관통 각성', FIRST_STRIKE: '⚡ 선제타격', DIVINE_SHIELD: '🛡️ 보호막' };
+      var rHtml = '<div class="sts-card-grid sts-cols-3">';
       for (var ri = 0; ri < rList.length; ri++) {
         var rel = rList[ri];
-        rHtml += '<button type="button" class="abyss-hero-card ab-relic-pick" data-rel-id="' + escapeHtml(rel.id) + '">' +
-          '<div style="font-size:28px;flex:0 0 36px;text-align:center;">' + escapeHtml(rel.icon) + '</div>' +
-          '<div class="abyss-hero-info"><strong>' + escapeHtml(rel.name) + '</strong><small>' + escapeHtml(rel.desc) + '</small></div>' +
-        '</button>';
+        var art = RELIC_ART[rel.id] || { atlas: 'spritesheet_ext_clean', frame: 4, tier: 'legend', badge: 'RELIC', flavor: '고대 심연의 힘' };
+        var deltaChips = '';
+        if (rel.atk && curHRel) deltaChips += '<span class="sts-delta-chip delta-atk">⚔ ' + curHRel.atk + ' → <b>' + (curHRel.atk + rel.atk) + '</b></span>';
+        if (rel.maxHp && curHRel) deltaChips += '<span class="sts-delta-chip delta-hp">♥ ' + curHRel.maxHp + ' → <b>' + (curHRel.maxHp + rel.maxHp) + '</b></span>';
+        if (rel.maxArmor && curHRel) deltaChips += '<span class="sts-delta-chip delta-arm">🛡 ' + curHRel.maxArmor + ' → <b>' + Math.min(18, curHRel.maxArmor + rel.maxArmor) + '</b></span>';
+        if (rel.keyword) deltaChips += '<span class="sts-delta-chip delta-kw">' + escapeHtml(kwNamesKo[rel.keyword] || rel.keyword) + '</span>';
+        if (rel.powerCdReduce) deltaChips += '<span class="sts-delta-chip delta-kw">⏳ 영능 쿨 -' + rel.powerCdReduce + '턴</span>';
+        if (rel.dashCdReduce) deltaChips += '<span class="sts-delta-chip delta-kw">💨 질주 쿨 -' + rel.dashCdReduce + '턴</span>';
+        if (rel.healBonus) deltaChips += '<span class="sts-delta-chip delta-hp">✨ 회복 +' + rel.healBonus + '</span>';
+        if (rel.trapImmune) deltaChips += '<span class="sts-delta-chip delta-kw">🔧 함정·용암 면역</span>';
+        if (rel.lowHpAtkBonus) deltaChips += '<span class="sts-delta-chip delta-atk">🔥 빈사 시 ⚔+' + rel.lowHpAtkBonus + '</span>';
+        if (rel.bonusGold) deltaChips += '<span class="sts-delta-chip delta-gold">💰 +' + rel.bonusGold + 'G</span>';
+        if (rel.bonusPotions) deltaChips += '<span class="sts-delta-chip delta-hp">🧪 물약 +' + rel.bonusPotions + '</span>';
+
+        rHtml +=
+          '<button type="button" class="sts-card tier-' + art.tier + ' ab-relic-pick" style="--card-idx:' + ri + ';" data-rel-id="' + escapeHtml(rel.id) + '">' +
+            '<span class="sts-shimmer" aria-hidden="true"></span>' +
+            '<div class="sts-card-ribbon">' + escapeHtml(art.badge) + '</div>' +
+            '<div class="sts-medallion">' +
+              '<span class="sts-medallion-ring" aria-hidden="true"></span>' +
+              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(art.atlas, art.frame, 74) + '"></div>' +
+            '</div>' +
+            '<div class="sts-card-name">' + escapeHtml(rel.name) + '</div>' +
+            '<div class="sts-card-flavor">"' + escapeHtml(art.flavor) + '"</div>' +
+            '<div class="sts-card-desc">' + escapeHtml(rel.desc) + '</div>' +
+            '<div class="sts-delta-row">' + deltaChips + '</div>' +
+            '<div class="sts-card-cta">✦ 이 유물 각성 ✦</div>' +
+          '</button>';
       }
       rHtml += '</div>';
-      body.innerHTML = '<div class="cosmetic-section"><h4>하강 계단 봉인이 해제되었습니다! 영웅 빌드를 강화할 심연의 유물 1개를 선택하세요.</h4>' + rHtml + '</div>';
+      body.innerHTML =
+        '<div class="sts-banner banner-relic">' +
+          '<div class="pixel-sprite sts-banner-thumb" style="' + getAbyssTileStyle(8, 62) + '"></div>' +
+          '<div class="sts-banner-copy">' +
+            '<span class="sts-banner-eyebrow">GATEKEEPER VANQUISHED · STAIRS UNSEALED</span>' +
+            '<h3>층 수호자의 심연 유물 3종이 공명합니다!</h3>' +
+            '<p>하강 계단 봉인이 해제되었습니다. 빌드를 완성할 단 하나의 유물을 선택하세요.</p>' +
+          '</div>' +
+        '</div>' + rHtml;
+
       var rBtns = body.querySelectorAll('.ab-relic-pick');
       for (var rb = 0; rb < rBtns.length; rb++) {
         (function (btn) {
@@ -5690,19 +5754,71 @@
       }
     } else if (abyssUiState.view === 'altar_event' && uiState.gameState && uiState.gameState.pendingAltarEvent) {
       var aev = uiState.gameState.pendingAltarEvent;
-      if (titleEl) titleEl.textContent = '🩸 B' + aev.floor + 'F 심연의 제단 — 위험한 거래';
+      var curHAlt = getPlayerHero(uiState.gameState);
+      if (titleEl) titleEl.textContent = '🩸 B' + aev.floor + 'F 심연의 제단 — 피와 운명의 거래';
       var aChoices = Array.isArray(aev.choices) ? aev.choices : AT.ALTAR_CHOICES;
-      var aHtml = '<div class="abyss-hero-grid">';
+      var hpSac = curHAlt ? Math.max(4, Math.floor(curHAlt.hp * 0.25)) : 8;
+      var has50G = curHAlt && curHAlt.gold >= 50;
+      var ALTAR_ART = {
+        blood_pact: {
+          tier: 'crimson', badge: 'HIGH RISK · BLOOD', artStyle: getAtlasSpriteStyle('spritesheet_ext_clean', 5, 74),
+          flavor: '피를 바치는 자에게 끝없는 갈증과 힘을...',
+          costTag: '대가: HP -' + hpSac + (curHAlt ? (' (' + curHAlt.hp + '→' + Math.max(1, curHAlt.hp - hpSac) + ')') : ''),
+          rewardTags: ['⚔ 공격력 +4' + (curHAlt ? (' (' + curHAlt.atk + '→' + (curHAlt.atk + 4) + ')') : ''), '🩸 흡혈 각성'],
+          cta: '🩸 피의 서약 체결'
+        },
+        shadow_blessing: {
+          tier: 'epic', badge: 'OFFERING · SHADOW', artStyle: getAtlasSpriteStyle('spritesheet_ext_clean', 7, 74),
+          flavor: '황금을 바치면 심연의 갑주가 몸을 감싼다.',
+          costTag: has50G ? ('대가: 💰 50G (보유 ' + curHAlt.gold + 'G)') : ('골드 부족 (' + (curHAlt ? curHAlt.gold : 0) + '/50G · 소폭 회복)'),
+          rewardTags: has50G
+            ? ['♥ HP · 🛡 방어 풀회복', '🛡 최대 방어 +2' + (curHAlt ? (' (' + curHAlt.maxArmor + '→' + Math.min(18, curHAlt.maxArmor + 2) + ')') : '')]
+            : ['✨ 가벼운 축복 (HP +10)'],
+          cta: has50G ? '🌑 50G 봉헌하기' : '🌑 소소한 축복 받기'
+        },
+        humble_prayer: {
+          tier: 'emerald', badge: 'SAFE · SANCTUARY', artStyle: getAbyssTileStyle(9, 68),
+          flavor: '욕심을 내려놓으면 고요한 회복이 찾아온다.',
+          costTag: '대가 없음 (안전)',
+          rewardTags: ['♥ HP +' + (12 + (uiState.gameState.healBonus || 0)), '⏳ 영능·질주 쿨 초기화'],
+          cta: '✨ 경건히 기도하기'
+        }
+      };
+
+      var aHtml = '<div class="sts-card-grid sts-cols-3">';
       for (var ai = 0; ai < aChoices.length; ai++) {
         var ch = aChoices[ai];
-        aHtml += '<button type="button" class="abyss-hero-card ab-altar-btn" data-altar-id="' + escapeHtml(ch.id) + '">' +
-          '<div style="font-size:28px;flex:0 0 36px;text-align:center;">' + escapeHtml(ch.icon) + '</div>' +
-          '<div class="abyss-hero-info"><strong>' + escapeHtml(ch.name) + '</strong><small>' + escapeHtml(ch.desc) + '</small></div>' +
-        '</button>';
+        var aMeta = ALTAR_ART[ch.id] || ALTAR_ART.humble_prayer;
+        var rwHtml = '';
+        for (var rw = 0; rw < aMeta.rewardTags.length; rw++) {
+          rwHtml += '<span class="sts-delta-chip delta-kw">' + escapeHtml(aMeta.rewardTags[rw]) + '</span>';
+        }
+        aHtml +=
+          '<button type="button" class="sts-card tier-' + aMeta.tier + ' ab-altar-btn" style="--card-idx:' + ai + ';" data-altar-id="' + escapeHtml(ch.id) + '">' +
+            '<span class="sts-shimmer" aria-hidden="true"></span>' +
+            '<div class="sts-card-ribbon">' + escapeHtml(aMeta.badge) + '</div>' +
+            '<div class="sts-medallion">' +
+              '<span class="sts-medallion-ring" aria-hidden="true"></span>' +
+              '<div class="pixel-sprite sts-card-art" style="' + aMeta.artStyle + '"></div>' +
+            '</div>' +
+            '<div class="sts-card-name">' + escapeHtml(ch.name) + '</div>' +
+            '<div class="sts-card-flavor">"' + escapeHtml(aMeta.flavor) + '"</div>' +
+            '<div class="sts-cost-strip ' + (ch.id === 'humble_prayer' ? 'cost-safe' : 'cost-risk') + '">' + escapeHtml(aMeta.costTag) + '</div>' +
+            '<div class="sts-delta-row">' + rwHtml + '</div>' +
+            '<div class="sts-card-cta">' + escapeHtml(aMeta.cta) + '</div>' +
+          '</button>';
       }
       aHtml += '</div>';
       body.innerHTML =
-        '<div class="abyss-prologue-box"><h3>고대의 붉은 혈석 제단이 속삭입니다...</h3><p>대가 없는 힘은 없지만, 감수한 만큼 심연 최하층에 가까워집니다.</p></div>' + aHtml;
+        '<div class="sts-banner banner-altar">' +
+          '<div class="pixel-sprite sts-banner-thumb" style="' + getAbyssTileStyle(10, 62) + '"></div>' +
+          '<div class="sts-banner-copy">' +
+            '<span class="sts-banner-eyebrow">ANCIENT BLOOD ALTAR · B' + aev.floor + 'F</span>' +
+            '<h3>붉은 혈석 제단이 당신의 선택을 요구합니다...</h3>' +
+            '<p>위험한 서약으로 한계를 돌파할지, 안전하게 숨을 고를지 결정하세요.</p>' +
+          '</div>' +
+        '</div>' + aHtml;
+
       var aBtns = body.querySelectorAll('.ab-altar-btn');
       for (var ab = 0; ab < aBtns.length; ab++) {
         (function (btn) {
@@ -5717,27 +5833,76 @@
       var mev = uiState.gameState.pendingMerchantEvent;
       var curHero = getPlayerHero(uiState.gameState);
       var disc = mev.discountRatio || 1.0;
-      if (titleEl) titleEl.textContent = '🛒 B' + mev.floor + 'F 지하 암시장 상인 (보유 ' + (curHero ? curHero.gold : 0) + 'G)';
+      if (titleEl) titleEl.textContent = '🛒 B' + mev.floor + 'F 지하 암시장 상인';
       var mItems = Array.isArray(mev.items) ? mev.items : AT.MERCHANT_ITEMS;
-      var mHtml = '<div class="abyss-hero-grid">';
+      var SHOP_ART = {
+        buy_weapon:   { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'legend',  badge: 'WEAPON',   flavor: '어둠 속에서 단조한 날 선 병기' },
+        buy_armor:    { atlas: 'spritesheet_ext_clean', frame: 9,  tier: 'epic',    badge: 'ARMOR',    flavor: '보스 브레스도 견디는 흑요석 판금' },
+        buy_vitality: { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'crimson', badge: 'VITALITY', flavor: '심연의 생기를 벼려 넣은 붉은 비약' },
+        buy_potion:   { atlas: 'spritesheet_clean',     frame: 7,  tier: 'emerald', badge: 'SUPPLY',   flavor: '위급할 때 생명을 잇는 치유 플라스크' }
+      };
+
+      var mHtml = '<div class="sts-card-grid sts-cols-4">';
       for (var mi = 0; mi < mItems.length; mi++) {
         var it = mItems[mi];
+        var sArt = SHOP_ART[it.id] || { atlas: 'spritesheet_clean', frame: 15, tier: 'legend', badge: 'ITEM', flavor: '암시장 특제 보급품' };
         var cost = Math.round(it.cost * disc);
-        var canAfford = curHero && curHero.gold >= cost && (!it.potions || curHero.potions < curHero.maxPotions);
-        mHtml += '<button type="button" class="abyss-hero-card ab-shop-btn" data-shop-id="' + escapeHtml(it.id) + '"' + (canAfford ? '' : ' disabled') + '>' +
-          '<div style="font-size:28px;flex:0 0 36px;text-align:center;">' + escapeHtml(it.icon) + '</div>' +
-          '<div class="abyss-hero-info"><strong>' + escapeHtml(it.name) + ' · ' + cost + 'G</strong><small>' + escapeHtml(it.desc) + '</small></div>' +
-        '</button>';
+        var isPotFull = Boolean(it.potions && curHero && curHero.potions >= curHero.maxPotions);
+        var lackGold = Boolean(!curHero || curHero.gold < cost);
+        var canAfford = !lackGold && !isPotFull;
+
+        var sDelta = '';
+        if (it.atk && curHero) sDelta += '<span class="sts-delta-chip delta-atk">⚔ ' + curHero.atk + ' → <b>' + (curHero.atk + it.atk) + '</b></span>';
+        if (it.maxArmor && curHero) sDelta += '<span class="sts-delta-chip delta-arm">🛡 ' + curHero.maxArmor + ' → <b>' + Math.min(18, curHero.maxArmor + it.maxArmor) + '</b> (풀충전)</span>';
+        if (it.maxHp && curHero) sDelta += '<span class="sts-delta-chip delta-hp">♥ 최대 ' + curHero.maxHp + ' → <b>' + (curHero.maxHp + it.maxHp) + '</b></span>';
+        if (it.potions && curHero) sDelta += '<span class="sts-delta-chip delta-hp">🧪 ' + curHero.potions + ' → <b>' + Math.min(curHero.maxPotions, curHero.potions + it.potions) + '/' + curHero.maxPotions + '</b></span>';
+
+        var priceHtml = disc < 1
+          ? ('<s class="sts-old-price">' + it.cost + 'G</s> <b class="sts-sale-price">💰 ' + cost + 'G</b>')
+          : ('<b>💰 ' + cost + 'G</b>');
+        var ctaLabel = isPotFull ? '물약 가득 참' : (lackGold ? ('골드 부족 (' + cost + 'G)') : (priceHtml + ' · 구매'));
+
+        mHtml +=
+          '<button type="button" class="sts-card sts-shop-card tier-' + sArt.tier + ' ab-shop-btn' + (canAfford ? '' : ' is-disabled') + '" style="--card-idx:' + mi + ';" data-shop-id="' + escapeHtml(it.id) + '"' + (canAfford ? '' : ' disabled') + '>' +
+            '<span class="sts-shimmer" aria-hidden="true"></span>' +
+            '<div class="sts-card-ribbon">' + escapeHtml(sArt.badge) + (disc < 1 ? ' · -30%' : '') + '</div>' +
+            '<div class="sts-medallion">' +
+              '<span class="sts-medallion-ring" aria-hidden="true"></span>' +
+              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(sArt.atlas, sArt.frame, 68) + '"></div>' +
+            '</div>' +
+            '<div class="sts-card-name">' + escapeHtml(it.name) + '</div>' +
+            '<div class="sts-card-flavor">"' + escapeHtml(sArt.flavor) + '"</div>' +
+            '<div class="sts-delta-row">' + sDelta + '</div>' +
+            '<div class="sts-card-cta sts-price-cta">' + ctaLabel + '</div>' +
+          '</button>';
       }
       mHtml += '</div>';
+
       body.innerHTML =
-        '<div class="cosmetic-section"><h4>보유 골드: 💰 ' + (curHero ? curHero.gold : 0) + 'G' + (disc < 1 ? ' (외교관 30% 할인 적용!)' : '') + '</h4>' + mHtml + '</div>' +
-        '<div class="ach-backup-row"><button type="button" class="primary-button ab-shop-close">거래 마치고 탐험 계속</button></div>';
+        '<div class="sts-banner banner-merchant">' +
+          '<div class="pixel-sprite sts-banner-thumb" style="' + getAbyssTileStyle(11, 62) + '"></div>' +
+          '<div class="sts-banner-copy">' +
+            '<span class="sts-banner-eyebrow">BLACK MARKET · B' + mev.floor + 'F' + (disc < 1 ? ' · 👑 외교관 30% 할인!' : '') + '</span>' +
+            '<h3>"살아서 내려가고 싶으면 좋은 물건을 챙겨가라고, 영웅."</h3>' +
+            '<p>원하는 만큼 구매한 뒤 탐험을 계속할 수 있습니다.' + (curHero ? (' · 현재 ⚔' + curHero.atk + ' ♥' + curHero.hp + '/' + curHero.maxHp + ' 🛡' + curHero.armor + '/' + curHero.maxArmor) : '') + '</p>' +
+          '</div>' +
+          '<div class="sts-gold-pouch">' +
+            '<small>보유 골드</small>' +
+            '<strong>💰 ' + (curHero ? curHero.gold : 0) + 'G</strong>' +
+          '</div>' +
+        '</div>' +
+        mHtml +
+        '<div class="sts-shop-footer">' +
+          '<button type="button" class="primary-button ab-shop-close">🚪 거래 마치고 탐험 계속</button>' +
+        '</div>';
+
       var mBtns = body.querySelectorAll('.ab-shop-btn');
       for (var mb = 0; mb < mBtns.length; mb++) {
         (function (btn) {
           btn.addEventListener('click', function () {
             var sid = btn.getAttribute('data-shop-id');
+            var Audio = getAudio();
+            if (Audio && typeof Audio.playRelicFound === 'function') Audio.playRelicFound();
             dispatchAction({ type: 'MERCHANT_BUY', payload: { itemId: sid } });
             if (uiState.gameState && uiState.gameState.pendingMerchantEvent) {
               openAbyssModal('merchant_shop');
