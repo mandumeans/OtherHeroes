@@ -980,6 +980,12 @@
             showToast('🔧 함정 해체 성공! (+15G)', 'tone-emerald');
           } else if (fx.type === 'HEAL_WAVE') {
             if (Audio.playHeal) Audio.playHeal();
+          } else if (fx.type === 'RELIC_AWAKEN') {
+            if (Audio.playPentagonForge) Audio.playPentagonForge();
+            else if (Audio.playRelicFound) Audio.playRelicFound();
+          } else if (fx.type === 'LIGHTNING_STRIKE' || fx.type === 'FLAME_NOVA' || fx.type === 'ORBIT_SLASH' || fx.type === 'VOID_CHAIN' || fx.type === 'FROST_NOVA' || fx.type === 'SHADOW_BURST' || fx.type === 'BAT_SWARM') {
+            if (Audio.playCriticalHit) Audio.playCriticalHit();
+            else if (Audio.playBumpHit) Audio.playBumpHit();
           }
         }
       }
@@ -2939,10 +2945,12 @@
     if (restBtn) {
       var cell = s.grid && s.grid[player.y] ? s.grid[player.y][player.x] : null;
       var tMeta = cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
-      var restHealUi = s.mode === 'ABYSS_DUNGEON' ? (6 + T.safeInt(s.healBonus, 0)) : (T.safeInt(tMeta.restHeal, 2) + 1);
+      var restHealUi = s.mode === 'ABYSS_DUNGEON' ? (8 + T.safeInt(s.healBonus, 0)) : (T.safeInt(tMeta.restHeal, 2) + 1);
       restBtn.innerHTML = isMob
-        ? ('<span>🏕️</span><small>휴식 +' + restHealUi + '</small>')
-        : ('<span><i class="act-ico" aria-hidden="true">🏕️</i>휴식 [.]</span><small>+' + restHealUi + '♥' + (s.mode === 'ABYSS_DUNGEON' ? ' +3🛡' : '') + '</small>');
+        ? ('<span>🛡️</span><small>' + (s.mode === 'ABYSS_DUNGEON' ? '방어·휴식' : ('휴식 +' + restHealUi)) + '</small>')
+        : (s.mode === 'ABYSS_DUNGEON'
+          ? ('<span><i class="act-ico" aria-hidden="true">🛡️</i>방어·휴식 [.]</span><small>안전+' + restHealUi + '♥ · 근접피해-50%</small>')
+          : ('<span><i class="act-ico" aria-hidden="true">🏕️</i>휴식 [.]</span><small>+' + restHealUi + '♥</small>'));
       restBtn.setAttribute('aria-label', '휴식 (+' + restHealUi + ' 체력)');
       restBtn.disabled = !player.alive || s.status !== 'PLAYING';
     }
@@ -5683,29 +5691,18 @@
         });
       }
     } else if (abyssUiState.view === 'relic_pick' && uiState.gameState && Array.isArray(uiState.gameState.pendingRelicChoices)) {
-      if (titleEl) titleEl.textContent = '👑 심연의 유물 각성 — 단 하나를 선택하라';
+      if (titleEl) titleEl.textContent = '👑 심연의 유물 각성 — 눈에 보이는 전투 기믹 선택';
       var rList = uiState.gameState.pendingRelicChoices;
       var curHRel = getPlayerHero(uiState.gameState);
-      var RELIC_ART = {
-        // ★ 전설 (LEGENDARY — 황금빛)
-        rel_crown:     { atlas: 'spritesheet_ext_clean', frame: 15, tier: 'legendary', badge: '★ 전설', flavor: '용의 날개가 돋은 황금 탐욕의 왕관' },
-        rel_aegis:     { atlas: 'spritesheet_ext_clean', frame: 11, tier: 'legendary', badge: '★ 전설', flavor: '룬이 새겨진 난공불락의 심연 갑주' },
-        rel_hourglass: { atlas: 'spritesheet_ext_clean', frame: 7,  tier: 'legendary', badge: '★ 전설', flavor: '영능의 흐름을 되감는 고대 시공간 구슬' },
-        // ◆ 영웅 (EPIC — 보라빛)
-        rel_fang:      { atlas: 'spritesheet_ext_clean', frame: 14, tier: 'epic',      badge: '◆ 영웅', flavor: '적의 생명력을 빨아들이는 밤의 송곳니' },
-        rel_lance:     { atlas: 'spritesheet_ext_clean', frame: 6,  tier: 'epic',      badge: '◆ 영웅', flavor: '어떠한 철갑도 종잇장처럼 꿰뚫는 창' },
-        rel_cloak:     { atlas: 'spritesheet_ext_clean', frame: 8,  tier: 'epic',      badge: '◆ 영웅', flavor: '적보다 한 박자 먼저 베고 사라지는 망토' },
-        rel_bloodlust: { atlas: 'spritesheet_ext_clean', frame: 12, tier: 'epic',      badge: '◆ 영웅', flavor: '벼랑 끝에서 폭발하는 광전사의 투지' },
-        // ● 희귀 (RARE — 파란빛)
-        rel_blade:     { atlas: 'spritesheet_ext_clean', frame: 10, tier: 'rare',      badge: '● 희귀', flavor: '심연의 벼림이 깃든 파괴의 검기' },
-        rel_chalice:   { atlas: 'spritesheet_ext_clean', frame: 5,  tier: 'rare',      badge: '● 희귀', flavor: '성녀의 축복이 마르지 않는 황금 성배' },
-        rel_disarm:    { atlas: 'spritesheet_clean',     frame: 15, tier: 'rare',      badge: '● 희귀', flavor: '함정과 용암을 지배하는 노련한 도구' }
-      };
       var kwNamesKo = { LIFESTEAL: '🩸 흡혈 각성', PIERCE: '🗡️ 관통 각성', FIRST_STRIKE: '⚡ 선제타격', DIVINE_SHIELD: '🛡️ 보호막' };
       var rHtml = '<div class="sts-card-grid sts-cols-3">';
       for (var ri = 0; ri < rList.length; ri++) {
         var rel = rList[ri];
-        var art = RELIC_ART[rel.id] || { atlas: 'spritesheet_ext_clean', frame: 4, tier: 'rare', badge: '● 희귀', flavor: '고대 심연의 힘' };
+        var tierCls = rel.tier || 'rare';
+        var badgeTxt = rel.badge || '● 희귀';
+        var artAtlas = rel.artAtlas || 'spritesheet_ext_clean';
+        var artFrame = typeof rel.artFrame === 'number' ? rel.artFrame : 4;
+        var flavorTxt = rel.flavor || '고대 심연의 힘';
         var deltaChips = '';
         if (rel.atk && curHRel) deltaChips += '<span class="sts-delta-chip delta-atk">⚔ ' + curHRel.atk + ' → <b>' + (curHRel.atk + rel.atk) + '</b></span>';
         if (rel.maxHp && curHRel) deltaChips += '<span class="sts-delta-chip delta-hp">♥ ' + curHRel.maxHp + ' → <b>' + (curHRel.maxHp + rel.maxHp) + '</b></span>';
@@ -5715,23 +5712,21 @@
         if (rel.dashCdReduce) deltaChips += '<span class="sts-delta-chip delta-kw">💨 질주 쿨 -' + rel.dashCdReduce + '턴</span>';
         if (rel.healBonus) deltaChips += '<span class="sts-delta-chip delta-hp">✨ 회복 +' + rel.healBonus + '</span>';
         if (rel.trapImmune) deltaChips += '<span class="sts-delta-chip delta-kw">🔧 함정·용암 면역</span>';
-        if (rel.lowHpAtkBonus) deltaChips += '<span class="sts-delta-chip delta-atk">🔥 빈사 시 ⚔+' + rel.lowHpAtkBonus + '</span>';
-        if (rel.bonusGold) deltaChips += '<span class="sts-delta-chip delta-gold">💰 +' + rel.bonusGold + 'G</span>';
-        if (rel.bonusPotions) deltaChips += '<span class="sts-delta-chip delta-hp">🧪 물약 +' + rel.bonusPotions + '</span>';
 
         rHtml +=
-          '<button type="button" class="sts-card tier-' + art.tier + ' ab-relic-pick" style="--card-idx:' + ri + ';" data-rel-id="' + escapeHtml(rel.id) + '">' +
+          '<button type="button" class="sts-card tier-' + tierCls + ' ab-relic-pick" style="--card-idx:' + ri + ';" data-rel-id="' + escapeHtml(rel.id) + '">' +
             '<span class="sts-shimmer" aria-hidden="true"></span>' +
-            '<div class="sts-card-ribbon">' + escapeHtml(art.badge) + '</div>' +
+            '<div class="sts-card-ribbon">' + escapeHtml(badgeTxt) + '</div>' +
             '<div class="sts-medallion">' +
               '<span class="sts-medallion-ring" aria-hidden="true"></span>' +
-              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(art.atlas, art.frame, 74) + '"></div>' +
+              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(artAtlas, artFrame, 74) + '"></div>' +
             '</div>' +
             '<div class="sts-card-name">' + escapeHtml(rel.name) + '</div>' +
-            '<div class="sts-card-flavor">"' + escapeHtml(art.flavor) + '"</div>' +
+            '<div class="sts-card-flavor">"' + escapeHtml(flavorTxt) + '"</div>' +
+            (rel.visualTag ? '<div class="sts-cost-strip cost-safe">' + escapeHtml(rel.visualTag) + '</div>' : '') +
             '<div class="sts-card-desc">' + escapeHtml(rel.desc) + '</div>' +
             '<div class="sts-delta-row">' + deltaChips + '</div>' +
-            '<div class="sts-card-cta">✦ 이 유물 각성 ✦</div>' +
+            '<div class="sts-card-cta">✦ 이 기믹 각성 (오라 장착) ✦</div>' +
           '</button>';
       }
       rHtml += '</div>';

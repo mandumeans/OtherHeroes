@@ -92,19 +92,19 @@
     Object.freeze({
       id: 'berserker', name: '카르간', title: '광전사', roleLabel: '무투', combatRole: 'MARTIAL',
       icon: '🪓', spriteFrame: 1, isNewAbyssHero: false,
-      atk: 12, maxHp: 36, maxArmor: 3, keywords: ['PIERCE'],
+      atk: 13, maxHp: 42, maxArmor: 4, keywords: ['PIERCE'],
       power: Object.freeze({
         id: 'BLOOD_FURY', name: '피의 격노', cooldown: 2, targetType: 'SELF',
-        desc: 'HP 3 소모 → 다음 교전 공+6·관통, 처치 시 HP +8 회복'
+        desc: 'HP 2 소모 → 방어 +3 · 다음 교전 선제·공+6·관통, 처치 시 HP +10 회복'
       })
     }),
     Object.freeze({
       id: 'rogue', name: '닉스', title: '그림자 도적', roleLabel: '기교', combatRole: 'AGILE',
       icon: '🗡️', spriteFrame: 2, isNewAbyssHero: false,
-      atk: 11, maxHp: 32, maxArmor: 4, keywords: ['FIRST_STRIKE'],
+      atk: 13, maxHp: 38, maxArmor: 5, keywords: ['FIRST_STRIKE'],
       power: Object.freeze({
-        id: 'SHADOW_AMBUSH', name: '기습 일격', cooldown: 3, targetType: 'SELF',
-        desc: '다음 교전 선제타격·공+4, 처치 시 +45G 강탈 & 방어 +2'
+        id: 'SHADOW_AMBUSH', name: '기습 일격', cooldown: 2, targetType: 'SELF',
+        desc: '다음 교전 선제타격·공+5·관통, 처치 시 +45G 강탈 & HP +6·방어 +3'
       })
     }),
     Object.freeze({
@@ -184,18 +184,83 @@
     })
   ]);
 
-  // 10 Roguelike Abyss Relics (3-choice on Gatekeeper kill)
+  // 9 Visually Distinct Active-Gimmick Abyss Relics (3-choice on Gatekeeper kill — every pick transforms your hero visually & tactically!)
   var ABYSS_RELICS = Object.freeze([
-    Object.freeze({ id: 'rel_blade', icon: '⚔️', name: '심연의 검기', desc: '영구 공격력 +4', atk: 4 }),
-    Object.freeze({ id: 'rel_fang', icon: '🩸', name: '흡혈의 송곳니', desc: '영구 『흡혈』 키워드 획득 · 최대 HP +6', maxHp: 6, keyword: 'LIFESTEAL' }),
-    Object.freeze({ id: 'rel_lance', icon: '🔱', name: '관통의 창날', desc: '영구 『관통』 키워드 획득 · 공격력 +2', atk: 2, keyword: 'PIERCE' }),
-    Object.freeze({ id: 'rel_cloak', icon: '💨', name: '신속의 그림자 망토', desc: '영구 『선제타격』 획득 · 질주 쿨타임 -1', keyword: 'FIRST_STRIKE', dashCdReduce: 1 }),
-    Object.freeze({ id: 'rel_chalice', icon: '🏆', name: '성녀의 성배', desc: '물약·휴식 회복량 +6 · 최대 HP +10 & 즉시 회복', maxHp: 10, healBonus: 6 }),
-    Object.freeze({ id: 'rel_aegis', icon: '🛡️', name: '불굴의 아이기스', desc: '영구 『보호막』 · 최대 방어도 +4 · 매턴 비전투 방어 +2', maxArmor: 4, keyword: 'DIVINE_SHIELD', passiveArmorRegen: 2 }),
-    Object.freeze({ id: 'rel_hourglass', icon: '⏳', name: '가속의 모래시계', desc: '영웅 능력 쿨타임 -1턴 · 공격력 +2', atk: 2, powerCdReduce: 1 }),
-    Object.freeze({ id: 'rel_disarm', icon: '🔧', name: '심연 해체 도구', desc: '모든 함정 자동 무력화 (+15G) · 용암 피해 면역', trapImmune: true, atk: 1 }),
-    Object.freeze({ id: 'rel_bloodlust', icon: '🔥', name: '광전사의 심장', desc: 'HP 50% 이하일 때 공격력 +6 · 최대 HP +8', maxHp: 8, lowHpAtkBonus: 6 }),
-    Object.freeze({ id: 'rel_crown', icon: '👑', name: '탐욕의 심연 왕관', desc: '즉시 +120G · 물약 +2 · 공+2 · 최대HP +6', atk: 2, maxHp: 6, bonusGold: 120, bonusPotions: 2 })
+    // ★ 전설 (LEGENDARY — Gold)
+    Object.freeze({
+      id: 'rel_lightning', icon: '⚡', name: '천둥군주의 왕관', tier: 'legendary', badge: '★ 전설',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 15, gimmick: 'LIGHTNING', auraColor: 0xfacc15,
+      flavor: '착용자의 머리 위로 심연의 뇌운이 따라다닌다.',
+      visualTag: '⚡ 매 2턴 하늘 낙뢰 자동 강타 (피해 10)',
+      desc: '매 2턴마다 시야 4칸 적에게 하늘 낙뢰(관통 10) 자동 강타 · 공격력 +2',
+      atk: 2, maxHp: 4
+    }),
+    Object.freeze({
+      id: 'rel_inferno', icon: '🔥', name: '용염의 심장', tier: 'legendary', badge: '★ 전설',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 13, gimmick: 'INFERNO', auraColor: 0xf97316,
+      flavor: '검을 휘두를 때마다 용의 숨결이 주변을 불태운다.',
+      visualTag: '🔥 매 타격 주변 3×3 용염 폭발 (피해 7)',
+      desc: '공격할 때마다 대상 및 인접 모든 적에게 용염 폭발(피해 7) · 공격력 +3',
+      atk: 3, maxHp: 6
+    }),
+    Object.freeze({
+      id: 'rel_orbit_blades', icon: '⚔️', name: '궤도 성검진', tier: 'legendary', badge: '★ 전설',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 12, gimmick: 'ORBIT_BLADES', auraColor: 0xfde047,
+      flavor: '황금빛 검날이 주인을 호위하며 끊임없이 공전한다.',
+      visualTag: '⚔️ 황금 검날 상시 공전 · 매턴 인접 적 6 자동 베기',
+      desc: '매 턴 종료 시 주변 1칸 모든 적을 황금 검날로 자동 참격(피해 6) · 최대 방어 +2',
+      maxArmor: 2, atk: 1
+    }),
+    // ◆ 영웅 (EPIC — Purple)
+    Object.freeze({
+      id: 'rel_vamp_bats', icon: '🩸', name: '진홍 박쥐 군주', tier: 'epic', badge: '◆ 영웅',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 14, gimmick: 'VAMP_BATS', auraColor: 0xe11d48,
+      flavor: '공격할 때마다 진홍 박쥐 떼가 적의 피를 빨아온다.',
+      visualTag: '🦇 매 타격 박쥐 떼 출격 (+4 피해 · +4 흡혈)',
+      desc: '영구 『흡혈』 · 매 공격마다 박쥐 떼 추가 타격(피해 4 & HP +4 흡수) · 최대 HP +8',
+      maxHp: 8, keyword: 'LIFESTEAL'
+    }),
+    Object.freeze({
+      id: 'rel_void_chain', icon: '🔱', name: '공허 연쇄 창', tier: 'epic', badge: '◆ 영웅',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 6, gimmick: 'VOID_CHAIN', auraColor: 0xc084fc,
+      flavor: '쓰러진 적의 영혼이 보라빛 번개가 되어 다음 적을 꿰뚫는다.',
+      visualTag: '🔱 적 처치 시 3칸 내 다른 적에게 연쇄 번개(피해 12)',
+      desc: '영구 『관통』 · 적 처치 시 3칸 내 다른 적에게 보라 공허 번개(피해 12) 연쇄 · 공 +2',
+      atk: 2, keyword: 'PIERCE'
+    }),
+    Object.freeze({
+      id: 'rel_frost_nova', icon: '❄️', name: '서리 수호 결계', tier: 'epic', badge: '◆ 영웅',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 11, gimmick: 'FROST_NOVA', auraColor: 0x38bdf8,
+      flavor: '적의 일격이 닿는 순간 사방이 얼어붙는다.',
+      visualTag: '❄️ 피격 시 2칸 서리 폭발 (피해 5 · 적 공-4 빙결)',
+      desc: '영구 『보호막』 · 피격 시 주변 2칸 서리 파동(피해 5 & 2턴 공-4 약화) · 최대 방어 +3',
+      maxArmor: 3, keyword: 'DIVINE_SHIELD', passiveArmorRegen: 1
+    }),
+    Object.freeze({
+      id: 'rel_shadow_dash', icon: '💨', name: '그림자 분신 망토', tier: 'epic', badge: '◆ 영웅',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 8, gimmick: 'SHADOW_DASH', auraColor: 0xa855f7,
+      flavor: '질주한 자리에 분신이 남아 주변 적을 베어낸다.',
+      visualTag: '💨 질주([F]) 쿨 -1 · 착지 시 주변 1칸 그림자 베기(피해 10)',
+      desc: '영구 『선제타격』 · 질주 쿨타임 -1 · 질주 착지 시 인접 적에게 그림자 베기(피해 10)',
+      keyword: 'FIRST_STRIKE', dashCdReduce: 1, atk: 1
+    }),
+    // ● 희귀 (RARE — Blue)
+    Object.freeze({
+      id: 'rel_holy_grail', icon: '🏆', name: '성녀의 재생 성배', tier: 'rare', badge: '● 희귀',
+      artAtlas: 'spritesheet_ext_clean', artFrame: 5, gimmick: 'HOLY_GRAIL', auraColor: 0x34d399,
+      flavor: '성배에서 황금빛 치유 파동이 주기적으로 솟아난다.',
+      visualTag: '✨ 매 3턴 자동 성광 치유 파동 (+5♥ +2🛡)',
+      desc: '매 3턴마다 자동으로 HP +5 · 방어 +2 성광 파동 발동 · 물약/휴식 회복 +6 · 최대 HP +8',
+      maxHp: 8, healBonus: 6
+    }),
+    Object.freeze({
+      id: 'rel_trap_bomb', icon: '🔧', name: '심연 폭파 해체기', tier: 'rare', badge: '● 희귀',
+      artAtlas: 'spritesheet_clean', artFrame: 15, gimmick: 'TRAP_BOMB', auraColor: 0x38bdf8,
+      flavor: '지하의 함정과 용암을 역이용해 적에게 되돌려 쏜다.',
+      visualTag: '💣 함정·용암 면역 · 해체 시 +30G & 적에게 폭탄 발사(피해 10)',
+      desc: '모든 함정·용암 면역 · 함정 해체 시 +30G & 3칸 내 적에게 역폭파(피해 10) · 공 +2',
+      trapImmune: true, atk: 2, powerCdReduce: 1
+    })
   ]);
 
   var MERCHANT_ITEMS = Object.freeze([
@@ -219,44 +284,44 @@
       desc: '바하무트가 갈라놓은 지하 납골당. 가시 함정과 언데드 수비대를 뚫고 납골당 군주를 격파하라.',
       gatekeeper: Object.freeze({
         name: '납골당 군주 (B1F 수호자)', spriteFrame: 10, combatRole: 'GUARDIAN',
-        atk: 10, maxHp: 46, maxArmor: 4, xpReward: 55, goldReward: 70,
-        telegraphKind: 'CROSS', telegraphInterval: 3, telegraphDamage: 12,
+        atk: 9, maxHp: 42, maxArmor: 3, xpReward: 55, goldReward: 80,
+        telegraphKind: 'CROSS', telegraphInterval: 2, telegraphDamage: 12,
         telegraphName: '망자의 십자 충격파'
       })
     }),
     2: Object.freeze({
       floor: 2, code: 'B2F', name: '침수된 마법 수로',
       wallTile: TILE.WALL_CRYPT, floorTile: TILE.FLOOR_MOSS, hazardTile: TILE.WATER_CHASM,
-      monsterCount: 8, trapCount: 7,
-      desc: '지하 수로와 저주 룬 함정이 도사리는 마법 수로. 수로 히드라의 산성 장판을 피해 돌파하라.',
+      monsterCount: 7, trapCount: 6,
+      desc: '지하 수로와 저주 룬 함정이 도사리는 마법 수로. 수로 히드라의 산성 장판을 피해 그로기 빈틈을 노려라.',
       gatekeeper: Object.freeze({
         name: '수로 히드라 (B2F 수호자)', spriteFrame: 9, combatRole: 'MYSTIC',
-        atk: 12, maxHp: 62, maxArmor: 5, xpReward: 75, goldReward: 90,
-        telegraphKind: 'RING3X3', telegraphInterval: 3, telegraphDamage: 15,
+        atk: 11, maxHp: 56, maxArmor: 4, xpReward: 75, goldReward: 100,
+        telegraphKind: 'RING3X3', telegraphInterval: 2, telegraphDamage: 14,
         telegraphName: '맹독 산성 분출'
       })
     }),
     3: Object.freeze({
       floor: 3, code: 'B3F', name: '용암 균열 회랑',
       wallTile: TILE.WALL_OBSIDIAN, floorTile: TILE.FLOOR_STONE, hazardTile: TILE.FLOOR_LAVA,
-      monsterCount: 9, trapCount: 7,
+      monsterCount: 8, trapCount: 6,
       desc: '들끓는 용암 균열이 발목을 잡는 지옥 회랑. 질주([F])로 용암과 화염 돌진 장판을 뛰어넘어라.',
       gatekeeper: Object.freeze({
         name: '용암 화염군주 (B3F 수호자)', spriteFrame: 9, combatRole: 'MARTIAL',
-        atk: 14, maxHp: 78, maxArmor: 6, xpReward: 95, goldReward: 110,
-        telegraphKind: 'LINE', telegraphInterval: 2, telegraphDamage: 17,
+        atk: 13, maxHp: 72, maxArmor: 5, xpReward: 95, goldReward: 120,
+        telegraphKind: 'LINE', telegraphInterval: 2, telegraphDamage: 16,
         telegraphName: '작열하는 화염 돌진'
       })
     }),
     4: Object.freeze({
       floor: 4, code: 'B4F', name: '심연의 성채',
       wallTile: TILE.WALL_OBSIDIAN, floorTile: TILE.FLOOR_DEBRIS, hazardTile: TILE.FLOOR_LAVA,
-      monsterCount: 9, trapCount: 8,
+      monsterCount: 8, trapCount: 7,
       desc: '최하층 직전의 금지된 성채. 암시장과 제단에서 빌드를 완성하고 심연의 대심판관을 넘으라.',
       gatekeeper: Object.freeze({
         name: '심연의 대심판관 (B4F 수호자)', spriteFrame: 10, combatRole: 'AGILE',
-        atk: 16, maxHp: 96, maxArmor: 7, xpReward: 120, goldReward: 140,
-        telegraphKind: 'STAR', telegraphInterval: 2, telegraphDamage: 20,
+        atk: 15, maxHp: 88, maxArmor: 6, xpReward: 120, goldReward: 150,
+        telegraphKind: 'STAR', telegraphInterval: 2, telegraphDamage: 18,
         telegraphName: '심연의 별빛 참격'
       })
     }),
@@ -264,11 +329,11 @@
       floor: 5, code: 'B5F', name: '어비스 드래곤의 둥지',
       wallTile: TILE.WALL_OBSIDIAN, floorTile: TILE.FLOOR_LAIR, hazardTile: TILE.FLOOR_LAVA,
       monsterCount: 0, trapCount: 0, isBossFloor: true,
-      desc: '🐉 최하층 결전장! 예고된 화염 브레스·꼬리 휩쓸기·심연 낙뢰 장판을 피해 어비스 드래곤을 토벌하라!',
+      desc: '🐉 최하층 결전장! 예고된 장판을 피하면 드래곤이 1턴 그로기(반격 불가 + 피해 +50%) 상태가 됩니다!',
       boss: Object.freeze({
         id: 'abyss_dragon_boss', name: '심연의 지배자 어비스 드래곤',
         abyssFrame: 3, spriteFrame: 11, combatRole: 'MARTIAL',
-        atk: 17, maxHp: 185, maxArmor: 8,
+        atk: 15, maxHp: 170, maxArmor: 7,
         phase2Ratio: 0.5, phase2AtkBonus: 3,
         breathDamage: 18, tailDamage: 15, meteorDamage: 19
       })
@@ -276,11 +341,11 @@
   });
 
   var MONSTER_TEMPLATES = Object.freeze([
-    Object.freeze({ kind: 'SKELETON', name: '납골당 해골병', spriteFrame: 8, combatRole: 'MARTIAL', atkBase: 6, hpBase: 22, armorBase: 1, xp: 18, gold: 18 }),
-    Object.freeze({ kind: 'STALKER', name: '심연 암살자', spriteFrame: 8, combatRole: 'AGILE', atkBase: 7, hpBase: 20, armorBase: 1, keywords: ['FIRST_STRIKE'], xp: 20, gold: 22 }),
-    Object.freeze({ kind: 'ACOLYTE', name: '저주 사제', spriteFrame: 10, combatRole: 'MYSTIC', atkBase: 7, hpBase: 24, armorBase: 2, keywords: ['PIERCE'], xp: 22, gold: 24 }),
-    Object.freeze({ kind: 'GOLEM', name: '흑요석 파수꾼', spriteFrame: 9, combatRole: 'GUARDIAN', atkBase: 6, hpBase: 30, armorBase: 4, xp: 24, gold: 26 }),
-    Object.freeze({ kind: 'BRUTE', name: '심연 파괴자', spriteFrame: 9, combatRole: 'MARTIAL', atkBase: 8, hpBase: 28, armorBase: 2, keywords: ['LIFESTEAL'], xp: 26, gold: 28 })
+    Object.freeze({ kind: 'SKELETON', name: '납골당 해골병', spriteFrame: 8, combatRole: 'MARTIAL', atkBase: 5, hpBase: 17, armorBase: 1, xp: 20, gold: 24 }),
+    Object.freeze({ kind: 'STALKER', name: '심연 암살자', spriteFrame: 8, combatRole: 'AGILE', atkBase: 6, hpBase: 15, armorBase: 1, keywords: ['FIRST_STRIKE'], xp: 22, gold: 28 }),
+    Object.freeze({ kind: 'ACOLYTE', name: '저주 사제', spriteFrame: 10, combatRole: 'MYSTIC', atkBase: 6, hpBase: 18, armorBase: 1, keywords: ['PIERCE'], xp: 24, gold: 28 }),
+    Object.freeze({ kind: 'GOLEM', name: '흑요석 파수꾼', spriteFrame: 9, combatRole: 'GUARDIAN', atkBase: 5, hpBase: 24, armorBase: 3, xp: 26, gold: 32 }),
+    Object.freeze({ kind: 'BRUTE', name: '심연 파괴자', spriteFrame: 9, combatRole: 'MARTIAL', atkBase: 7, hpBase: 21, armorBase: 2, keywords: ['LIFESTEAL'], xp: 28, gold: 34 })
   ]);
 
   function getHeroById(id) {

@@ -279,7 +279,8 @@ assert.equal(AE.createAbyssState({ heroId: 'abyss_witch' }).heroes[0].abyssFrame
   stSim.grid[stSim.heroes[0].y][stSim.heroes[0].x + 1].tileId = AT.TILE.FLOOR_STONE;
   const simHpPre = stSim.heroes[0].hp;
   stSim = AE.dispatchAbyssAction(stSim, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
-  assert.equal(stSim.heroes[0].hp, simHpPre - 5, 'Non-FIRST_STRIKE hero still takes simultaneous counter damage on kill');
+  assert.equal(stSim.lastCombatResult.defenderStrike.hpDamage, 5, 'Non-FIRST_STRIKE hero still takes simultaneous counter damage on kill');
+  assert.equal(stSim.heroes[0].hp, simHpPre - 5 + 4, 'Takes 5 simultaneous counter damage then heals +4 battle momentum on kill');
 
   let stFs = AE.createAbyssState({ seed: 8889, heroId: 'rogue' });
   stFs.heroes[0].armor = 0;
@@ -293,7 +294,8 @@ assert.equal(AE.createAbyssState({ heroId: 'abyss_witch' }).heroes[0].abyssFrame
   stFs.grid[stFs.heroes[0].y][stFs.heroes[0].x + 1].tileId = AT.TILE.FLOOR_STONE;
   const fsHpPre = stFs.heroes[0].hp;
   stFs = AE.dispatchAbyssAction(stFs, { type: 'MOVE_OR_BUMP', payload: { dx: 1, dy: 0 } });
-  assert.equal(stFs.heroes[0].hp, fsHpPre, 'FIRST_STRIKE hero kills with ZERO counter damage');
+  assert.equal(stFs.lastCombatResult.defenderStrike, null, 'FIRST_STRIKE hero kills with ZERO counterattack');
+  assert.equal(stFs.heroes[0].hp, fsHpPre, 'FIRST_STRIKE hero stays at full HP');
 }
 
 // Trap trigger (non-scout) vs Ranger automatic disarm
@@ -503,6 +505,27 @@ for (const forbidden of ['playerParty', 'rivalParty', 'playerSynergy', 'pendingS
 }
 assert.ok(sceneSrc.includes("addSpriteSheet('abyss_tileset'"), 'src/scene.js must load dedicated abyss_tileset');
 assert.ok(sceneSrc.includes('abyssTelegraphPool'), 'src/scene.js must render Stage 2 telegraphed danger zones');
+assert.ok(sceneSrc.includes('syncAbyssHeroAuras') && sceneSrc.includes('LIGHTNING_STRIKE') && sceneSrc.includes('ORBIT_SLASH') && sceneSrc.includes('RELIC_AWAKEN'), 'src/scene.js must render active relic visual auras & gimmick VFX');
 assert.ok(uiSrc.includes('merchant_shop') && uiSrc.includes('altar_event'), 'src/ui.js must handle Merchant & Dark Altar modals');
+
+// Verify Active Relic Gimmick FX triggers (`RELIC_AWAKEN`, `ORBIT_SLASH`, `FLAME_NOVA`, `LIGHTNING_STRIKE`)
+{
+  let gst = AE.createAbyssState({ seed: 12345, heroId: 'paladin' });
+  gst.pendingRelicChoices = [
+    AT.ABYSS_RELICS.find((r) => r.id === 'rel_orbit_blades'),
+    AT.ABYSS_RELICS.find((r) => r.id === 'rel_inferno'),
+    AT.ABYSS_RELICS.find((r) => r.id === 'rel_lightning')
+  ];
+  gst = AE.dispatchAbyssAction(gst, { type: 'CHOOSE_RELIC', payload: { relicId: 'rel_orbit_blades' } });
+  assert.ok(gst.activeGimmicks.includes('ORBIT_BLADES'), 'Choosing rel_orbit_blades activates ORBIT_BLADES gimmick');
+  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'RELIC_AWAKEN'), 'Choosing relic emits RELIC_AWAKEN pillar VFX');
+  const m0 = gst.monsters.find((m) => m.alive && !m.isGatekeeper);
+  m0.x = gst.heroes[0].x + 1;
+  m0.y = gst.heroes[0].y;
+  gst.grid[m0.y][m0.x].tileId = AT.TILE.FLOOR_STONE;
+  gst.grid[m0.y][m0.x].fog = 2;
+  gst = AE.dispatchAbyssAction(gst, { type: 'REST' });
+  assert.ok(gst.lastAbyssFx.some((f) => f.type === 'ORBIT_SLASH'), 'ORBIT_BLADES automatically slashes adjacent foe with ORBIT_SLASH VFX');
+}
 
 console.log('[STAGE2-AUDIT] PASS — All Solo Hardcore 24x24 Dungeon, Dedicated Tileset, 11 Hero Powers, Telegraphs, Merchant/Altar & 2-Phase Boss Gates Verified!');

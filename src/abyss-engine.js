@@ -372,7 +372,7 @@
     placePoiInRoom(middleRooms[2] || rooms[3], TILE.DARK_ALTAR);
     placePoiInRoom(middleRooms[3] || rooms[1], TILE.TREASURE_CHEST);
     placePoiInRoom(middleRooms[4] || rooms[2], TILE.TREASURE_CHEST);
-    if (middleRooms[5]) placePoiInRoom(middleRooms[5], TILE.TREASURE_CHEST);
+    if (middleRooms[5]) placePoiInRoom(middleRooms[5], TILE.HEALING_WELL);
 
     // Add floor-specific hazards (B2F water pockets, B3F/B4F lava patches) while verifying 100% BFS connectivity
     if (floor === 2) {
@@ -505,9 +505,10 @@
       maxHp: heroDef.maxHp,
       armor: heroDef.maxArmor,
       maxArmor: heroDef.maxArmor,
-      gold: 60,
-      potions: 2,
+      gold: 80,
+      potions: 3,
       maxPotions: 5,
+      guardTurns: 0,
       notoriety: 0,
       keywords: baseKws,
       hasDivineShield: baseKws.indexOf('DIVINE_SHIELD') !== -1,
@@ -551,7 +552,7 @@
         maxHp: bDef.maxHp,
         armor: bDef.maxArmor,
         maxArmor: bDef.maxArmor,
-        keywords: ['PIERCE'],
+        keywords: [],
         alive: true,
         xpReward: 0,
         goldReward: 0,
@@ -601,9 +602,9 @@
     for (var i = 0; i < layout.monsterSpots.length; i++) {
       var spot = layout.monsterSpots[i];
       var tpl = AT.MONSTER_TEMPLATES[(i + floor + Math.floor(rng() * AT.MONSTER_TEMPLATES.length)) % AT.MONSTER_TEMPLATES.length];
-      var atk = tpl.atkBase + (floor - 1) * 2;
-      var maxHp = tpl.hpBase + (floor - 1) * 11;
-      var maxArmor = tpl.armorBase + Math.floor((floor - 1) * 0.8);
+      var atk = tpl.atkBase + Math.floor((floor - 1) * 1.8);
+      var maxHp = tpl.hpBase + (floor - 1) * 9;
+      var maxArmor = tpl.armorBase + Math.floor((floor - 1) * 0.6);
       monsters.push({
         id: 'mon_b' + floor + '_' + i,
         name: tpl.name + ' (B' + floor + 'F)',
@@ -685,32 +686,66 @@
     return hero.atk + bonus;
   }
 
+  function hasGimmick(state, key) {
+    return Array.isArray(state.activeGimmicks) && state.activeGimmicks.indexOf(key) !== -1;
+  }
+
   function applyDamageToHero(state, hero, rawDmg, opts) {
     var o = opts || {};
     var dmg = Math.max(0, Math.round(rawDmg));
+    if (hero.guardTurns > 0 && dmg > 0) {
+      dmg = Math.max(1, Math.floor(dmg * 0.5));
+    }
     if (dmg <= 0) return { hpDamage: 0, armorDamage: 0, blockedByShield: false };
+    var hitOccurred = false;
+    var result = null;
     if (hero.hasDivineShield && !o.ignoreShield) {
       hero.hasDivineShield = false;
-      return { hpDamage: 0, armorDamage: 0, blockedByShield: true };
+      hitOccurred = true;
+      result = { hpDamage: 0, armorDamage: 0, blockedByShield: true };
+    } else {
+      var armorDmg = 0;
+      if (!o.pierce && hero.armor > 0) {
+        var effArmor = Math.max(0, hero.armor - (o.ignoreArmor || 0));
+        armorDmg = Math.min(effArmor, dmg);
+        hero.armor = Math.max(0, hero.armor - armorDmg);
+        dmg -= armorDmg;
+      }
+      var hpDmg = Math.max(0, dmg);
+      hero.hp = Math.max(0, hero.hp - hpDmg);
+      if (hero.hp <= 0) hero.alive = false;
+      hitOccurred = (hpDmg > 0 || armorDmg > 0);
+      result = { hpDamage: hpDmg, armorDamage: armorDmg, blockedByShield: false };
     }
-    var armorDmg = 0;
-    if (!o.pierce && hero.armor > 0) {
-      var effArmor = Math.max(0, hero.armor - (o.ignoreArmor || 0));
-      armorDmg = Math.min(effArmor, dmg);
-      hero.armor = Math.max(0, hero.armor - armorDmg);
-      dmg -= armorDmg;
+
+    // Active Gimmick: FROST_NOVA — blasts freezing wave around hero whenever struck!
+    if (hitOccurred && hero.alive && hasGimmick(state, 'FROST_NOVA') && !o.noRetaliate) {
+      var AT = getAbyssTypes();
+      var frozenCount = 0;
+      for (var fi = 0; fi < state.monsters.length; fi++) {
+        var fm = state.monsters[fi];
+        if (!fm.alive) continue;
+        if (Math.abs(fm.x - hero.x) + Math.abs(fm.y - hero.y) <= 2) {
+          applyDamageToMonster(fm, 5, { pierce: true });
+          fm.weakenTurns = Math.max(fm.weakenTurns || 0, 2);
+          fm.weakenAmt = Math.max(fm.weakenAmt || 0, 4);
+          frozenCount++;
+          if (!fm.alive) handleMonsterDeath(state, hero, fm, AT);
+        }
+      }
+      if (frozenCount > 0) {
+        state.lastAbyssFx.push({ type: 'FROST_NOVA', x: hero.x, y: hero.y, count: frozenCount, damage: 5 });
+        pushBroadcast(state, 'DIPLOMACY', '❄️ [서리 수호 결계!] 피격 반격으로 주변 ' + frozenCount + '체 빙결(피해 5 · 공-4)!');
+      }
     }
-    var hpDmg = Math.max(0, dmg);
-    hero.hp = Math.max(0, hero.hp - hpDmg);
-    if (hero.hp <= 0) hero.alive = false;
-    return { hpDamage: hpDmg, armorDamage: armorDmg, blockedByShield: false };
+    return result;
   }
 
   function applyDamageToMonster(monster, rawDmg, opts) {
     var o = opts || {};
     var dmg = Math.max(1, Math.round(rawDmg));
     if (monster.vulnerableTurns > 0) {
-      dmg = Math.round(dmg * 1.35);
+      dmg = Math.round(dmg * 1.5);
     }
     var armorDmg = 0;
     if (!o.pierce && monster.armor > 0) {
@@ -763,10 +798,37 @@
   function handleMonsterDeath(state, hero, mon, AT) {
     state.stats.monstersSlain += 1;
     if (mon.goldReward > 0) hero.gold += mon.goldReward;
+    // Battle Momentum: slaying a foe restores +4 HP, +2 Armor, and recharges Divine Shield if owned!
+    if (hero.alive) {
+      hero.hp = clamp(hero.hp + 4, 1, hero.maxHp);
+      hero.armor = clamp(hero.armor + 2, 0, hero.maxArmor);
+      if (hasKeyword(hero, 'DIVINE_SHIELD')) hero.hasDivineShield = true;
+    }
     grantXpAndLevelUp(state, hero, mon.xpReward || 0);
 
     // Clear any telegraphs belonging to this dead monster
     state.telegraphs = state.telegraphs.filter(function (tg) { return tg.ownerId !== mon.id; });
+
+    // Active Gimmick: VOID_CHAIN — arcs violet lightning from slain enemy to another enemy within 3 tiles!
+    if (hero.alive && hasGimmick(state, 'VOID_CHAIN') && !mon._chainedDeath) {
+      var chainTarget = null;
+      var bestCd = 99;
+      for (var ci = 0; ci < state.monsters.length; ci++) {
+        var cm = state.monsters[ci];
+        if (!cm.alive || cm.id === mon.id) continue;
+        var cd = Math.abs(cm.x - mon.x) + Math.abs(cm.y - mon.y);
+        if (cd <= 3 && cd < bestCd) { bestCd = cd; chainTarget = cm; }
+      }
+      if (chainTarget) {
+        var cRes = applyDamageToMonster(chainTarget, 12, { pierce: true });
+        state.lastAbyssFx.push({ type: 'VOID_CHAIN', fromX: mon.x, fromY: mon.y, toX: chainTarget.x, toY: chainTarget.y, damage: cRes.hpDamage });
+        pushBroadcast(state, 'SPIRIT_RELIC', '🔱 [공허 연쇄 창!] 처치 에너지가 ' + chainTarget.name + '에게 연쇄 폭발(-' + cRes.hpDamage + ')!');
+        if (!chainTarget.alive) {
+          chainTarget._chainedDeath = true;
+          handleMonsterDeath(state, hero, chainTarget, AT);
+        }
+      }
+    }
 
     if (mon.isGatekeeper) {
       state.stairsSealed = false;
@@ -970,7 +1032,7 @@
         for (var m = 0; m < state.monsters.length; m++) {
           if (state.monsters[m].id === tg.ownerId && state.monsters[m].alive) {
             state.monsters[m].vulnerableTurns = 2;
-            pushBroadcast(state, 'SPIRIT_RELIC', '⚡ [장판 회피 성공!] 『' + tg.name + '』을 회피! ' + state.monsters[m].name + '의 빈틈 노출 (받는 피해 +35%)!');
+            pushBroadcast(state, 'SPIRIT_RELIC', '⚡ [그로기 빈틈 노출!] 『' + tg.name + '』 회피 성공! ' + state.monsters[m].name + ' 반격 불가 · 받는 피해 +50%!');
             break;
           }
         }
@@ -1013,6 +1075,7 @@
       stairsSealed: true,
       stairsPos: layout.stairs,
       collectedRelics: [],
+      activeGimmicks: [],
       pendingRelicChoices: null,
       pendingAltarEvent: null,
       pendingMerchantEvent: null,
@@ -1135,12 +1198,21 @@
     var monEffAtk = Math.max(1, target.atk - (target.weakenTurns > 0 ? (target.weakenAmt || 0) : 0) + (monHasAff ? 2 : 0));
     var monPierce = hasKeyword(target, 'PIERCE');
     var monFirst = hasKeyword(target, 'FIRST_STRIKE');
+    var monStaggered = target.vulnerableTurns > 0;
 
     var atkRes = null;
     var defRes = null;
     var heroLifestealHeal = 0;
 
-    if (monFirst && !heroFirst) {
+    if (monStaggered) {
+      // Staggered boss/gatekeeper (from dodging telegraph!): FREE counter-free punish with +50% damage!
+      atkRes = applyDamageToMonster(target, heroAtk, { pierce: heroPierce, ignoreArmor: heroHasAff ? 2 : 0 });
+      if (heroLifesteal && atkRes.hpDamage > 0 && hero.alive) {
+        heroLifestealHeal = Math.max(2, Math.round(atkRes.hpDamage * (buff && buff.lifesteal ? 0.55 : 0.38)));
+        hero.hp = clamp(hero.hp + heroLifestealHeal, 1, hero.maxHp);
+      }
+      defRes = null;
+    } else if (monFirst && !heroFirst) {
       // Defender has exclusive First Strike: strikes hero first
       defRes = applyDamageToHero(state, hero, monEffAtk, { pierce: monPierce, ignoreArmor: monHasAff ? 2 : 0 });
       if (hasKeyword(target, 'LIFESTEAL') && defRes.hpDamage > 0 && target.alive) {
@@ -1229,6 +1301,33 @@
     if (!target.alive) {
       handleMonsterDeath(state, hero, target, AT);
     }
+
+    // Active Gimmick: INFERNO — Flame Nova explosion on target & all adjacent enemies!
+    if (hero.alive && hasGimmick(state, 'INFERNO')) {
+      var flameHits = 0;
+      for (var fi = 0; fi < state.monsters.length; fi++) {
+        var fm = state.monsters[fi];
+        if (!fm.alive) continue;
+        if (Math.max(Math.abs(fm.x - target.x), Math.abs(fm.y - target.y)) <= 1) {
+          applyDamageToMonster(fm, 7, { pierce: false });
+          flameHits++;
+          if (!fm.alive) handleMonsterDeath(state, hero, fm, AT);
+        }
+      }
+      state.lastAbyssFx.push({ type: 'FLAME_NOVA', x: target.x, y: target.y, damage: 7, hits: flameHits });
+      if (flameHits > 0) pushBroadcast(state, 'CENTRAL_RAID', '🔥 [용염의 심장!] 주변 ' + flameHits + '체에게 화염 폭발(피해 7)!');
+    }
+
+    // Active Gimmick: VAMP_BATS — Crimson Bat Swarm bonus strike & heal on every melee hit!
+    if (hero.alive && hasGimmick(state, 'VAMP_BATS')) {
+      var batTarget = target.alive ? target : null;
+      if (batTarget) {
+        applyDamageToMonster(batTarget, 4, { pierce: true });
+        if (!batTarget.alive) handleMonsterDeath(state, hero, batTarget, AT);
+      }
+      hero.hp = clamp(hero.hp + 4, 1, hero.maxHp);
+      state.lastAbyssFx.push({ type: 'BAT_SWARM', fromX: hero.x, fromY: hero.y, toX: target.x, toY: target.y, damage: 4, heal: 4 });
+    }
   }
 
   function resolveHeroPower(state, hero, payload, AT) {
@@ -1260,14 +1359,15 @@
       state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 6, armorGain: 2, actorName: p.name });
       pushBroadcast(state, 'DIPLOMACY', '🛡️ [영능: 신성한 방패] 보호막 충전 + HP 회복 + 다음 교전 공+3·관통!');
     } else if (pid === 'BLOOD_FURY') {
-      if (hero.hp > 3) hero.hp -= 3;
-      hero.activeBuff = { name: p.name, bonusAtk: 6, pierce: true, onKillHeal: 8 };
+      if (hero.hp > 2) hero.hp -= 2;
+      hero.armor = clamp(hero.armor + 3, 0, hero.maxArmor);
+      hero.activeBuff = { name: p.name, bonusAtk: 6, pierce: true, firstStrike: true, onKillHeal: 10 };
       state.lastAbyssFx.push({ type: 'POWER_BURST', x: hero.x, y: hero.y, color: 0xef4444, name: p.name });
-      pushBroadcast(state, 'PLUNDER', '🪓 [영능: 피의 격노] 다음 교전 공격력 +6·관통 (처치 시 HP +8)!');
+      pushBroadcast(state, 'PLUNDER', '🪓 [영능: 피의 격노] 방어 +3 · 다음 교전 선제·공+6·관통 (처치 시 HP +10)!');
     } else if (pid === 'SHADOW_AMBUSH') {
-      hero.activeBuff = { name: p.name, bonusAtk: 4, firstStrike: true, onKillGold: 45, onKillArmor: 2 };
+      hero.activeBuff = { name: p.name, bonusAtk: 5, firstStrike: true, pierce: true, onKillGold: 45, onKillHeal: 6, onKillArmor: 3 };
       state.lastAbyssFx.push({ type: 'POWER_BURST', x: hero.x, y: hero.y, color: 0xa855f7, name: p.name });
-      pushBroadcast(state, 'PLUNDER', '🗡️ [영능: 기습 일격] 다음 교전 선제타격·공+4 (처치 시 +45G)!');
+      pushBroadcast(state, 'PLUNDER', '🗡️ [영능: 기습 일격] 다음 교전 선제·공+5·관통 (처치 시 +45G · HP +6)!');
     } else if (pid === 'ARCANE_BOLT') {
       var mTarget = pickRangedTarget(4);
       if (!mTarget) {
@@ -1375,10 +1475,25 @@
       if (state.trapImmune || hero.id === 'ranger') {
         cell.trap.disarmed = true;
         cell.tileId = floorTheme.floorTile;
-        hero.gold += 15;
+        var disarmGold = hasGimmick(state, 'TRAP_BOMB') ? 30 : 15;
+        hero.gold += disarmGold;
         state.stats.trapsDisarmed += 1;
-        state.lastAbyssFx.push({ type: 'TRAP_DISARM', x: x, y: y, actorName: hero.name });
-        pushBroadcast(state, 'DIPLOMACY', '🔧 [함정 해체!] ' + hero.name + '이(가) 함정을 무력화하고 +15G를 회수했습니다!');
+        state.lastAbyssFx.push({ type: 'TRAP_DISARM', x: x, y: y, actorName: hero.name, gold: disarmGold });
+        pushBroadcast(state, 'DIPLOMACY', '🔧 [함정 해체!] ' + hero.name + '이(가) 함정을 무력화하고 +' + disarmGold + 'G를 회수했습니다!');
+        // Active Gimmick: TRAP_BOMB — launches dismantled trap explosive at enemy within 3 tiles!
+        if (hasGimmick(state, 'TRAP_BOMB')) {
+          var bombTarget = null;
+          for (var bi = 0; bi < state.monsters.length; bi++) {
+            var bm = state.monsters[bi];
+            if (bm.alive && Math.abs(bm.x - x) + Math.abs(bm.y - y) <= 3) { bombTarget = bm; break; }
+          }
+          if (bombTarget) {
+            var bRes = applyDamageToMonster(bombTarget, 10, { pierce: true });
+            state.lastAbyssFx.push({ type: 'HERO_BOLT', fromX: x, fromY: y, toX: bombTarget.x, toY: bombTarget.y, color: 0xf97316, damage: bRes.hpDamage, actorName: '함정 역폭파' });
+            pushBroadcast(state, 'PLUNDER', '💣 [심연 폭파 해체기!] 해체한 함정을 ' + bombTarget.name + '에게 발사(-' + bRes.hpDamage + ')!');
+            if (!bombTarget.alive) handleMonsterDeath(state, hero, bombTarget, AT);
+          }
+        }
       } else {
         cell.trap.triggered = true;
         cell.tileId = floorTheme.floorTile;
@@ -1474,8 +1589,10 @@
       // === B5F Abyss Dragon 2-Phase Boss AI ===
       if (m.id === 'abyss_dragon_boss') {
         var bDef = AT.getFloorTheme(5).boss;
+        var justAwakenedP2 = false;
         if (state.bossPhase === 1 && m.hp <= Math.floor(m.maxHp * bDef.phase2Ratio)) {
           state.bossPhase = 2;
+          justAwakenedP2 = true;
           m.atk += bDef.phase2AtkBonus;
           m.armor = clamp(m.armor + 4, 0, m.maxArmor);
           // Ignite extra outer lava fissures on Phase 2 awakening
@@ -1489,9 +1606,9 @@
           pushBroadcast(state, 'CENTRAL_RAID', '🐉🔥 [Phase 2: 심연 각성!] 어비스 드래곤이 광폭화했습니다! 공격력 +3 · 『멸망의 심연 낙뢰』 패턴 해금!');
         }
 
-        // Cast telegraph if none active from dragon on alternating turns
+        // Cast telegraph if none active from dragon (never while staggered!)
         var hasActiveTg = state.telegraphs.some(function (tg) { return tg.ownerId === m.id; });
-        if (!hasActiveTg && (state.bossPhase >= 2 || state.turn % 2 === 1)) {
+        if (!hasActiveTg && m.vulnerableTurns <= 0 && (justAwakenedP2 || (state.bossPhase >= 2 ? state.turn % 2 === 1 : state.turn % 3 === 1))) {
           var dtg = buildDragonTelegraph(state, m, hero, AT);
           if (dtg) {
             state.telegraphs.push(dtg);
@@ -1500,7 +1617,7 @@
           }
         }
 
-        if (alreadyClashed) continue;
+        if (alreadyClashed || m.vulnerableTurns > 0) continue;
 
         if (dist === 1) {
           var dAff = checkAffinity(m.combatRole, hero.combatRole);
@@ -1521,11 +1638,11 @@
       if (m.isGatekeeper) {
         if (m.telegraphCd > 0) m.telegraphCd -= 1;
         var gkHasTg = state.telegraphs.some(function (tg) { return tg.ownerId === m.id; });
-        if (dist <= 5 && !gkHasTg && m.telegraphCd <= 0) {
+        if (dist <= 5 && !gkHasTg && m.vulnerableTurns <= 0 && m.telegraphCd <= 0) {
           var gtg = buildGatekeeperTelegraph(state, m, hero);
           if (gtg) {
             state.telegraphs.push(gtg);
-            m.telegraphCd = m.telegraphInterval || 3;
+            m.telegraphCd = Math.max(3, m.telegraphInterval || 3);
             pushBroadcast(state, 'CORONATION_WARNING', '⚠️ [수호자 예고!] ' + m.name + '이(가) 『' + gtg.name + '』을 준비합니다!');
             continue;
           }
@@ -1535,7 +1652,10 @@
       if (alreadyClashed) continue;
 
       // === Regular Monster & Gatekeeper Chase / Attack ===
+      // Only aggro regular monsters when visible (fog === 2) and within 4 tiles — allows 1v1 tactical pulling!
+      var monInVision = state.grid[m.y] && state.grid[m.y][m.x] && state.grid[m.y][m.x].fog === 2;
       if (dist === 1) {
+        if (m.vulnerableTurns > 0) continue; // Staggered foe cannot strike this turn!
         var mAff = checkAffinity(m.combatRole, hero.combatRole);
         var effAtk = Math.max(1, m.atk - (m.weakenTurns > 0 ? m.weakenAmt : 0) + (mAff ? 2 : 0));
         var mHit = applyDamageToHero(state, hero, effAtk, { pierce: hasKeyword(m, 'PIERCE'), ignoreArmor: mAff ? 2 : 0 });
@@ -1545,7 +1665,7 @@
         if (mHit.hpDamage > 0) {
           pushBroadcast(state, 'PLUNDER', '⚔️ ' + m.name + '의 공격! HP -' + mHit.hpDamage);
         }
-      } else if (dist <= (m.isGatekeeper ? 5 : 6)) {
+      } else if (monInVision && dist <= (m.isGatekeeper ? 5 : 4)) {
         var sx = m.x + (hero.x > m.x ? 1 : (hero.x < m.x ? -1 : 0));
         var sy = m.y + (hero.y > m.y ? 1 : (hero.y < m.y ? -1 : 0));
         var canStep = function (tx, ty) {
@@ -1662,6 +1782,10 @@
       if (!picked) picked = state.pendingRelicChoices[0];
       if (picked) {
         state.collectedRelics.push(picked);
+        if (!Array.isArray(state.activeGimmicks)) state.activeGimmicks = [];
+        if (picked.gimmick && state.activeGimmicks.indexOf(picked.gimmick) === -1) {
+          state.activeGimmicks.push(picked.gimmick);
+        }
         if (picked.atk) hero.atk += picked.atk;
         if (picked.maxHp) { hero.maxHp += picked.maxHp; hero.hp = clamp(hero.hp + picked.maxHp, 1, hero.maxHp); }
         if (picked.maxArmor) { hero.maxArmor = Math.min(18, hero.maxArmor + picked.maxArmor); hero.armor = hero.maxArmor; }
@@ -1674,7 +1798,15 @@
         if (picked.lowHpAtkBonus) state.lowHpAtkBonus += picked.lowHpAtkBonus;
         if (picked.bonusGold) hero.gold += picked.bonusGold;
         if (picked.bonusPotions) hero.potions = Math.min(hero.maxPotions, hero.potions + picked.bonusPotions);
-        pushBroadcast(state, 'SPIRIT_RELIC', '✨ [심연 유물 획득!] 『' + picked.name + '』 — ' + picked.desc);
+        state.lastAbyssFx.push({
+          type: 'RELIC_AWAKEN',
+          x: hero.x,
+          y: hero.y,
+          name: picked.name,
+          tier: picked.tier || 'legendary',
+          color: picked.auraColor || 0xfacc15
+        });
+        pushBroadcast(state, 'SPIRIT_RELIC', '✨ [심연 유물 각성!] 『' + picked.name + '』 — ' + (picked.visualTag || picked.desc));
       }
       state.pendingRelicChoices = null;
       return state;
@@ -1688,16 +1820,21 @@
         hero.hp = Math.max(1, hero.hp - costHp);
         hero.atk += 4;
         addKeyword(hero, 'LIFESTEAL');
-        pushBroadcast(state, 'PLUNDER', '🩸 [피의 서약] HP -' + costHp + ' 봉헌 → 영구 공격력 +4 & 『흡혈』 각성!');
+        if (!Array.isArray(state.activeGimmicks)) state.activeGimmicks = [];
+        if (state.activeGimmicks.indexOf('VAMP_BATS') === -1) state.activeGimmicks.push('VAMP_BATS');
+        state.lastAbyssFx.push({ type: 'RELIC_AWAKEN', x: hero.x, y: hero.y, name: '피의 서약 · 흡혈 각성', tier: 'legendary', color: 0xe11d48 });
+        pushBroadcast(state, 'PLUNDER', '🩸 [피의 서약] HP -' + costHp + ' 봉헌 → 영구 공격력 +4 · 『흡혈 & 진홍 박쥐』 각성!');
       } else if (cid === 'shadow_blessing') {
         if (hero.gold >= 50) {
           hero.gold -= 50;
           hero.maxArmor = Math.min(18, hero.maxArmor + 2);
           hero.armor = hero.maxArmor;
           hero.hp = hero.maxHp;
+          state.lastAbyssFx.push({ type: 'RELIC_AWAKEN', x: hero.x, y: hero.y, name: '그림자 봉헌', tier: 'epic', color: 0xc084fc });
           pushBroadcast(state, 'DIPLOMACY', '🌑 [그림자 봉헌] 50G 봉헌 → HP/방어도 완전 회복 & 최대 방어도 +2!');
         } else {
           hero.hp = clamp(hero.hp + 10, 1, hero.maxHp);
+          state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 10, armorGain: 0, actorName: '축복' });
           pushBroadcast(state, 'DIPLOMACY', '✨ 골드 부족으로 가벼운 축복(HP +10)을 받았습니다.');
         }
       } else {
@@ -1705,6 +1842,7 @@
         hero.powerCooldown = 0;
         hero.heroPowerCooldown = 0;
         hero.dashCooldown = 0;
+        state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 12, armorGain: 0, actorName: '성광 기도' });
         pushBroadcast(state, 'DIPLOMACY', '✨ [경건한 기도] HP +12 회복 및 영능·질주 쿨타임 초기화!');
       }
       state.pendingAltarEvent = null;
@@ -1733,6 +1871,14 @@
       if (item.maxArmor) { hero.maxArmor = Math.min(18, hero.maxArmor + item.maxArmor); hero.armor = hero.maxArmor; }
       if (item.maxHp) { hero.maxHp += item.maxHp; hero.hp = clamp(hero.hp + (item.heal || item.maxHp), 1, hero.maxHp); }
       if (item.potions) hero.potions = Math.min(hero.maxPotions, hero.potions + item.potions);
+      state.lastAbyssFx.push({
+        type: 'RELIC_AWAKEN',
+        x: hero.x,
+        y: hero.y,
+        name: item.name + ' 장착!',
+        tier: item.atk ? 'legendary' : (item.maxArmor ? 'epic' : 'rare'),
+        color: item.atk ? 0xfacc15 : (item.maxArmor ? 0xc084fc : 0x38bdf8)
+      });
       pushBroadcast(state, 'SPIRIT_RELIC', '🛒 [암시장 구매] ' + item.name + ' 획득 (-' + price + 'G)!');
       return state;
     }
@@ -1808,14 +1954,33 @@
       hero.dashCooldown = Math.max(2, 4 - (state.dashCdReduce || 0));
       state.pendingMerchantEvent = null;
       state.lastAbyssFx.push({ type: 'HERO_DASH', fromX: fromX, fromY: fromY, toX: tx, toY: ty });
+      // Active Gimmick: SHADOW_DASH — Shadow Clone burst hits adjacent enemies on Dash landing!
+      if (hasGimmick(state, 'SHADOW_DASH')) {
+        var sdHits = 0;
+        for (var sdi = 0; sdi < state.monsters.length; sdi++) {
+          var sdm = state.monsters[sdi];
+          if (!sdm.alive) continue;
+          if (Math.max(Math.abs(sdm.x - tx), Math.abs(sdm.y - ty)) <= 1) {
+            applyDamageToMonster(sdm, 10, { pierce: true });
+            sdHits++;
+            if (!sdm.alive) handleMonsterDeath(state, hero, sdm, AT);
+          }
+        }
+        state.lastAbyssFx.push({ type: 'SHADOW_BURST', x: tx, y: ty, damage: 10, hits: sdHits });
+        if (sdHits > 0) pushBroadcast(state, 'SPIRIT_RELIC', '💨 [그림자 분신 망토!] 질주 착지 참격으로 주변 ' + sdHits + '체에게 피해 10!');
+      }
       resolveTileInteractions(state, hero, tx, ty, AT);
       if (state.floor !== floorBefore) enteredNewFloor = true;
       turnConsumed = true;
     } else if (action.type === 'REST') {
-      var restHeal = 6 + (state.healBonus || 0);
+      var hasNearThreat = state.monsters.some(function (m) {
+        return m.alive && Math.abs(m.x - hero.x) + Math.abs(m.y - hero.y) <= 2;
+      });
+      var restHeal = (hasNearThreat ? 4 : 8) + (state.healBonus || 0);
       hero.hp = clamp(hero.hp + restHeal, 1, hero.maxHp);
-      hero.armor = clamp(hero.armor + 3, 0, hero.maxArmor);
-      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: restHeal, armorGain: 3, actorName: '휴식' });
+      hero.armor = hasNearThreat ? clamp(hero.armor + 4, 0, hero.maxArmor) : hero.maxArmor;
+      hero.guardTurns = 1; // Defensive stance: halves incoming damage this turn!
+      state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: restHeal, armorGain: hasNearThreat ? 4 : hero.maxArmor, actorName: hasNearThreat ? '방어 태세' : '숨 고르기' });
       turnConsumed = true;
     } else if (action.type === 'MOVE_OR_BUMP') {
       var dx = clamp(pay.dx, -1, 1);
@@ -1856,6 +2021,55 @@
       hero.armor = clamp(hero.armor + regen, 0, hero.maxArmor);
     }
 
+    // Periodic Active Relic Gimmicks (Visual + Tactical!)
+    if (!enteredNewFloor && state.status === 'PLAYING' && hero.alive) {
+      // 1. ORBIT_BLADES: Auto-slash all adjacent foes at end of player action!
+      if (hasGimmick(state, 'ORBIT_BLADES')) {
+        var orbHits = 0;
+        for (var oi = 0; oi < state.monsters.length; oi++) {
+          var om = state.monsters[oi];
+          if (!om.alive) continue;
+          if (Math.max(Math.abs(om.x - hero.x), Math.abs(om.y - hero.y)) <= 1) {
+            applyDamageToMonster(om, 6, { pierce: false });
+            orbHits++;
+            if (!om.alive) handleMonsterDeath(state, hero, om, AT);
+          }
+        }
+        if (orbHits > 0) {
+          state.lastAbyssFx.push({ type: 'ORBIT_SLASH', x: hero.x, y: hero.y, damage: 6, hits: orbHits });
+          pushBroadcast(state, 'SPIRIT_RELIC', '⚔️ [궤도 성검진!] 회전 검날이 인접 ' + orbHits + '체를 자동 참격(-6)!');
+        }
+      }
+
+      // 2. LIGHTNING: Every 2 turns, call down sky lightning on nearest visible foe within 4 tiles!
+      if (hasGimmick(state, 'LIGHTNING') && state.turn % 2 === 0 && state.status === 'PLAYING') {
+        var boltMon = null;
+        var bestBd = 99;
+        for (var li = 0; li < state.monsters.length; li++) {
+          var lm = state.monsters[li];
+          if (!lm.alive) continue;
+          var ld = Math.abs(lm.x - hero.x) + Math.abs(lm.y - hero.y);
+          if (ld <= 4 && state.grid[lm.y][lm.x].fog === 2 && ld < bestBd) {
+            bestBd = ld;
+            boltMon = lm;
+          }
+        }
+        if (boltMon) {
+          var lRes = applyDamageToMonster(boltMon, 10, { pierce: true });
+          state.lastAbyssFx.push({ type: 'LIGHTNING_STRIKE', x: boltMon.x, y: boltMon.y, damage: lRes.hpDamage });
+          pushBroadcast(state, 'SPIRIT_RELIC', '⚡ [천둥군주의 왕관!] 하늘에서 낙뢰가 ' + boltMon.name + '을 강타(-' + lRes.hpDamage + ')!');
+          if (!boltMon.alive) handleMonsterDeath(state, hero, boltMon, AT);
+        }
+      }
+
+      // 3. HOLY_GRAIL: Every 3 turns, emit visible Holy Heal Wave (+5 HP, +2 Armor)
+      if (hasGimmick(state, 'HOLY_GRAIL') && state.turn % 3 === 0 && hero.hp < hero.maxHp) {
+        hero.hp = clamp(hero.hp + 5, 1, hero.maxHp);
+        hero.armor = clamp(hero.armor + 2, 0, hero.maxArmor);
+        state.lastAbyssFx.push({ type: 'HEAL_WAVE', fromX: hero.x, fromY: hero.y, toX: hero.x, toY: hero.y, amount: 5, armorGain: 2, actorName: '성녀의 성배' });
+      }
+    }
+
     // Resolve telegraphs & monster AI if still playing on the same floor
     if (!enteredNewFloor && state.status === 'PLAYING' && hero.alive) {
       resolveTelegraphs(state, hero);
@@ -1863,6 +2077,7 @@
         stepMonstersAndBoss(state, hero, AT);
       }
     }
+    hero.guardTurns = 0;
 
     // Permadeath check
     if (!hero.alive && state.status === 'PLAYING') {

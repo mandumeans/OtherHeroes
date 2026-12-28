@@ -1465,8 +1465,9 @@
         // 5c. Hidden Boss Blood-Moon Aura & Slain Sequence
         this.syncHiddenBossVisuals(state, T);
 
-        // 5d. Stage 2 Abyssal Dungeon Stairs Marker & Trap Tile Overlays
+        // 5d. Stage 2 Abyssal Dungeon Stairs Marker, Telegraph Danger Zones & Active Relic Visual Auras
         this.syncAbyssOverlays(state, T);
+        this.syncAbyssHeroAuras(state, player, T);
 
         // 6. Camera follow & Combat Bump Choreography
         if (player) {
@@ -3314,6 +3315,67 @@
         }
       }
 
+      syncAbyssHeroAuras(state, player, T) {
+        if (!state || state.mode !== 'ABYSS_DUNGEON' || !player || !player.alive || !Array.isArray(state.activeGimmicks) || state.activeGimmicks.length === 0) {
+          if (this.abyssHeroAura && this.abyssHeroAura.container) {
+            this.abyssHeroAura.container.setVisible(false);
+          }
+          return;
+        }
+        var gimmicks = state.activeGimmicks;
+        var sig = gimmicks.join(',');
+        if (!this.abyssHeroAura || this.abyssHeroAura.sig !== sig) {
+          if (this.abyssHeroAura && this.abyssHeroAura.container) {
+            this.abyssHeroAura.container.destroy();
+          }
+          var c = this.add.container(0, 0);
+          c.setDepth(27);
+          var rings = [];
+          var orbiters = [];
+
+          var GIMMICK_VISUAL = {
+            ORBIT_BLADES: { color: 0xfde047, orbColor: 0xfef08a, radius: 34, count: 2, size: 7, shape: 'blade' },
+            LIGHTNING:    { color: 0x38bdf8, orbColor: 0xfacc15, radius: 38, count: 2, size: 5.5, shape: 'spark' },
+            INFERNO:      { color: 0xf97316, orbColor: 0xfb923c, radius: 30, count: 3, size: 5, shape: 'dot' },
+            VAMP_BATS:    { color: 0xe11d48, orbColor: 0xf43f5e, radius: 36, count: 2, size: 5.5, shape: 'dot' },
+            VOID_CHAIN:   { color: 0xc084fc, orbColor: 0xe879f9, radius: 32, count: 2, size: 5, shape: 'spark' },
+            FROST_NOVA:   { color: 0x38bdf8, orbColor: 0xbae6fd, radius: 28, count: 2, size: 5, shape: 'dot' },
+            SHADOW_DASH:  { color: 0xa855f7, orbColor: 0xd8b4fe, radius: 31, count: 2, size: 4.5, shape: 'dot' },
+            HOLY_GRAIL:   { color: 0x34d399, orbColor: 0xa7f3d0, radius: 27, count: 2, size: 4.5, shape: 'dot' },
+            TRAP_BOMB:    { color: 0x38bdf8, orbColor: 0xfbbf24, radius: 29, count: 1, size: 5, shape: 'dot' }
+          };
+
+          for (var gi = 0; gi < gimmicks.length; gi++) {
+            var gv = GIMMICK_VISUAL[gimmicks[gi]];
+            if (!gv) continue;
+            var ring = this.add.circle(0, 0, gv.radius);
+            ring.setStrokeStyle(2.2, gv.color, 0.72);
+            ring.isFilled = false;
+            c.add(ring);
+            rings.push(ring);
+
+            for (var oi = 0; oi < gv.count; oi++) {
+              var orb = gv.shape === 'blade'
+                ? this.add.rectangle(0, 0, 14, 5, gv.orbColor, 0.96).setStrokeStyle(1.4, 0xd97706, 1)
+                : this.add.circle(0, 0, gv.size, gv.orbColor, 0.95).setStrokeStyle(1.5, 0xffffff, 0.9);
+              c.add(orb);
+              orbiters.push({
+                node: orb,
+                radius: gv.radius,
+                speed: (gi % 2 === 0 ? 1 : -1) * (1.25 + gi * 0.22),
+                phaseOffset: (Math.PI * 2 * oi) / gv.count + gi * 0.9,
+                rotateWithOrbit: gv.shape === 'blade'
+              });
+            }
+          }
+          this.abyssHeroAura = { sig: sig, container: c, rings: rings, orbiters: orbiters };
+        }
+        var wx = player.x * TILE_SIZE + TILE_SIZE * 0.5;
+        var wy = player.y * TILE_SIZE + TILE_SIZE * 0.5;
+        this.abyssHeroAura.container.setPosition(wx, wy);
+        this.abyssHeroAura.container.setVisible(true);
+      }
+
       playAbyssFx(fxList, state, T) {
         if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
         var self = this;
@@ -3483,7 +3545,139 @@
               ease: 'Quad.easeOut',
               onComplete: function () { dRing.destroy(); }
             });
-            this.spawnFloatingText(dx0, dy0 - 26, '🔧 함정 해체! +15G', '#6ee7b7', 0);
+            this.spawnFloatingText(dx0, dy0 - 26, '🔧 함정 해체! +' + (fx.gold || 15) + 'G', '#6ee7b7', 0);
+          } else if (fx.type === 'RELIC_AWAKEN') {
+            var awx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var awy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var awCol = typeof fx.color === 'number' ? fx.color : 0xfacc15;
+            var isLeg = fx.tier === 'legendary';
+            if (this.cameras && this.cameras.main) this.cameras.main.shake(isLeg ? 260 : 140, isLeg ? 0.007 : 0.004);
+            var awBeam = this.add.rectangle(awx, awy - 60, isLeg ? 46 : 32, 180, awCol, 0.56);
+            awBeam.setDepth(39);
+            this.tweens.add({
+              targets: awBeam,
+              scaleX: 2.5,
+              alpha: 0,
+              duration: 950,
+              ease: 'Cubic.easeOut',
+              onComplete: function () { awBeam.destroy(); }
+            });
+            for (var awr = 0; awr < 2; awr++) {
+              var awRing = this.add.circle(awx, awy, 18 + awr * 10);
+              awRing.setStrokeStyle(isLeg ? 4 : 3, awCol, 0.98);
+              awRing.isFilled = false;
+              awRing.setDepth(40);
+              this.tweens.add({
+                targets: awRing,
+                scale: 3.8 + awr * 0.9,
+                alpha: 0,
+                duration: 620 + awr * 160,
+                ease: 'Cubic.easeOut',
+                onComplete: function () { awRing.destroy(); }
+              });
+            }
+            var awBanner = this.add.text(awx, awy - 46, (isLeg ? '★ ' : '✨ ') + (fx.name || '유물 각성!'), {
+              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+              fontSize: isLeg ? '16px' : '14px',
+              fontStyle: 'bold',
+              color: isLeg ? '#fef08a' : '#f3e8ff',
+              stroke: '#09070f',
+              strokeThickness: 5,
+              backgroundColor: '#1a1226'
+            }).setOrigin(0.5, 0.5).setPadding(10, 4, 10, 4).setDepth(44);
+            this.tweens.add({
+              targets: awBanner,
+              y: awy - 92,
+              alpha: 0,
+              duration: 1550,
+              ease: 'Cubic.easeOut',
+              onComplete: function () { awBanner.destroy(); }
+            });
+          } else if (fx.type === 'LIGHTNING_STRIKE') {
+            var lx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var ly = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            if (this.cameras && this.cameras.main) this.cameras.main.shake(150, 0.005);
+            var gBolt = this.add.graphics().setDepth(41);
+            gBolt.lineStyle(5, 0x38bdf8, 0.95);
+            gBolt.beginPath();
+            gBolt.moveTo(lx - 8, ly - 170);
+            gBolt.lineTo(lx + 14, ly - 115);
+            gBolt.lineTo(lx - 12, ly - 65);
+            gBolt.lineTo(lx + 8, ly - 24);
+            gBolt.lineTo(lx, ly);
+            gBolt.strokePath();
+            gBolt.lineStyle(2.5, 0xfef9c3, 1);
+            gBolt.strokePath();
+            this.tweens.add({ targets: gBolt, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { gBolt.destroy(); } });
+            var lFlash = this.add.circle(lx, ly, 24, 0xfacc15, 0.6);
+            lFlash.setDepth(40);
+            this.tweens.add({ targets: lFlash, scale: 2.2, alpha: 0, duration: 320, onComplete: function () { lFlash.destroy(); } });
+            this.spawnFloatingText(lx, ly - 26, '⚡ -' + (fx.damage || 10), '#fef08a', 0);
+          } else if (fx.type === 'FLAME_NOVA') {
+            var fnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var fny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var fRing = this.add.circle(fnx, fny, 24, 0xf97316, 0.36);
+            fRing.setStrokeStyle(3.5, 0xfef08a, 0.95);
+            fRing.setDepth(38);
+            this.tweens.add({ targets: fRing, scale: 3.1, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { fRing.destroy(); } });
+            if (T && T.SPRITE_EXT_FRAMES && typeof this.spawnCombatPixelVfx === 'function') {
+              this.spawnCombatPixelVfx(fnx, fny, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 108, null);
+            }
+            this.spawnFloatingText(fnx, fny - 26, '🔥 용염 -' + (fx.damage || 7), '#fb923c', 40);
+          } else if (fx.type === 'ORBIT_SLASH') {
+            var osx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var osy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var osRing = this.add.circle(osx, osy, 26);
+            osRing.setStrokeStyle(4.5, 0xfde047, 0.96);
+            osRing.isFilled = false;
+            osRing.setDepth(39);
+            this.tweens.add({ targets: osRing, scale: 2.6, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { osRing.destroy(); } });
+            this.spawnFloatingText(osx, osy - 28, '⚔️ 궤도검 -' + (fx.damage || 6), '#fef08a', 0);
+          } else if (fx.type === 'BAT_SWARM') {
+            var bsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var bsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var bex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var bey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            if (T && T.SPRITE_EXT_FRAMES && typeof this.spawnCombatPixelVfx === 'function') {
+              this.spawnCombatPixelVfx(bex, bey, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 88, null);
+            }
+            var drainOrb = this.add.circle(bex, bey, 6, 0xe11d48, 0.95);
+            drainOrb.setStrokeStyle(1.8, 0xfecdd3, 1);
+            drainOrb.setDepth(39);
+            this.tweens.add({ targets: drainOrb, x: bsx, y: bsy, duration: 280, ease: 'Quad.easeIn', onComplete: function () { drainOrb.destroy(); } });
+            this.spawnFloatingText(bsx, bsy - 26, '🩸 +' + (fx.heal || 4) + '♥', '#fb7185', 60);
+          } else if (fx.type === 'VOID_CHAIN') {
+            var vfx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var vfy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var vfx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var vfy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            var gChain = this.add.graphics().setDepth(41);
+            gChain.lineStyle(4.5, 0xc084fc, 0.96);
+            gChain.beginPath();
+            gChain.moveTo(vfx1, vfy1);
+            gChain.lineTo((vfx1 + vfx2) * 0.5 + 10, (vfy1 + vfy2) * 0.5 - 12);
+            gChain.lineTo(vfx2, vfy2);
+            gChain.strokePath();
+            gChain.lineStyle(2, 0xf5d0fe, 1);
+            gChain.strokePath();
+            this.tweens.add({ targets: gChain, alpha: 0, duration: 380, onComplete: function () { gChain.destroy(); } });
+            this.spawnFloatingText(vfx2, vfy2 - 22, '🔱 연쇄 -' + (fx.damage || 12), '#e879f9', 0);
+          } else if (fx.type === 'FROST_NOVA') {
+            var frx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var fry = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var frRing = this.add.circle(frx, fry, 22, 0x38bdf8, 0.34);
+            frRing.setStrokeStyle(3.5, 0xbae6fd, 0.98);
+            frRing.setDepth(39);
+            this.tweens.add({ targets: frRing, scale: 4.2, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: function () { frRing.destroy(); } });
+            this.spawnFloatingText(frx, fry - 28, '❄️ 서리 빙결!', '#7dd3fc', 0);
+          } else if (fx.type === 'SHADOW_BURST') {
+            var shx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var shy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var shRing = this.add.circle(shx, shy, 20, 0x7e22ce, 0.42);
+            shRing.setStrokeStyle(3.5, 0xe879f9, 0.96);
+            shRing.setDepth(39);
+            this.tweens.add({ targets: shRing, scale: 3.1, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { shRing.destroy(); } });
+            this.spawnFloatingText(shx, shy - 28, '💨 분신 참격!', '#e9d5ff', 0);
           }
         }
       }
@@ -3918,6 +4112,22 @@
             if (tgItem && tgItem.visible && tgItem.rectRef) {
               tgItem.rectRef.setAlpha(tgAlpha);
             }
+          }
+        }
+
+        if (this.abyssHeroAura && this.abyssHeroAura.container && this.abyssHeroAura.container.visible) {
+          var orbs = this.abyssHeroAura.orbiters || [];
+          for (var ao = 0; ao < orbs.length; ao++) {
+            var oItem = orbs[ao];
+            var ang = this.pulsePhase * oItem.speed + oItem.phaseOffset;
+            oItem.node.setPosition(Math.cos(ang) * oItem.radius, Math.sin(ang) * oItem.radius);
+            if (oItem.rotateWithOrbit) {
+              oItem.node.setRotation(ang + Math.PI * 0.5);
+            }
+          }
+          var aRings = this.abyssHeroAura.rings || [];
+          for (var ar = 0; ar < aRings.length; ar++) {
+            aRings[ar].setScale(1 + Math.sin(this.pulsePhase * 1.15 + ar) * 0.06);
           }
         }
 
