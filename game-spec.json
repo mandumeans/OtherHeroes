@@ -1177,7 +1177,57 @@
   },
   "modes": {
     "CONTINENT": "CONTINENT",
-    "ABYSS_DUNGEON": "ABYSS_DUNGEON"
+    "ABYSS_DUNGEON": "ABYSS_DUNGEON",
+    "CASTLE_NOSFERATU": "CASTLE_NOSFERATU"
+  },
+  "stage3Castle": {
+    "mode": "CASTLE_NOSFERATU",
+    "title": "노스페라투성 (Castle Nosferatu)",
+    "mapWidth": 36,
+    "mapHeight": 36,
+    "maxTurns": 260,
+    "totalHeroes": 12,
+    "playerCount": 1,
+    "aiRivalCount": 11,
+    "victoryMode": "LAST_HERO_STANDING_ONLY",
+    "tilesetBundle": {
+      "textureKey": "castle_tileset",
+      "file": "assets/castle_tileset_clean.png",
+      "bundle": "src/castle-assets.js",
+      "imageWidth": 256,
+      "imageHeight": 256,
+      "frameWidth": 64,
+      "frameHeight": 64,
+      "columns": 4,
+      "rows": 4
+    },
+    "spriteBundle": {
+      "textureKey": "castle_sprites",
+      "file": "assets/castle_sprites_clean.png",
+      "bundle": "src/castle-assets.js",
+      "imageWidth": 192,
+      "imageHeight": 192,
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "columns": 2,
+      "rows": 2,
+      "frames": {
+        "VAMPIRE_HUNTER": 0,
+        "BLOOD_GARGOYLE": 1,
+        "CRIMSON_KNIGHT": 2,
+        "BLOOD_THRALL": 3
+      }
+    },
+    "coreMechanics": {
+      "twelveHeroBattleRoyaleWithVampireHunter": true,
+      "shrinkingBloodMistZone": true,
+      "fiveVampireNobleHousesDiplomacyOrPlunder": true,
+      "periodicBloodMoonFrenzy": true,
+      "fallenRivalThrallResurrection": true,
+      "cursedRelicActiveGimmicksForPlayerAndAi": true,
+      "centralThroneNosferatuSupremeBuff": true,
+      "lastHeroStandingAndPostMortemChronicle": true
+    }
   },
   "stage2Abyss": {
     "mode": "ABYSS_DUNGEON",

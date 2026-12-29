@@ -74,6 +74,7 @@
     initialized: false,
     gameState: null,
     rng: null,
+    selectedStage: 1,
     selectedHeroClassId: 'paladin',
     currentSeed: 20260707,
     autoExploreTimer: null,
@@ -179,6 +180,28 @@
     return (ab && ab.dataUri) ? ab.dataUri : '';
   }
 
+  function getCastleSpriteDataUri() {
+    var cb = (typeof window !== 'undefined' && window.CastleSpriteBundle) ? window.CastleSpriteBundle : null;
+    return (cb && cb.dataUri) ? cb.dataUri : '';
+  }
+
+  function getCastleTileStyle(tileId, sizePx) {
+    var cb = (typeof window !== 'undefined' && window.CastleSpriteBundle) ? window.CastleSpriteBundle : null;
+    var uri = (cb && cb.tilesetDataUri) ? cb.tilesetDataUri : '';
+    var safe = Math.max(0, Math.min(15, Math.trunc(Number(tileId) || 0)));
+    var col = safe % 4;
+    var row = Math.floor(safe / 4);
+    var posX = (col * 100) / 3;
+    var posY = (row * 100) / 3;
+    var sz = Number(sizePx) || 64;
+    return (
+      'width:' + sz + 'px;height:' + sz + 'px;' +
+      (uri ? 'background-image:url(\'' + uri + '\');' : '') +
+      'background-size:400% 400%;' +
+      'background-position:' + posX.toFixed(4) + '% ' + posY.toFixed(4) + '%;'
+    );
+  }
+
   function getAbyssTileStyle(tileId, sizePx) {
     var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
     var uri = (ab && ab.tilesetDataUri) ? ab.tilesetDataUri : '';
@@ -202,6 +225,18 @@
    */
   function getEntityPortraitStyle(entity, sizePx, fallbackFrame) {
     var sz = Number(sizePx) || 48;
+    var cbUri = getCastleSpriteDataUri();
+    if (cbUri && entity && typeof entity.castleFrame === 'number' && Number.isFinite(entity.castleFrame)) {
+      var cf = Math.max(0, Math.min(3, Math.trunc(entity.castleFrame)));
+      var ccol = cf % 2;
+      var crow = Math.floor(cf / 2);
+      return (
+        'width:' + sz + 'px;height:' + sz + 'px;' +
+        'background-image:url(\'' + cbUri + '\');' +
+        'background-size:200% 200%;' +
+        'background-position:' + (ccol * 100) + '% ' + (crow * 100) + '%;'
+      );
+    }
     var abUri = getAbyssSpriteDataUri();
     if (abUri && entity && typeof entity.abyssFrame === 'number' && Number.isFinite(entity.abyssFrame)) {
       var af = Math.max(0, Math.min(3, Math.trunc(entity.abyssFrame)));
@@ -227,6 +262,16 @@
 
   function applyEntityPortraitToElement(el, entity, fallbackFrame) {
     if (!el) return;
+    var cbUri = getCastleSpriteDataUri();
+    if (cbUri && entity && typeof entity.castleFrame === 'number' && Number.isFinite(entity.castleFrame)) {
+      var cf = Math.max(0, Math.min(3, Math.trunc(entity.castleFrame)));
+      var ccol = cf % 2;
+      var crow = Math.floor(cf / 2);
+      el.style.backgroundImage = 'url("' + cbUri + '")';
+      el.style.backgroundSize = '200% 200%';
+      el.style.backgroundPosition = (ccol * 100) + '% ' + (crow * 100) + '%';
+      return;
+    }
     var abUri = getAbyssSpriteDataUri();
     if (abUri && entity && typeof entity.abyssFrame === 'number' && Number.isFinite(entity.abyssFrame)) {
       var af = Math.max(0, Math.min(3, Math.trunc(entity.abyssFrame)));
@@ -579,6 +624,89 @@
     return initialState;
   }
 
+  function startNewCastle(playerHeroId, rawSeed) {
+    stopAutoExplore();
+    stopAutoTargetOrder();
+    setTargetingPowerMode(false);
+    setTargetingDashMode(false);
+    clearChronicleTimers();
+
+    var T = getTypes();
+    var CE = (typeof window !== 'undefined' && window.OtherHeroesCastleEngine) ? window.OtherHeroesCastleEngine : null;
+    var Audio = getAudio();
+    if (!T || !CE || typeof CE.createCastleState !== 'function') {
+      showToast('Stage 3 노스페라투성 엔진을 불러오지 못했습니다.', 'tone-crimson');
+      return null;
+    }
+
+    var parsedSeed = parseInt(String(rawSeed || '').trim(), 10);
+    if (!Number.isFinite(parsedSeed) || parsedSeed === 0) {
+      parsedSeed = Math.floor(100000 + Math.random() * 899999);
+    }
+
+    var heroId = playerHeroId || uiState.selectedHeroClassId || 'vampire_hunter';
+    uiState.selectedHeroClassId = heroId;
+    uiState.selectedStage = 3;
+    uiState.currentSeed = parsedSeed;
+    uiState.rng = T.createSeededRng(parsedSeed + ':castle');
+    uiState.activeCityModalId = null;
+    uiState.endingShownForTurnStatus = null;
+    uiState.terminalCinematicActive = false;
+    uiState.lowHpHealPrompted = false;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('blood-moon-active');
+    }
+
+    var castleState = CE.createCastleState({
+      seed: parsedSeed,
+      heroId: heroId,
+      difficulty: uiState.selectedDifficulty || getRecommendedDifficulty()
+    });
+
+    uiState.gameState = castleState;
+    uiState.lastBroadcastCount = Array.isArray(castleState.broadcasts) ? castleState.broadcasts.length : 0;
+    uiState.mobilePinnedTooltip = null;
+    uiState.shownVictoryMilestones = {};
+
+    setMobileTab('map');
+    closeHeroSelectModal();
+    closeCityModal();
+    closeEncounterModal();
+    closeEndingModal();
+    hideHoverTooltip();
+    var termOv = byId('terminal-cinematic-overlay');
+    if (termOv) termOv.classList.add('hidden');
+    var coalMod = byId('coalition-modal');
+    if (coalMod) coalMod.classList.add('hidden');
+    var vicWarnMod = byId('victory-warning-modal');
+    if (vicWarnMod) vicWarnMod.classList.add('hidden');
+    var chronDr = byId('chronicle-drawer');
+    if (chronDr) chronDr.classList.add('hidden');
+
+    if (Audio) {
+      Audio.unlock();
+      Audio.playWorldBroadcast();
+    }
+
+    var sceneApi = getSceneApi();
+    var worldScene = sceneApi ? sceneApi.getWorldScene() : null;
+    if (worldScene) {
+      worldScene.lastAnimatedCombatKey = null;
+      worldScene.lastAnimatedCastleFxKey = null;
+      worldScene.syncState(castleState, { forceCenter: true, skipCombatAnim: true });
+    }
+
+    renderAll();
+    var player = getPlayerHero(castleState);
+    if (player) {
+      showToast('🏰 [Stage 3 · 노스페라투성] ' + player.fullName + ' 출정 — 12인 배틀로얄 개막!', 'tone-gold');
+    }
+    if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
+      window.OtherHeroesPlayLog.startSession(castleState);
+    }
+    return castleState;
+  }
+
   function dispatchAction(action, opts) {
     var Engine = getEngine();
     var T = getTypes();
@@ -599,15 +727,19 @@
 
     var nextState = (prevState.mode === 'ABYSS_DUNGEON' && typeof window !== 'undefined' && window.OtherHeroesAbyssEngine)
       ? window.OtherHeroesAbyssEngine.dispatchAbyssAction(prevState, action)
-      : Engine.dispatch(prevState, action, uiState.rng);
+      : ((prevState.mode === 'CASTLE_NOSFERATU' && typeof window !== 'undefined' && window.OtherHeroesCastleEngine)
+        ? window.OtherHeroesCastleEngine.dispatch(prevState, action)
+        : Engine.dispatch(prevState, action, uiState.rng));
     if (!nextState) return prevState;
 
     var terminalCombat = createTerminalCombatDescriptor(prevState, nextState);
 
-    // If player died in Stage 1 and engine hasn't run post-mortem yet, immediately fast-forward Post-Mortem Chronicle!
+    // If player died in Battle Royale (Stage 1 / Stage 3) and post-mortem hasn't run yet, fast-forward Chronicle!
     var nextPlayer = getPlayerHero(nextState);
     if (nextState.mode !== 'ABYSS_DUNGEON' && (nextState.status === 'PLAYER_DEAD' || (nextPlayer && !nextPlayer.alive)) && !nextState.postMortemChronicle) {
-      var pmState = Engine.dispatch(nextState, { type: T.ACTIONS.SIMULATE_POST_MORTEM }, uiState.rng);
+      var pmState = (nextState.mode === 'CASTLE_NOSFERATU' && typeof window !== 'undefined' && window.OtherHeroesCastleEngine)
+        ? window.OtherHeroesCastleEngine.simulatePostMortem(nextState)
+        : Engine.dispatch(nextState, { type: T.ACTIONS.SIMULATE_POST_MORTEM }, uiState.rng);
       if (pmState) nextState = pmState;
       nextPlayer = getPlayerHero(nextState);
     }
@@ -1388,12 +1520,17 @@
       return;
     }
 
-    var power = player.heroPower || (T.HERO_BY_ID[player.classId || player.id] && T.HERO_BY_ID[player.classId || player.id].heroPower);
-    if (s.mode === 'ABYSS_DUNGEON' && power && power.targetType === 'RANGED_ENEMY') {
+    var power = player.heroPower || player.power || (T.HERO_BY_ID[player.classId || player.id] && T.HERO_BY_ID[player.classId || player.id].heroPower);
+    if ((s.mode === 'ABYSS_DUNGEON' || s.mode === 'CASTLE_NOSFERATU') && power && power.targetType === 'RANGED_ENEMY') {
       var abRange = power.range || 3;
-      var AE = (typeof window !== 'undefined' && window.OtherHeroesAbyssEngine) ? window.OtherHeroesAbyssEngine : null;
+      var AE = (s.mode === 'ABYSS_DUNGEON' && typeof window !== 'undefined' && window.OtherHeroesAbyssEngine) ? window.OtherHeroesAbyssEngine : null;
       var abTargets = (AE && typeof AE.findPowerTargets === 'function') ? AE.findPowerTargets(s) : getVisibleTargetsInRange(s, abRange);
       if (abTargets.length === 0) {
+        if (s.mode === 'CASTLE_NOSFERATU') {
+          setTargetingPowerMode(false);
+          dispatchAction({ type: T.ACTIONS.USE_HERO_POWER, targetX: player.x, targetY: player.y });
+          return;
+        }
         if (Audio) Audio.playError();
         showToast('사거리(' + abRange + '칸) 내 시야의 적이 없습니다.', 'tone-crimson');
         setTargetingPowerMode(false);
@@ -1524,10 +1661,10 @@
       return;
     }
 
-    if (s.mode === 'ABYSS_DUNGEON') {
+    if (s.mode === 'ABYSS_DUNGEON' || s.mode === 'CASTLE_NOSFERATU') {
       setTargetingDashMode(true);
       if (Audio) Audio.playUiClick();
-      showToast('💨 질주 도약: 2칸 내 타일 클릭 또는 방향키(WASD) — 함정/장판 회피!', 'tone-blue');
+      showToast('💨 질주 도약: 2~3칸 내 타일 클릭 또는 방향키(WASD)', 'tone-blue');
       return;
     }
 
@@ -2015,6 +2152,8 @@
     var destMeta = null;
     if (s.mode === 'ABYSS_DUNGEON' && cellClicked && typeof window !== 'undefined' && window.OtherHeroesAbyssTypes && window.OtherHeroesAbyssTypes.TILE_META) {
       destMeta = window.OtherHeroesAbyssTypes.TILE_META[cellClicked.tileId] || { name: '지하 바닥' };
+    } else if (s.mode === 'CASTLE_NOSFERATU' && cellClicked && typeof window !== 'undefined' && window.OtherHeroesCastleTypes && window.OtherHeroesCastleTypes.TILE_META) {
+      destMeta = window.OtherHeroesCastleTypes.TILE_META[cellClicked.tileId] || { name: '성채 석조 바닥' };
     } else {
       destMeta = cellClicked ? (T.TILE_METADATA[cellClicked.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
     }
@@ -2511,6 +2650,50 @@
       return;
     }
 
+    if (state.mode === 'CASTLE_NOSFERATU') {
+      var aliveC = 0;
+      var totalC = Array.isArray(state.heroes) ? state.heroes.length : 12;
+      if (Array.isArray(state.heroes)) {
+        for (var ci3 = 0; ci3 < state.heroes.length; ci3++) {
+          if (state.heroes[ci3] && state.heroes[ci3].alive) aliveC++;
+        }
+      }
+      var p3 = getPlayerHero(state);
+      var bm3 = state.bloodMist || { phase: 0, safeRadius: 18, damagePerTurn: 0, nextPhaseTurn: 40 };
+      var bMoon3 = state.bloodMoon || { active: false, turnsLeft: 0 };
+      var outMist = Boolean(p3 && p3.alive && bm3.damagePerTurn > 0 && Math.max(Math.abs(p3.x - (bm3.centerX || 18)), Math.abs(p3.y - (bm3.centerY || 18))) > bm3.safeRadius);
+      if (typeof document !== 'undefined' && document.body) {
+        document.body.classList.toggle('blood-moon-active', Boolean(bMoon3.active));
+      }
+      var mistPill = outMist
+        ? '<span class="vt-goal-pill vt-castle-danger">🌫️ 안개 밖! -' + bm3.damagePerTurn + 'HP/턴</span>'
+        : ('<span class="vt-goal-pill">🌫️ 안전 반경 <strong>' + bm3.safeRadius + '</strong>' + (bm3.nextPhaseTurn ? (' (축소 T' + bm3.nextPhaseTurn + ')') : ' (최종)') + '</span>');
+      var moonPill = bMoon3.active
+        ? '<span class="vt-goal-pill vt-castle-danger">🩸 적월 광폭화 (' + bMoon3.turnsLeft + '턴)</span>'
+        : (bMoon3.warningActive ? '<span class="vt-goal-pill vt-castle-warn">🌕 적월 임박</span>' : '');
+      var nosfLabel = state.nosferatuStatus === 'ACTIVE'
+        ? '<span class="vt-goal-pill vt-castle-danger">🦇 노스페라투 출현</span>'
+        : (state.nosferatuStatus === 'SLAIN'
+          ? '<span class="vt-goal-pill">👑 진조 토벌됨</span>'
+          : '<span class="vt-goal-pill">🦇 진조 T60</span>');
+      var thrallCnt = 0;
+      if (Array.isArray(state.monsters)) {
+        for (var tm = 0; tm < state.monsters.length; tm++) {
+          if (state.monsters[tm] && state.monsters[tm].alive !== false && state.monsters[tm].hp > 0 && state.monsters[tm].category === 'THRALL') thrallCnt++;
+        }
+      }
+      barEl.className = 'victory-tracker-bar ' + (outMist || bMoon3.active ? 'vt-mode-critical' : 'vt-mode-castle');
+      barEl.innerHTML =
+        '<div class="vt-calm-grid vt-castle-row">' +
+          '<span class="vt-goal-pill">🏰 생존 <strong>' + aliveC + '/' + totalC + '</strong></span>' +
+          mistPill +
+          moonPill +
+          nosfLabel +
+          (thrallCnt > 0 ? '<span class="vt-goal-pill">👻 권속 <strong>' + thrallCnt + '</strong></span>' : '') +
+        '</div>';
+      return;
+    }
+
     var alerts = typeof T.getVictoryImminenceAlerts === 'function' ? T.getVictoryImminenceAlerts(state) : [];
     maybeShowVictoryPopup(alerts, state, T);
     if (alerts.length > 0) {
@@ -2654,9 +2837,9 @@
 
     var lvl = T.clamp(player.level, 1, 12);
     var xp = T.safeInt(player.xp, 0);
-    var curBaseXp = state.mode === 'ABYSS_DUNGEON' ? 0 : (T.PROGRESSION.xpThresholds[lvl - 1] || 0);
-    var nextXp = state.mode === 'ABYSS_DUNGEON' ? Math.max(1, T.safeInt(player.xpToNext, 35)) : T.getNextLevelXpThreshold(lvl);
-    var maxLvl = state.mode === 'ABYSS_DUNGEON' ? 12 : 10;
+    var curBaseXp = (state.mode === 'ABYSS_DUNGEON' || state.mode === 'CASTLE_NOSFERATU') ? 0 : (T.PROGRESSION.xpThresholds[lvl - 1] || 0);
+    var nextXp = (state.mode === 'ABYSS_DUNGEON' || state.mode === 'CASTLE_NOSFERATU') ? Math.max(1, T.safeInt(player.xpToNext, 45)) : T.getNextLevelXpThreshold(lvl);
+    var maxLvl = (state.mode === 'ABYSS_DUNGEON' || state.mode === 'CASTLE_NOSFERATU') ? 12 : 10;
     var ratio = lvl >= maxLvl ? 100 : Math.max(0, Math.min(100, Math.round(((xp - curBaseXp) / Math.max(1, nextXp - curBaseXp)) * 100)));
 
     var lvlBadge = byId('player-level-badge');
@@ -2671,7 +2854,7 @@
     if (goldEl) goldEl.textContent = '💰 ' + T.safeInt(player.gold, 0) + 'G';
     var potEl = byId('stat-potions');
     if (potEl) {
-      var maxPots = state.mode === 'ABYSS_DUNGEON' ? T.safeInt(player.maxPotions, 5) : 3;
+      var maxPots = state.mode === 'ABYSS_DUNGEON' ? T.safeInt(player.maxPotions, 5) : (state.mode === 'CASTLE_NOSFERATU' ? T.safeInt(player.maxPotions, 4) : 3);
       potEl.textContent = '🧪 물약 ' + T.safeInt(player.potions, 0) + '/' + maxPots;
     }
     var notEl = byId('stat-notoriety');
@@ -2758,6 +2941,21 @@
         pentBar.classList.add('hidden');
         pentBar.classList.remove('pentagon-forged');
         pentBar.innerHTML = '';
+      } else if (state.mode === 'CASTLE_NOSFERATU') {
+        pentBar.classList.remove('hidden');
+        pentBar.classList.toggle('pentagon-forged', Boolean(player.sovereignOfBlood));
+        var cRelics = Array.isArray(player.cursedRelics) ? player.cursedRelics : [];
+        var cHtml = player.sovereignOfBlood ? '<span style="color:#fde047;font-weight:800;">👑 진조의 혈관 각성</span> · ' : '';
+        if (cRelics.length === 0) {
+          cHtml += '<span>저주 성물 슬롯 0/2 (성소·혈족 금고에서 획득)</span>';
+        } else {
+          var namesC = [];
+          for (var cr3 = 0; cr3 < cRelics.length; cr3++) {
+            namesC.push(escapeHtml(cRelics[cr3].name) + ' Lv.' + (cRelics[cr3].level || 1));
+          }
+          cHtml += '<span>🔮 저주 성물 (' + cRelics.length + '/2): <strong>' + namesC.join(' · ') + '</strong></span>';
+        }
+        pentBar.innerHTML = cHtml;
       } else {
         pentBar.classList.remove('hidden');
         var pForged = Boolean(player.pentagonForged || T.heroHasPentagonRelic(player));
@@ -2984,7 +3182,10 @@
     var restBtn = byId('btn-rest');
     if (restBtn) {
       var cell = s.grid && s.grid[player.y] ? s.grid[player.y][player.x] : null;
-      var tMeta = cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0];
+      var CT3 = (s.mode === 'CASTLE_NOSFERATU' && typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
+      var tMeta = (CT3 && cell && CT3.TILE_META && CT3.TILE_META[cell.tileId])
+        ? CT3.TILE_META[cell.tileId]
+        : (cell ? (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]) : T.TILE_METADATA[0]);
       var restHealUi = s.mode === 'ABYSS_DUNGEON' ? (8 + T.safeInt(s.healBonus, 0)) : (T.safeInt(tMeta.restHeal, 2) + 1);
       restBtn.innerHTML = isMob
         ? ('<span>🛡️</span><small>' + (s.mode === 'ABYSS_DUNGEON' ? '방어·휴식' : ('휴식 +' + restHealUi)) + '</small>')
@@ -3227,6 +3428,13 @@
       12: '#ef4444', 13: '#4ade80', 14: '#312042', 15: '#52525b'
     };
 
+    var castleMinimapColors = {
+      0: '#35384a', 1: '#3b2434', 2: '#1c1b24', 3: '#4a4d57',
+      4: '#6e1423', 5: '#6d2134', 6: '#a855f7', 7: '#60a5fa',
+      8: '#e11d48', 9: '#94a3b8', 10: '#8b5cf6', 11: '#f43f5e',
+      12: '#eab308', 13: '#7f1d1d', 14: '#b91c1c', 15: '#451a1a'
+    };
+
     // Base terrain + fog
     for (var y = 0; y < h; y++) {
       var row = state.grid[y];
@@ -3238,13 +3446,20 @@
         var tileId = cell && typeof cell.tileId === 'number' ? cell.tileId : 0;
 
         domCell.className = 'mm-cell';
+        var inMistMm = false;
+        if (state.mode === 'CASTLE_NOSFERATU' && state.bloodMist && state.bloodMist.damagePerTurn > 0) {
+          var dm3 = Math.max(Math.abs(x - (state.bloodMist.centerX || 18)), Math.abs(y - (state.bloodMist.centerY || 18)));
+          inMistMm = dm3 > state.bloodMist.safeRadius;
+        }
         if (fog === T.FOG_STATES.UNEXPLORED) {
-          domCell.style.backgroundColor = '#0d0b16';
+          domCell.style.backgroundColor = inMistMm ? '#2c0a14' : '#0d0b16';
           domCell.style.opacity = '1';
         } else {
           domCell.style.backgroundColor = state.mode === 'ABYSS_DUNGEON'
             ? (abyssMinimapColors[tileId] || '#474c5c')
-            : (MINIMAP_TERRAIN_COLORS[tileId] || '#3c6e37');
+            : (state.mode === 'CASTLE_NOSFERATU'
+              ? (inMistMm ? '#5c1424' : (castleMinimapColors[tileId] || '#35384a'))
+              : (MINIMAP_TERRAIN_COLORS[tileId] || '#3c6e37'));
           domCell.style.opacity = fog === T.FOG_STATES.VISIBLE ? '1' : '0.55';
         }
       }
@@ -3311,10 +3526,14 @@
               }
             }
           }
-        } else if (mon.category === 'HIDDEN_BOSS') {
+        } else if (mon.category === 'HIDDEN_BOSS' || mon.category === 'NOSFERATU_BOSS') {
           var hbDom = uiState.minimapCells[mon.y * w + mon.x];
           hbDom.style.backgroundColor = '#e11d48';
           hbDom.style.opacity = '1';
+        } else if (mon.category === 'THRALL' && mTile && mTile.fog === T.FOG_STATES.VISIBLE) {
+          var thDom = uiState.minimapCells[mon.y * w + mon.x];
+          thDom.style.backgroundColor = '#c084fc';
+          thDom.style.opacity = '1';
         } else if (mTile && mTile.fog === T.FOG_STATES.VISIBLE) {
           var mDom = uiState.minimapCells[mon.y * w + mon.x];
           mDom.style.backgroundColor = mon.category === 'WORLD_BOSS' ? '#ef4444' : '#fb923c';
@@ -3520,7 +3739,10 @@
       statusEl.textContent = aMsg;
       return;
     }
-    var meta = T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0];
+    var CTt = (state.mode === 'CASTLE_NOSFERATU' && typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
+    var meta = (CTt && CTt.TILE_META && CTt.TILE_META[cell.tileId])
+      ? CTt.TILE_META[cell.tileId]
+      : (T.TILE_METADATA[cell.tileId] || T.TILE_METADATA[0]);
     var msg = '📍 (' + player.x + ',' + player.y + ') ' + meta.name + ' · 휴식 +' + meta.restHeal + '❤️';
     if (cell.trace) {
       msg += ' · 👣 ' + cell.trace;
@@ -3872,6 +4094,10 @@
     var modal = byId('hero-select-modal');
     if (!modal) return;
     uiState.selectedDifficulty = getRecommendedDifficulty();
+    var s1Btn = byId('btn-open-stage1');
+    var s3Btn = byId('btn-open-stage3');
+    if (s1Btn) s1Btn.classList.toggle('active', uiState.selectedStage !== 3);
+    if (s3Btn) s3Btn.classList.toggle('active', uiState.selectedStage === 3);
     renderHeroSelectGrid();
     renderDifficultySelector();
     var seedInput = byId('seed-input');
@@ -3888,8 +4114,63 @@
 
   function renderHeroSelectGrid() {
     var T = getTypes();
+    var CT = (typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
     var grid = byId('hero-select-grid');
     if (!T || !grid) return;
+
+    var isStage3 = uiState.selectedStage === 3 && CT && Array.isArray(CT.CASTLE_HEROES);
+    var startBtn = byId('btn-start-expedition');
+    if (startBtn) startBtn.textContent = isStage3 ? '🏰 노스페라투성 출정 (12인 배틀로얄)' : '출정';
+
+    if (isStage3) {
+      var list3 = CT.CASTLE_HEROES;
+      var sel3 = CT.getHeroById(uiState.selectedHeroClassId);
+      if (!sel3 || list3.indexOf(sel3) < 0) {
+        sel3 = list3[0];
+        uiState.selectedHeroClassId = sel3.id;
+      }
+      var html3 = '';
+      for (var c3 = 0; c3 < list3.length; c3++) {
+        var hc = list3[c3];
+        var isSel3 = hc.id === uiState.selectedHeroClassId;
+        var pStyle3 = getEntityPortraitStyle(hc, 64, hc.spriteFrame);
+        var roleName3 = T.COMBAT_ROLE_LABELS[hc.combatRole] || hc.roleLabel;
+        html3 +=
+          '<button type="button" class="hero-pick-card ' + (isSel3 ? 'selected' : '') + '" data-hero-id="' + escapeHtml(hc.id) + '">' +
+            '<div class="hpc-top">' +
+              '<div class="pixel-sprite hpc-portrait" style="' + pStyle3 + '"></div>' +
+              '<div class="hpc-title-box">' +
+                '<div class="hpc-title">' + escapeHtml(hc.title) + (hc.isNewCastleHero ? ' · NEW' : '') + '</div>' +
+                '<div class="hpc-name">' + escapeHtml(hc.name) + '</div>' +
+                '<span class="hpc-role-tag">계통: ' + escapeHtml(roleName3) + '</span> ' +
+                '<span class="hpc-vic-tag vic-focus-domination">🏰 12인 배틀로얄</span>' +
+              '</div>' +
+            '</div>' +
+            '<div class="hpc-stats-bar">' +
+              '<span>⚔️ 공 ' + hc.atk + '</span>' +
+              '<span>🛡️ 방 ' + hc.maxArmor + '</span>' +
+              '<span>❤️ 체 ' + hc.maxHp + '</span>' +
+              '<span>🩸 저주 성물 2슬롯</span>' +
+            '</div>' +
+            '<div class="hpc-power-box">' +
+              '<div class="hpc-power-name">영능: ' + escapeHtml(hc.power.name) + ' <small>(쿨 ' + hc.power.cooldown + '턴)</small></div>' +
+              '<div class="hpc-power-desc">' + escapeHtml(hc.power.desc) + '</div>' +
+            '</div>' +
+          '</button>';
+      }
+      grid.innerHTML = html3;
+      var prev3 = byId('hero-mobile-preview');
+      if (prev3 && sel3) {
+        prev3.innerHTML =
+          '<div class="hmp-head">' +
+            '<div class="pixel-sprite hmp-portrait" style="' + getEntityPortraitStyle(sel3, 52, sel3.spriteFrame) + '"></div>' +
+            '<div class="hmp-title"><div><strong>' + escapeHtml(sel3.fullName) + '</strong></div><div class="hmp-tags"><span class="hpc-role-tag">' + escapeHtml(sel3.roleLabel) + '</span></div></div>' +
+          '</div>' +
+          '<div class="hmp-stats"><span>⚔️공 <b>' + sel3.atk + '</b></span><span>🛡️방 <b>' + sel3.maxArmor + '</b></span><span>❤️체 <b>' + sel3.maxHp + '</b></span></div>' +
+          '<div class="hmp-power"><strong>✨ ' + escapeHtml(sel3.power.name) + ' <small>(쿨 ' + sel3.power.cooldown + '턴)</small></strong><span>' + escapeHtml(sel3.power.desc) + '</span></div>';
+      }
+      return;
+    }
 
     var selectedHero = T.HERO_BY_ID[uiState.selectedHeroClassId] || T.HERO_CLASSES[0];
     var html = '';
@@ -4024,7 +4305,9 @@
     var player = getPlayerHero(state);
     if (!T || !body || !player) return;
 
-    var tileStyle = getAtlasSpriteStyle('tileset_clean', city.tileId || 8, 68);
+    var tileStyle = state.mode === 'CASTLE_NOSFERATU'
+      ? getCastleTileStyle(city.tileId || 8, 68)
+      : getAtlasSpriteStyle('tileset_clean', city.tileId || 8, 68);
     var suzHero = city.suzerainId ? getHeroById(state, city.suzerainId) : null;
     var myFavor = city.favorByHero ? T.clamp(city.favorByHero[player.id], 0, 100) : 0;
 
@@ -4226,8 +4509,8 @@
     var rival = resolveEncounterRival(state, enc);
     if (!player || !rival) return;
 
-    var myStyle = getAtlasSpriteStyle('spritesheet_clean', player.spriteFrame, 68);
-    var rvStyle = getAtlasSpriteStyle('spritesheet_clean', rival.spriteFrame, 68);
+    var myStyle = getEntityPortraitStyle(player, 68, player.spriteFrame);
+    var rvStyle = getEntityPortraitStyle(rival, 68, rival.spriteFrame);
 
     var pCombat = {
       atk: player.atk,
@@ -5042,6 +5325,29 @@
       });
     }
 
+    var openStage1Btn = byId('btn-open-stage1');
+    if (openStage1Btn) {
+      openStage1Btn.addEventListener('click', function () {
+        uiState.selectedStage = 1;
+        if (!getTypes().HERO_BY_ID[uiState.selectedHeroClassId]) uiState.selectedHeroClassId = 'paladin';
+        openStage1Btn.classList.add('active');
+        var s3b = byId('btn-open-stage3');
+        if (s3b) s3b.classList.remove('active');
+        renderHeroSelectGrid();
+      });
+    }
+
+    var openStage3Btn = byId('btn-open-stage3');
+    if (openStage3Btn) {
+      openStage3Btn.addEventListener('click', function () {
+        uiState.selectedStage = 3;
+        uiState.selectedHeroClassId = 'vampire_hunter';
+        openStage3Btn.classList.add('active');
+        if (openStage1Btn) openStage1Btn.classList.remove('active');
+        renderHeroSelectGrid();
+      });
+    }
+
     var openStage2Btn = byId('btn-open-stage2');
     if (openStage2Btn) {
       openStage2Btn.addEventListener('click', function () {
@@ -5410,7 +5716,11 @@
         var seedInput = byId('seed-input');
         var seedVal = seedInput ? seedInput.value : '';
         markPlayedOnceForDifficulty();
-        startNewContinent(uiState.selectedHeroClassId, seedVal);
+        if (uiState.selectedStage === 3) {
+          startNewCastle(uiState.selectedHeroClassId, seedVal);
+        } else {
+          startNewContinent(uiState.selectedHeroClassId, seedVal);
+        }
         maybeShowTutorial('map');
       });
     }

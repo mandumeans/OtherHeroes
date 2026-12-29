@@ -26,7 +26,46 @@
 
   var GAME_MODES = Object.freeze({
     CONTINENT: 'CONTINENT',
-    ABYSS_DUNGEON: 'ABYSS_DUNGEON'
+    ABYSS_DUNGEON: 'ABYSS_DUNGEON',
+    CASTLE_NOSFERATU: 'CASTLE_NOSFERATU'
+  });
+
+  var CASTLE_SPRITE_FRAMES = Object.freeze({
+    VAMPIRE_HUNTER: 0,
+    BLOOD_GARGOYLE: 1,
+    CRIMSON_KNIGHT: 2,
+    BLOOD_THRALL: 3
+  });
+
+  var CASTLE_TILESET_FRAMES = Object.freeze({
+    COURTYARD: 0,
+    ROSE_GARDEN: 1,
+    CASTLE_WALL: 2,
+    ASH_CRYPT: 3,
+    BLOOD_MOAT: 4,
+    CARPET_HALL: 5,
+    CURSED_SHRINE: 6,
+    HOLY_FOUNTAIN: 7,
+    HOUSE_CARMILLA: 8,
+    HOUSE_VLAD: 9,
+    HOUSE_ORLOK: 10,
+    HOUSE_BATHORY: 11,
+    HOUSE_DRACUL: 12,
+    VAMPIRE_DEN: 13,
+    THRONE_HALL: 14,
+    RUINED_HOUSE: 15
+  });
+
+  var STAGE3_CONTRACT = Object.freeze({
+    mode: GAME_MODES.CASTLE_NOSFERATU,
+    mapWidth: 36,
+    mapHeight: 36,
+    maxTurns: 260,
+    totalHeroes: 12,
+    castleTilesetTextureKey: 'castle_tileset',
+    castleTilesetFrames: CASTLE_TILESET_FRAMES,
+    castleSpriteTextureKey: 'castle_sprites',
+    castleSpriteFrames: CASTLE_SPRITE_FRAMES
   });
 
   var ABYSS_SPRITE_FRAMES = Object.freeze({
@@ -2267,6 +2306,9 @@
     GAME_MODES: GAME_MODES,
     ABYSS_SPRITE_FRAMES: ABYSS_SPRITE_FRAMES,
     STAGE2_CONTRACT: STAGE2_CONTRACT,
+    CASTLE_SPRITE_FRAMES: CASTLE_SPRITE_FRAMES,
+    CASTLE_TILESET_FRAMES: CASTLE_TILESET_FRAMES,
+    STAGE3_CONTRACT: STAGE3_CONTRACT,
     WORLD_CONFIG: WORLD_CONFIG,
     FOG_STATES: FOG_STATES,
     DIRECTIONS: DIRECTIONS,

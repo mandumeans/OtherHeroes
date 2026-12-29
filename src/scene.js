@@ -218,9 +218,12 @@
     var fog = getTileFog(state, tx, ty, cell);
     var tileId = getTileId(cell);
     var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
+    var CT = (typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
     var tileMeta = (state.mode === 'ABYSS_DUNGEON' && AT && AT.TILE_META && AT.TILE_META[tileId])
       ? { name: AT.TILE_META[tileId].name, restHeal: 6, passable: AT.TILE_META[tileId].passable }
-      : (T.TILE_METADATA[tileId] || T.TILE_METADATA[0]);
+      : ((state.mode === 'CASTLE_NOSFERATU' && CT && CT.TILE_META && CT.TILE_META[tileId])
+        ? { name: CT.TILE_META[tileId].name, restHeal: CT.TILE_META[tileId].restHeal, passable: CT.TILE_META[tileId].passable }
+        : (T.TILE_METADATA[tileId] || T.TILE_METADATA[0]));
     var player = getPlayerHero(state);
     var worldRelic = getUnclaimedWorldRelicAt(state, tx, ty);
     var rival = getAliveRivalAt(state, tx, ty);
@@ -507,10 +510,50 @@
           return;
         }
 
+        function loadCastleTilesetAndStart() {
+          var cb = (typeof window !== 'undefined' && window.CastleSpriteBundle) ? window.CastleSpriteBundle : null;
+          if (!cb || !cb.tilesetDataUri || scene.textures.exists('castle_tileset')) {
+            scene.scene.start('WorldScene');
+            return;
+          }
+          var ctImg = new Image();
+          ctImg.onload = function () {
+            if (!scene.textures.exists('castle_tileset')) {
+              scene.textures.addSpriteSheet('castle_tileset', ctImg, {
+                frameWidth: cb.tilesetFrameWidth || 64,
+                frameHeight: cb.tilesetFrameHeight || 64
+              });
+            }
+            scene.scene.start('WorldScene');
+          };
+          ctImg.onerror = function () { scene.scene.start('WorldScene'); };
+          ctImg.src = cb.tilesetDataUri;
+        }
+
+        function loadCastleSpritesAndStart() {
+          var cb = (typeof window !== 'undefined' && window.CastleSpriteBundle) ? window.CastleSpriteBundle : null;
+          if (!cb || !cb.dataUri || scene.textures.exists('castle_sprites')) {
+            loadCastleTilesetAndStart();
+            return;
+          }
+          var csImg = new Image();
+          csImg.onload = function () {
+            if (!scene.textures.exists('castle_sprites')) {
+              scene.textures.addSpriteSheet('castle_sprites', csImg, {
+                frameWidth: cb.frameWidth || 96,
+                frameHeight: cb.frameHeight || 96
+              });
+            }
+            loadCastleTilesetAndStart();
+          };
+          csImg.onerror = function () { loadCastleTilesetAndStart(); };
+          csImg.src = cb.dataUri;
+        }
+
         function loadAbyssTilesetAndStart() {
           var ab = (typeof window !== 'undefined' && window.AbyssSpriteBundle) ? window.AbyssSpriteBundle : null;
           if (!ab || !ab.tilesetDataUri || scene.textures.exists('abyss_tileset')) {
-            scene.scene.start('WorldScene');
+            loadCastleSpritesAndStart();
             return;
           }
           var tsImg = new Image();
@@ -521,9 +564,9 @@
                 frameHeight: ab.tileFrameHeight || 64
               });
             }
-            scene.scene.start('WorldScene');
+            loadCastleSpritesAndStart();
           };
-          tsImg.onerror = function () { scene.scene.start('WorldScene'); };
+          tsImg.onerror = function () { loadCastleSpritesAndStart(); };
           tsImg.src = ab.tilesetDataUri;
         }
 
@@ -654,6 +697,9 @@
       }
 
       resolveEntityTexture(entity, T, fallbackFrame) {
+        if (entity && typeof entity.castleFrame === 'number' && this.textures && this.textures.exists('castle_sprites')) {
+          return { texture: 'castle_sprites', frame: T.clamp(entity.castleFrame, 0, 3), isExt: true };
+        }
         if (entity && typeof entity.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites')) {
           return { texture: 'abyss_sprites', frame: T.clamp(entity.abyssFrame, 0, 3), isExt: true };
         }
@@ -1357,7 +1403,9 @@
             var safeFrame = T.clamp(tileId, 0, 15);
             var desiredTex = (state.mode === 'ABYSS_DUNGEON' && this.textures && this.textures.exists('abyss_tileset'))
               ? 'abyss_tileset'
-              : 'tileset_clean';
+              : ((state.mode === 'CASTLE_NOSFERATU' && this.textures && this.textures.exists('castle_tileset'))
+                ? 'castle_tileset'
+                : 'tileset_clean');
             if (img.texture && img.texture.key !== desiredTex) {
               img.setTexture(desiredTex, safeFrame);
             } else {
@@ -1366,15 +1414,23 @@
 
             var worldRelicHere = getUnclaimedWorldRelicAt(state, x, y);
             var targetAlpha = 0;
+            var inBloodMist = false;
+            if (state.mode === 'CASTLE_NOSFERATU' && state.bloodMist && state.bloodMist.damagePerTurn > 0) {
+              var bmD = Math.max(Math.abs(x - (state.bloodMist.centerX || 18)), Math.abs(y - (state.bloodMist.centerY || 18)));
+              inBloodMist = bmD > state.bloodMist.safeRadius;
+            }
+            var bmFrenzy = Boolean(state.mode === 'CASTLE_NOSFERATU' && state.bloodMoon && state.bloodMoon.active);
 
             if (fog === T.FOG_STATES.VISIBLE) {
-              img.clearTint();
-              targetAlpha = 0;
+              if (inBloodMist) img.setTint(0x9f2c3c);
+              else if (bmFrenzy) img.setTint(0xe8a0a8);
+              else img.clearTint();
+              targetAlpha = inBloodMist ? 0.24 : 0;
             } else if (fog === T.FOG_STATES.EXPLORED) {
-              img.setTint(0x6e6a82);
-              targetAlpha = 0.34;
+              img.setTint(inBloodMist ? 0x6b1d2a : 0x6e6a82);
+              targetAlpha = inBloodMist ? 0.48 : 0.34;
             } else {
-              img.setTint(0x171426);
+              img.setTint(inBloodMist ? 0x3b0b16 : 0x171426);
               targetAlpha = worldRelicHere ? 0.52 : 0.94;
             }
 
@@ -1440,7 +1496,7 @@
         var sealed = Boolean(state.centralSanctuarySealed);
         if (this.centralSanctuaryDecor) {
           var sd = this.centralSanctuaryDecor;
-          if (state.mode === 'ABYSS_DUNGEON') {
+          if (state.mode === 'ABYSS_DUNGEON' || state.mode === 'CASTLE_NOSFERATU') {
             sd.container.setVisible(false);
           } else {
             var centerVisible = state.grid && state.grid[17] && state.grid[17][17] && state.grid[17][17].fog >= T.FOG_STATES.EXPLORED;
@@ -1468,6 +1524,7 @@
         // 5d. Stage 2 Abyssal Dungeon Stairs Marker, Telegraph Danger Zones & Active Relic Visual Auras
         this.syncAbyssOverlays(state, T);
         this.syncAbyssHeroAuras(state, player, T);
+        this.syncCastleOverlays(state, T);
 
         // 6. Camera follow & Combat Bump Choreography
         if (player) {
@@ -1520,6 +1577,14 @@
           if (fxSig !== this.lastAnimatedAbyssFxKey) {
             this.lastAnimatedAbyssFxKey = fxSig;
             this.playAbyssFx(state.lastAbyssFx, state, T);
+          }
+        }
+        // Stage 3 Cursed Relic Active Gimmick VFX (Player & Visible AI Rivals!)
+        if (state.mode === 'CASTLE_NOSFERATU' && Array.isArray(state.lastCastleFx) && state.lastCastleFx.length > 0 && !opts.skipCombatAnim) {
+          var cFxSig = state.turn + ':' + state.lastCastleFx.length + ':' + state.lastCastleFx.map(function (f) { return f.kind + (f.x || f.fromX || 0); }).join(',');
+          if (cFxSig !== this.lastAnimatedCastleFxKey) {
+            this.lastAnimatedCastleFxKey = cFxSig;
+            this.playCastleFx(state.lastCastleFx);
           }
         }
 
@@ -2163,7 +2228,7 @@
           var isAbyssMode = state.mode === 'ABYSS_DUNGEON';
           var isAbyssDragon = isAbyssMode && mon.id === 'abyss_dragon_boss';
           var isAbyssGatekeeper = isAbyssMode && Boolean(mon.isGatekeeper);
-          var isBoss = isRaidBoss || isHiddenBoss || isAbyssDragon || isAbyssGatekeeper || mon.category === 'WORLD_BOSS' || mon.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
+          var isBoss = isRaidBoss || isHiddenBoss || isAbyssDragon || isAbyssGatekeeper || mon.category === 'WORLD_BOSS' || mon.category === 'NOSFERATU_BOSS' || mon.spriteFrame === T.SPRITE_FRAMES.MONSTER_DRAGON;
           var isVault = mon.category === 'VAULT_GUARD';
 
           var fwM = isRaidBoss ? Math.max(2, T.safeInt(mon.footprintWidth, 2)) : 1;
@@ -2309,7 +2374,9 @@
             0.98
           );
 
-          if (typeof hero.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites')) {
+          if (typeof hero.castleFrame === 'number' && this.textures && this.textures.exists('castle_sprites')) {
+            hView.sprite.setTexture('castle_sprites', T.clamp(hero.castleFrame, 0, 3));
+          } else if (typeof hero.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites')) {
             hView.sprite.setTexture('abyss_sprites', T.clamp(hero.abyssFrame, 0, 3));
           } else {
             hView.sprite.setTexture('spritesheet_clean', T.clamp(hero.spriteFrame, 0, 15));
@@ -2462,12 +2529,13 @@
 
         var shadow = this.add.ellipse(wx, wy + 12, 36, 12, 0x05040a, 0.52);
         shadow.setDepth(30);
-        var fallenUseAbyss = typeof fallen.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites');
+        var fallenUseCastle = typeof fallen.castleFrame === 'number' && this.textures && this.textures.exists('castle_sprites');
+        var fallenUseAbyss = !fallenUseCastle && typeof fallen.abyssFrame === 'number' && this.textures && this.textures.exists('abyss_sprites');
         var fallenSprite = this.add.image(
           wx,
           wy,
-          fallenUseAbyss ? 'abyss_sprites' : 'spritesheet_clean',
-          fallenUseAbyss ? T.clamp(fallen.abyssFrame, 0, 3) : T.clamp(fallen.spriteFrame, 0, 15)
+          fallenUseCastle ? 'castle_sprites' : (fallenUseAbyss ? 'abyss_sprites' : 'spritesheet_clean'),
+          fallenUseCastle ? T.clamp(fallen.castleFrame, 0, 3) : (fallenUseAbyss ? T.clamp(fallen.abyssFrame, 0, 3) : T.clamp(fallen.spriteFrame, 0, 15))
         );
         fallenSprite.setDisplaySize(56, 56);
         fallenSprite.setOrigin(0.5, 0.66);
@@ -3386,6 +3454,116 @@
         var wy = player.y * TILE_SIZE + TILE_SIZE * 0.5;
         this.abyssHeroAura.container.setPosition(wx, wy);
         this.abyssHeroAura.container.setVisible(true);
+      }
+
+      syncCastleOverlays(state, T) {
+        if (!state || state.mode !== 'CASTLE_NOSFERATU') {
+          if (this.castleSafeZoneGfx) this.castleSafeZoneGfx.setVisible(false);
+          if (Array.isArray(this.castleTelegraphPool)) {
+            for (var ct0 = 0; ct0 < this.castleTelegraphPool.length; ct0++) this.castleTelegraphPool[ct0].setVisible(false);
+          }
+          return;
+        }
+        if (!this.castleSafeZoneGfx) {
+          this.castleSafeZoneGfx = this.add.graphics();
+          this.castleSafeZoneGfx.setDepth(17);
+        }
+        var gfx = this.castleSafeZoneGfx;
+        gfx.clear();
+        gfx.setVisible(true);
+        var bm = state.bloodMist;
+        if (bm && bm.safeRadius < 18) {
+          var cx = bm.centerX || 18;
+          var cy = bm.centerY || 18;
+          var r = bm.safeRadius;
+          var x0 = Math.max(0, cx - r) * TILE_SIZE;
+          var y0 = Math.max(0, cy - r) * TILE_SIZE;
+          var x1 = Math.min(state.width || 36, cx + r + 1) * TILE_SIZE;
+          var y1 = Math.min(state.height || 36, cy + r + 1) * TILE_SIZE;
+          gfx.lineStyle(3.5, 0xe11d48, 0.9);
+          gfx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+        }
+        if (bm && bm.warningActive && bm.nextSafeRadius < bm.safeRadius) {
+          var ncx = bm.centerX || 18;
+          var ncy = bm.centerY || 18;
+          var nr = bm.nextSafeRadius;
+          var nx0 = Math.max(0, ncx - nr) * TILE_SIZE;
+          var ny0 = Math.max(0, ncy - nr) * TILE_SIZE;
+          var nx1 = Math.min(state.width || 36, ncx + nr + 1) * TILE_SIZE;
+          var ny1 = Math.min(state.height || 36, ncy + nr + 1) * TILE_SIZE;
+          gfx.lineStyle(2, 0xfde047, 0.72);
+          gfx.strokeRect(nx0, ny0, nx1 - nx0, ny1 - ny0);
+        }
+
+        // Nosferatu Telegraphs
+        if (!this.castleTelegraphPool) this.castleTelegraphPool = [];
+        var cIdx = 0;
+        var tgs = Array.isArray(state.telegraphs) ? state.telegraphs : [];
+        for (var i = 0; i < tgs.length; i++) {
+          var tg = tgs[i];
+          var tiles = tg && Array.isArray(tg.tiles) ? tg.tiles : [];
+          for (var j = 0; j < tiles.length; j++) {
+            var tp = tiles[j];
+            while (this.castleTelegraphPool.length <= cIdx) {
+              var rc = this.add.rectangle(0, 0, TILE_SIZE - 4, TILE_SIZE - 4, 0xe11d48, 0.34);
+              rc.setStrokeStyle(2, 0xfde047, 0.92);
+              rc.setDepth(18);
+              this.castleTelegraphPool.push(rc);
+            }
+            var node = this.castleTelegraphPool[cIdx++];
+            node.setPosition(tp.x * TILE_SIZE + TILE_SIZE * 0.5, tp.y * TILE_SIZE + TILE_SIZE * 0.5);
+            node.setVisible(true);
+          }
+        }
+        for (var k = cIdx; k < this.castleTelegraphPool.length; k++) {
+          this.castleTelegraphPool[k].setVisible(false);
+        }
+      }
+
+      playCastleFx(fxList) {
+        if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
+        var self = this;
+        for (var i = 0; i < fxList.length; i++) {
+          var fx = fxList[i];
+          if (!fx) continue;
+          var col = typeof fx.color === 'number' ? fx.color : 0xe11d48;
+          var targets = Array.isArray(fx.targets) ? fx.targets : [];
+          if (fx.x !== undefined && fx.y !== undefined && (fx.kind === 'INFERNO' || fx.kind === 'FROST_NOVA' || fx.kind === 'HOLY_GRAIL' || fx.kind === 'ORBIT_BLADES' || fx.kind === 'SHADOW_BLADES')) {
+            var wx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var wy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var ring = self.add.circle(wx, wy, 20, col, 0.28);
+            ring.setStrokeStyle(2.5, col, 0.92);
+            ring.setDepth(37);
+            self.tweens.add({
+              targets: ring,
+              scale: Math.max(2.2, (fx.radius || 1) * 1.9),
+              alpha: 0,
+              duration: 320,
+              ease: 'Quad.easeOut',
+              onComplete: function () { ring.destroy(); }
+            });
+          }
+          for (var t = 0; t < targets.length; t++) {
+            (function (tg, color) {
+              var tx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
+              var ty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
+              var burst = self.add.circle(tx, ty, 12, color, 0.52);
+              burst.setStrokeStyle(2, 0xffffff, 0.9);
+              burst.setDepth(38);
+              self.tweens.add({
+                targets: burst,
+                scale: 2.1,
+                alpha: 0,
+                duration: 240,
+                ease: 'Quad.easeOut',
+                onComplete: function () { burst.destroy(); }
+              });
+              if (tg.dmg) {
+                self.spawnFloatingText(tx, ty - 16, '-' + tg.dmg, '#fde047', 0);
+              }
+            })(targets[t], col);
+          }
+        }
       }
 
       playAbyssFx(fxList, state, T) {

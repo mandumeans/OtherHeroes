@@ -5183,10 +5183,14 @@ body.blood-moon-active::after {
 
 
 /* Stage 2 Abyssal Dungeon Modal & Stage Selector */
-.stage-select-bar { display: inline-flex; gap: 6px; background: rgba(15, 23, 42, 0.85); padding: 4px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.25); }
-.stage-btn { background: transparent; color: #cbd5e1; border: 1px solid transparent; border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.stage-select-bar { display: inline-flex; flex-wrap: wrap; gap: 6px; background: rgba(15, 23, 42, 0.85); padding: 4px; border-radius: 6px; border: 1px solid rgba(148, 163, 184, 0.25); }
+.stage-btn { background: transparent; color: #cbd5e1; border: 1px solid transparent; border-radius: 4px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .stage-btn.active { background: rgba(234, 179, 8, 0.22); color: #fde047; border-color: rgba(234, 179, 8, 0.55); }
+.stage-btn[data-stage="3"].active { background: rgba(190, 18, 60, 0.28); color: #fda4af; border-color: rgba(244, 63, 94, 0.65); }
 .stage-btn.locked { opacity: 0.55; }
+.vt-mode-castle { border-color: rgba(190, 18, 60, 0.55); background: linear-gradient(90deg, rgba(69, 10, 20, 0.72), rgba(22, 16, 32, 0.92)); }
+.vt-castle-danger { border-color: rgba(244, 63, 94, 0.85) !important; background: rgba(159, 18, 57, 0.45) !important; color: #fecdd3 !important; font-weight: 800; }
+.vt-castle-warn { border-color: rgba(250, 204, 21, 0.75) !important; background: rgba(113, 63, 18, 0.35) !important; color: #fef08a !important; }
 .abyss-modal-card {
   max-width: 880px;
   width: min(96vw, 880px);
