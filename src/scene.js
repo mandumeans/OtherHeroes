@@ -379,6 +379,9 @@
     if (state && state.mode === 'ABYSS_DUNGEON') {
       return tileId !== 0 && tileId !== 1 && tileId !== 5;
     }
+    if (state && state.mode === 'CASTLE_NOSFERATU') {
+      return tileId !== 2 && tileId !== 4;
+    }
     return T.isTilePassable(tileId);
   }
 

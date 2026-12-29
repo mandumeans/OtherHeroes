@@ -2203,11 +2203,15 @@
       consumedTurn = handleResolveEncounter(state, { choice: payload.choice || action.choice });
     } else if (state.activeEncounter) {
       return state;
-    } else if (action.type === 'MOVE') {
+    } else if (action.type === 'MOVE' || action.type === 'MOVE_OR_BUMP') {
       var rawDx = payload.dx !== undefined ? payload.dx : action.dx;
       var rawDy = payload.dy !== undefined ? payload.dy : action.dy;
       var dx = clamp(safeInt(rawDx, 0), -1, 1);
       var dy = clamp(safeInt(rawDy, 0), -1, 1);
+      if (dx === 0 && dy === 0 && typeof action.targetX === 'number' && typeof action.targetY === 'number') {
+        dx = clamp(action.targetX - player.x, -1, 1);
+        dy = clamp(action.targetY - player.y, -1, 1);
+      }
       var nx = player.x + dx;
       var ny = player.y + dy;
       if ((dx !== 0 || dy !== 0) && inBounds(nx, ny) && isPassable(state.grid, nx, ny)) {
@@ -2255,6 +2259,21 @@
     } else if (action.type === 'DASH_PURSUIT') {
       var dtx = payload.x !== undefined ? payload.x : action.targetX;
       var dty = payload.y !== undefined ? payload.y : action.targetY;
+      var ddx = payload.dx !== undefined ? payload.dx : action.dx;
+      var ddy = payload.dy !== undefined ? payload.dy : action.dy;
+      if (player.dashCooldown <= 0 && typeof dtx !== 'number' && (ddx || ddy)) {
+        var stepDx = clamp(safeInt(ddx, 0), -1, 1);
+        var stepDy = clamp(safeInt(ddy, 0), -1, 1);
+        for (var ds = 2; ds >= 1; ds--) {
+          var candX = player.x + stepDx * ds;
+          var candY = player.y + stepDy * ds;
+          if (inBounds(candX, candY) && isPassable(state.grid, candX, candY) && !getHeroAt(state, candX, candY, player.id) && !getMonsterAt(state, candX, candY)) {
+            dtx = candX;
+            dty = candY;
+            break;
+          }
+        }
+      }
       if (player.dashCooldown <= 0 && typeof dtx === 'number' && typeof dty === 'number') {
         var tx = safeInt(dtx, player.x);
         var ty = safeInt(dty, player.y);

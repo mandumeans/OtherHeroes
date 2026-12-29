@@ -104,8 +104,23 @@ function readPngHeader(buf) {
   }
   assert.ok(passableCount > 600, 'Castle must have ample navigable area');
 
-  // Verify Vampire Hunter Hero Power (Silver Bolt) & Noble House Interaction
-  const afterPower = CE.dispatch(st, { type: 'USE_HERO_POWER' });
+  // Verify real UI Action Contract (`Types.ACTIONS.MOVE_OR_BUMP`, `DASH_PURSUIT`, `USE_HERO_POWER`)
+  const p0 = st.heroes[0];
+  let movedSt = null;
+  for (const [mdx, mdy] of dirs) {
+    const candX = p0.x + mdx;
+    const candY = p0.y + mdy;
+    const meta = CT.TILE_META[st.grid[candY][candX].tileId];
+    if (meta && meta.passable) {
+      movedSt = CE.dispatch(st, { type: Types.ACTIONS.MOVE_OR_BUMP, dx: mdx, dy: mdy, targetX: candX, targetY: candY });
+      assert.strictEqual(movedSt.turn, st.turn + 1, 'MOVE_OR_BUMP must advance turn');
+      assert.ok(movedSt.heroes[0].x !== p0.x || movedSt.heroes[0].y !== p0.y || movedSt.lastCombatResult, 'MOVE_OR_BUMP must move player or clash');
+      break;
+    }
+  }
+  assert.ok(movedSt, 'Player must have at least one passable adjacent tile for MOVE_OR_BUMP');
+
+  const afterPower = CE.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER });
   assert.strictEqual(afterPower.heroes[0].powerCooldown, 2, 'Power cooldown must tick after turn');
 
   // Verify Blood Moon timing helper
