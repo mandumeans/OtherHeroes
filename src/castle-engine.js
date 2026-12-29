@@ -1010,12 +1010,31 @@
     }
   }
 
+  function findFreeNearbyTile(state, cx, cy) {
+    for (var rad = 0; rad <= 4; rad++) {
+      for (var dy = -rad; dy <= rad; dy++) {
+        for (var dx = -rad; dx <= rad; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+          var nx = cx + dx;
+          var ny = cy + dy;
+          if (!isPassable(state.grid, nx, ny)) continue;
+          if (getHeroAt(state, nx, ny, null) || getMonsterAt(state, nx, ny)) continue;
+          return { x: nx, y: ny };
+        }
+      }
+    }
+    return null;
+  }
+
   function spawnBloodThrallFromHero(state, fallenHero) {
     if (!fallenHero || fallenHero.isPlayer) return;
     var chance = (state.bloodMoon && state.bloodMoon.active)
       ? CT.BLOOD_MOON_CONFIG.bloodMoonThrallChance
       : CT.BLOOD_MOON_CONFIG.normalThrallChance;
     if (rngNext(state) > chance) return;
+
+    var spawnPos = findFreeNearbyTile(state, fallenHero.x, fallenHero.y);
+    if (!spawnPos) return;
 
     var thrallHp = Math.max(24, Math.round(fallenHero.maxHp * 0.8));
     var thrallAtk = Math.max(9, Math.round(fallenHero.atk * 0.85));
@@ -1029,8 +1048,8 @@
       category: 'THRALL',
       isVampire: true,
       isBoss: false,
-      x: fallenHero.x,
-      y: fallenHero.y,
+      x: spawnPos.x,
+      y: spawnPos.y,
       atk: thrallAtk,
       hp: thrallHp,
       maxHp: thrallHp,
@@ -1612,7 +1631,14 @@
 
     if (!player || !player.alive || !rival || !rival.alive) return true;
 
-    if (choice === 'DUEL') {
+    if (choice === 'POWER_DUEL') {
+      if (player.powerCooldown <= 0) {
+        executeHeroPower(state, player, { x: rival.x, y: rival.y });
+      }
+      if (player.alive && rival.alive) {
+        resolveClashHeroVsHero(state, player, rival);
+      }
+    } else if (choice === 'DUEL') {
       resolveClashHeroVsHero(state, player, rival);
     } else if (choice === 'TRUCE') {
       player.truceTurnsByHero[rival.id] = 12;
@@ -2000,7 +2026,9 @@
       state.nosferatuStatus = 'WARNING';
       pushBroadcast(state, 'HIDDEN_BOSS', '🦇🩸 [진조 강림 예고!] ' + (nCfg.spawnTurn - state.turn) + '턴 후 중앙 알현실에 『' + nCfg.name + '』이 깨어납니다! (토벌 시 최강 버프 각성)');
     } else if ((state.nosferatuStatus === 'DORMANT' || state.nosferatuStatus === 'WARNING') && state.turn >= nCfg.spawnTurn) {
+      var nSpot = findFreeNearbyTile(state, CX, CY) || { x: CX, y: CY };
       state.nosferatuStatus = 'ACTIVE';
+      state.nosferatuPos = { x: nSpot.x, y: nSpot.y };
       var diffN = CT.DIFFICULTY_CONFIGS[state.difficulty] || CT.DIFFICULTY_CONFIGS.NORMAL;
       state.monsters.push({
         id: nCfg.id,
@@ -2009,8 +2037,8 @@
         category: 'NOSFERATU_BOSS',
         isVampire: true,
         isBoss: true,
-        x: CX,
-        y: CY,
+        x: nSpot.x,
+        y: nSpot.y,
         atk: Math.round(nCfg.atk * diffN.bossStatScale),
         hp: Math.round(nCfg.maxHp * diffN.bossStatScale),
         maxHp: Math.round(nCfg.maxHp * diffN.bossStatScale),
