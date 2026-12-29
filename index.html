@@ -14,7 +14,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2314121d'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='34' font-family='serif' font-weight='bold' fill='%23eab308'%3EOH%3C/text%3E%3C/svg%3E">
   <title>그 외의 영웅들 — 대륙 연대기</title>
-  <link rel="stylesheet" href="style.css?v=20261229r1">
+  <link rel="stylesheet" href="style.css?v=20261229r2">
 </head>
 <body>
   <main class="app-shell">
@@ -122,7 +122,7 @@
   <div id="coalition-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="연합 밀서"><section class="modal-card coalition-modal-card"><header class="modal-header"><div><p class="eyebrow">외교 전서</p><h2>연합 밀서</h2></div></header><div id="coalition-modal-body" class="modal-body coalition-modal-layout"></div></section></div>
   <div id="ending-modal" class="modal-backdrop ending-backdrop hidden" role="dialog" aria-modal="true" aria-label="사후 대륙 연대기"><section id="ending-modal-card" class="modal-card ending-card"><header class="modal-header"><div><p class="eyebrow">연대기</p><h2>대륙 결산</h2></div></header><div id="ending-modal-body" class="modal-body"><div class="aftermath-timeline" id="aftermath-timeline"></div><button id="btn-reveal-all-chronicle" class="tiny-link-btn hidden" type="button">모두 펼치기</button></div><footer class="modal-actions ending-footer"><button id="btn-ending-continue-play" class="secondary-button hidden" type="button">한 턴 더</button><button id="btn-ending-new-continent" class="primary-button" type="button">새 대륙 시작</button></footer></section></div>
   <div id="achievements-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="위업 및 코스메틱"><section class="modal-card achievements-modal-card"><header class="modal-header"><div><p class="eyebrow">Phase 1 · v1.5</p><h2>🏆 위업 · 코스메틱</h2></div><button id="btn-close-achievements" class="close-button" type="button" aria-label="닫기">×</button></header><div class="ach-tabs" role="tablist"><button type="button" class="ach-tab-btn active" data-ach-tab="list">도전과제 <b id="ach-progress-pill" class="tab-mini-badge">0/20</b></button><button type="button" class="ach-tab-btn" data-ach-tab="cosmetics">코스메틱 장착</button></div><div id="achievements-modal-body" class="modal-body ach-modal-body"></div></section></div>
-  <div id="abyss-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Stage 2 심연의 미궁"><section class="modal-card abyss-modal-card"><header class="modal-header"><div><p class="eyebrow">Stage 2 · 단신 하드코어 던전 크롤</p><h2 id="abyss-modal-title">🕳️ 심연의 미궁</h2></div><button id="btn-close-abyss" class="close-button" type="button" aria-label="닫기">×</button></header><div id="abyss-modal-body" class="modal-body ach-modal-body"></div></section></div>
+  <div id="abyss-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Stage 2 심연의 미궁"><section class="modal-card abyss-modal-card"><header class="modal-header"><div><p id="abyss-modal-eyebrow" class="eyebrow">Stage 2 · 심연의 미궁</p><h2 id="abyss-modal-title">심연의 미궁</h2></div><button id="btn-close-abyss" class="close-button" type="button" aria-label="닫기">×</button></header><div id="abyss-modal-body" class="modal-body ach-modal-body"></div></section></div>
   <aside id="chronicle-drawer" class="chronicle-drawer hidden" aria-label="대륙 연대기"><header class="drawer-header"><h2>대륙 연대기</h2><div style="display:flex;gap:6px;align-items:center;"><button id="btn-download-playlog" class="text-button" type="button" title="플레이 로그 파일 다운로드">📥 로그 저장</button><button id="btn-close-drawer" class="close-button" type="button" aria-label="닫기">×</button></div></header><div id="chronicle-filter-bar" class="chronicle-filter-bar"><button type="button" class="active" data-log-filter="ALL">전체</button><button type="button" data-log-filter="RELIC">영물·위업</button><button type="button" data-log-filter="DIPLOMACY">외교</button><button type="button" data-log-filter="COMBAT">전투</button></div><div id="chronicle-log-list" class="chronicle-log-list"></div></aside>
 
   <div id="tutorial-overlay" class="tutorial-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
@@ -151,6 +151,6 @@
   <script src="src/abyss-engine.js?v=20261229r1"></script>
   <script src="src/logger.js?v=20261224r2"></script>
   <script src="src/scene.js?v=20261229r1"></script>
-  <script src="src/ui.js?v=20261229r1"></script>
+  <script src="src/ui.js?v=20261229r2"></script>
 </body>
 </html>
