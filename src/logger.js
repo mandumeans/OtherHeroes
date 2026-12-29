@@ -73,6 +73,7 @@
       potions: hero.potions,
       gears: Array.isArray(hero.equipments) ? hero.equipments.length : 0,
       relics: Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0,
+      cursedRelics: Array.isArray(hero.cursedRelics) ? hero.cursedRelics.map(function (r) { return r.id + ':L' + (r.level || 1); }) : undefined,
       cd: hero.powerCooldown,
       alive: hero.alive
     };
@@ -84,6 +85,7 @@
       : null;
     session = {
       version: '1.0.0',
+      mode: state ? (state.mode || 'CONTINENT') : 'CONTINENT',
       startedAt: nowIso(),
       seed: state ? state.seed : null,
       difficulty: state ? (state.difficulty || 'NORMAL') : 'NORMAL',
@@ -94,6 +96,7 @@
     pushEntry({
       t: nowIso(),
       type: 'SESSION_START',
+      mode: session.mode,
       turn: state ? state.turn : 1,
       seed: session.seed,
       difficulty: session.difficulty,
@@ -118,6 +121,7 @@
     var entry = {
       t: nowIso(),
       type: 'ACTION',
+      mode: nextState.mode || 'CONTINENT',
       turn: nextState.turn,
       status: nextState.status,
       action: action ? {
@@ -130,6 +134,16 @@
       stopReason: nextState.autoExploreStopReason || undefined,
       player: snapshotPlayer(nextPlayer)
     };
+
+    if (nextState.mode === 'CASTLE_NOSFERATU') {
+      entry.castle = {
+        alive: nextState.aliveCount,
+        mistPhase: nextState.bloodMist ? nextState.bloodMist.phase : 0,
+        mistR: nextState.bloodMist ? nextState.bloodMist.safeRadius : 18,
+        bloodMoon: Boolean(nextState.bloodMoon && nextState.bloodMoon.active),
+        fxCount: Array.isArray(nextState.lastCastleFx) ? nextState.lastCastleFx.length : 0
+      };
+    }
 
     if (nextState.lastCombatResult && nextState.lastCombatResult !== (prevState && prevState.lastCombatResult)) {
       var cr = nextState.lastCombatResult;

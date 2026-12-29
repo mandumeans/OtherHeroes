@@ -123,6 +123,13 @@ function readPngHeader(buf) {
   const afterPower = CE.dispatch(st, { type: Types.ACTIONS.USE_HERO_POWER });
   assert.strictEqual(afterPower.heroes[0].powerCooldown, 2, 'Power cooldown must tick after turn');
 
+  // Verify stale lastCombatResult is cleared on non-combat turns (prevents phantom combat lunge on move!)
+  const withFakeCombat = Object.assign({}, movedSt, { lastCombatResult: { turn: 1, attackerId: 'fake', defenderId: 'fake2' } });
+  const afterRest = CE.dispatch(withFakeCombat, { type: Types.ACTIONS.REST });
+  if (!afterRest.lastCombatResult || afterRest.lastCombatResult.attackerId === 'fake') {
+    assert.strictEqual(afterRest.lastCombatResult, null, 'Stale lastCombatResult must be cleared on next turn');
+  }
+
   // Verify Blood Moon timing helper
   assert.strictEqual(CT.isBloodMoonActive(24), false);
   assert.strictEqual(CT.isBloodMoonActive(25), true);

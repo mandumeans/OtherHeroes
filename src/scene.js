@@ -3561,8 +3561,8 @@
                 ease: 'Quad.easeOut',
                 onComplete: function () { burst.destroy(); }
               });
-              if (tg.dmg) {
-                self.spawnFloatingText(tx, ty - 16, '-' + tg.dmg, '#fde047', 0);
+              if (tg.label || tg.dmg) {
+                self.spawnFloatingText(tx, ty - 16, tg.label || ('-' + tg.dmg), tg.label ? '#fda4af' : '#fde047', 0);
               }
             })(targets[t], col);
           }

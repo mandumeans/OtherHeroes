@@ -768,12 +768,15 @@
     return entry;
   }
 
-  function applyDirectGimmickDamage(state, attacker, target, rawDmg, isHeroTarget) {
+  function applyDirectGimmickDamage(state, attacker, target, rawDmg, isHeroTarget, gimmickName) {
     var mult = attacker.sovereignOfBlood ? CT.NOSFERATU_BOSS_CONFIG.supremeBuff.gimmickDamageMult : 1.0;
     var dmg = Math.max(1, Math.round(rawDmg * mult));
     if (isHeroTarget) {
       if (!target.alive) return 0;
       target.hp = Math.max(0, target.hp - dmg);
+      if (target.isPlayer) {
+        pushBroadcast(state, 'COMBAT', '⚡ ' + attacker.fullName + '의 저주 성물(' + (gimmickName || '기믹') + ')에 ' + dmg + ' 관통 피해를 입었습니다!');
+      }
       if (target.hp <= 0) {
         handleHeroElimination(state, target, attacker, '저주 성물 일격');
       }
@@ -824,22 +827,28 @@
           var cx = primaryTarget.x;
           var cy = primaryTarget.y;
           var hits = [];
+          var hitPlayerInf = false;
           var all = collectNearbyHostiles(state, { id: hero.id, x: cx, y: cy, truceTurnsByHero: hero.truceTurnsByHero }, spec.radius, 6);
           for (var a = 0; a < all.length; a++) {
-            var dInf = applyDirectGimmickDamage(state, hero, all[a].entity, spec.damage, all[a].isHero);
-            if (dInf > 0) hits.push({ x: all[a].entity.x, y: all[a].entity.y, dmg: dInf });
+            var dInf = applyDirectGimmickDamage(state, hero, all[a].entity, spec.damage, all[a].isHero, tpl.name);
+            if (dInf > 0) {
+              if (all[a].isHero && all[a].entity.isPlayer) hitPlayerInf = true;
+              hits.push({ x: all[a].entity.x, y: all[a].entity.y, dmg: dInf, label: (all[a].isHero && all[a].entity.isPlayer) ? ('🔥 성물 -' + dInf) : ('-' + dInf) });
+            }
           }
-          if (vis && hits.length > 0) {
+          if ((vis || hitPlayerInf) && hits.length > 0) {
             pushFx(state, { kind: 'INFERNO', fromX: hero.x, fromY: hero.y, x: cx, y: cy, targets: hits, color: tpl.auraColor });
           }
         } else if (tpl.gimmick === 'VAMP_BATS') {
           var bTargets = collectNearbyHostiles(state, hero, spec.range, spec.targets);
           var bHits = [];
+          var hitPlayerBat = false;
           var totalHeal = 0;
           for (var b = 0; b < bTargets.length; b++) {
-            var db = applyDirectGimmickDamage(state, hero, bTargets[b].entity, spec.damage, bTargets[b].isHero);
+            var db = applyDirectGimmickDamage(state, hero, bTargets[b].entity, spec.damage, bTargets[b].isHero, tpl.name);
             if (db > 0) {
-              bHits.push({ x: bTargets[b].entity.x, y: bTargets[b].entity.y, dmg: db });
+              if (bTargets[b].isHero && bTargets[b].entity.isPlayer) hitPlayerBat = true;
+              bHits.push({ x: bTargets[b].entity.x, y: bTargets[b].entity.y, dmg: db, label: (bTargets[b].isHero && bTargets[b].entity.isPlayer) ? ('🦇 박쥐 -' + db) : ('-' + db) });
               totalHeal += spec.heal;
             }
           }
@@ -847,17 +856,21 @@
             var effH = computeEffectiveStats(state, hero);
             hero.hp = Math.min(effH.maxHp, hero.hp + totalHeal);
           }
-          if (vis && bHits.length > 0) {
+          if ((vis || hitPlayerBat) && bHits.length > 0) {
             pushFx(state, { kind: 'VAMP_BATS', fromX: hero.x, fromY: hero.y, targets: bHits, heal: totalHeal, color: tpl.auraColor });
           }
         } else if (tpl.gimmick === 'VOID_CHAIN') {
           var vTargets = collectNearbyHostiles(state, hero, spec.range, spec.targets);
           var vHits = [];
+          var hitPlayerVoid = false;
           for (var v = 0; v < vTargets.length; v++) {
-            var dv = applyDirectGimmickDamage(state, hero, vTargets[v].entity, spec.damage, vTargets[v].isHero);
-            if (dv > 0) vHits.push({ x: vTargets[v].entity.x, y: vTargets[v].entity.y, dmg: dv });
+            var dv = applyDirectGimmickDamage(state, hero, vTargets[v].entity, spec.damage, vTargets[v].isHero, tpl.name);
+            if (dv > 0) {
+              if (vTargets[v].isHero && vTargets[v].entity.isPlayer) hitPlayerVoid = true;
+              vHits.push({ x: vTargets[v].entity.x, y: vTargets[v].entity.y, dmg: dv, label: (vTargets[v].isHero && vTargets[v].entity.isPlayer) ? ('⚡ 공허 -' + dv) : ('-' + dv) });
+            }
           }
-          if (vis && vHits.length > 0) {
+          if ((vis || hitPlayerVoid) && vHits.length > 0) {
             pushFx(state, { kind: 'VOID_CHAIN', fromX: hero.x, fromY: hero.y, targets: vHits, color: tpl.auraColor });
           }
         }
@@ -865,11 +878,15 @@
         if (tpl.gimmick === 'SHADOW_BLADES') {
           var sTargets = collectNearbyHostiles(state, hero, spec.radius, 4);
           var sHits = [];
+          var hitPlayerSh = false;
           for (var s = 0; s < sTargets.length; s++) {
-            var ds = applyDirectGimmickDamage(state, hero, sTargets[s].entity, spec.damage, sTargets[s].isHero);
-            if (ds > 0) sHits.push({ x: sTargets[s].entity.x, y: sTargets[s].entity.y, dmg: ds });
+            var ds = applyDirectGimmickDamage(state, hero, sTargets[s].entity, spec.damage, sTargets[s].isHero, tpl.name);
+            if (ds > 0) {
+              if (sTargets[s].isHero && sTargets[s].entity.isPlayer) hitPlayerSh = true;
+              sHits.push({ x: sTargets[s].entity.x, y: sTargets[s].entity.y, dmg: ds, label: (sTargets[s].isHero && sTargets[s].entity.isPlayer) ? ('⚔ 분신 -' + ds) : ('-' + ds) });
+            }
           }
-          if (vis && sHits.length > 0) {
+          if ((vis || hitPlayerSh) && sHits.length > 0) {
             pushFx(state, { kind: 'SHADOW_BLADES', x: hero.x, y: hero.y, radius: spec.radius, targets: sHits, color: tpl.auraColor });
           }
         }
@@ -877,47 +894,63 @@
         if (tpl.gimmick === 'LIGHTNING' && state.turn % spec.interval === 0) {
           var lTargets = collectNearbyHostiles(state, hero, spec.range, spec.targets);
           var lHits = [];
+          var hitPlayerLt = false;
           for (var l = 0; l < lTargets.length; l++) {
-            var dl = applyDirectGimmickDamage(state, hero, lTargets[l].entity, spec.damage, lTargets[l].isHero);
-            if (dl > 0) lHits.push({ x: lTargets[l].entity.x, y: lTargets[l].entity.y, dmg: dl });
+            var dl = applyDirectGimmickDamage(state, hero, lTargets[l].entity, spec.damage, lTargets[l].isHero, tpl.name);
+            if (dl > 0) {
+              if (lTargets[l].isHero && lTargets[l].entity.isPlayer) hitPlayerLt = true;
+              lHits.push({ x: lTargets[l].entity.x, y: lTargets[l].entity.y, dmg: dl, label: (lTargets[l].isHero && lTargets[l].entity.isPlayer) ? ('⚡ 낙뢰 -' + dl) : ('-' + dl) });
+            }
           }
-          if (vis && lHits.length > 0) {
+          if ((vis || hitPlayerLt) && lHits.length > 0) {
             pushFx(state, { kind: 'LIGHTNING', fromX: hero.x, fromY: hero.y, targets: lHits, color: tpl.auraColor });
           }
         } else if (tpl.gimmick === 'ORBIT_BLADES') {
           var oTargets = collectNearbyHostiles(state, hero, spec.radius, 6);
           var oHits = [];
+          var hitPlayerOb = false;
           for (var o = 0; o < oTargets.length; o++) {
-            var dob = applyDirectGimmickDamage(state, hero, oTargets[o].entity, spec.damage, oTargets[o].isHero);
-            if (dob > 0) oHits.push({ x: oTargets[o].entity.x, y: oTargets[o].entity.y, dmg: dob });
+            var dob = applyDirectGimmickDamage(state, hero, oTargets[o].entity, spec.damage, oTargets[o].isHero, tpl.name);
+            if (dob > 0) {
+              if (oTargets[o].isHero && oTargets[o].entity.isPlayer) hitPlayerOb = true;
+              oHits.push({ x: oTargets[o].entity.x, y: oTargets[o].entity.y, dmg: dob, label: (oTargets[o].isHero && oTargets[o].entity.isPlayer) ? ('⚔ 성검 -' + dob) : ('-' + dob) });
+            }
           }
-          if (vis && oHits.length > 0) {
+          if ((vis || hitPlayerOb) && oHits.length > 0) {
             pushFx(state, { kind: 'ORBIT_BLADES', x: hero.x, y: hero.y, radius: spec.radius, targets: oHits, color: tpl.auraColor });
           }
         } else if (tpl.gimmick === 'FROST_NOVA' && state.turn % spec.interval === 0) {
           var fTargets = collectNearbyHostiles(state, hero, spec.radius, 6);
           var fHits = [];
+          var hitPlayerFr = false;
           for (var f = 0; f < fTargets.length; f++) {
             var ent = fTargets[f].entity;
             ent.weakenedTurns = Math.max(safeInt(ent.weakenedTurns, 0), 2);
             ent.weakenedAmt = spec.weaken;
-            var df = applyDirectGimmickDamage(state, hero, ent, spec.damage, fTargets[f].isHero);
-            if (df > 0) fHits.push({ x: ent.x, y: ent.y, dmg: df });
+            var df = applyDirectGimmickDamage(state, hero, ent, spec.damage, fTargets[f].isHero, tpl.name);
+            if (df > 0) {
+              if (fTargets[f].isHero && ent.isPlayer) hitPlayerFr = true;
+              fHits.push({ x: ent.x, y: ent.y, dmg: df, label: (fTargets[f].isHero && ent.isPlayer) ? ('❄ 서리 -' + df) : ('-' + df) });
+            }
           }
-          if (vis && fHits.length > 0) {
+          if ((vis || hitPlayerFr) && fHits.length > 0) {
             pushFx(state, { kind: 'FROST_NOVA', x: hero.x, y: hero.y, radius: spec.radius, targets: fHits, color: tpl.auraColor });
           }
         } else if (tpl.gimmick === 'HOLY_GRAIL' && state.turn % spec.interval === 0) {
           var gTargets = collectNearbyHostiles(state, hero, spec.radius, 6);
           var gHits = [];
+          var hitPlayerGr = false;
           for (var g = 0; g < gTargets.length; g++) {
-            var dg = applyDirectGimmickDamage(state, hero, gTargets[g].entity, spec.damage, gTargets[g].isHero);
-            if (dg > 0) gHits.push({ x: gTargets[g].entity.x, y: gTargets[g].entity.y, dmg: dg });
+            var dg = applyDirectGimmickDamage(state, hero, gTargets[g].entity, spec.damage, gTargets[g].isHero, tpl.name);
+            if (dg > 0) {
+              if (gTargets[g].isHero && gTargets[g].entity.isPlayer) hitPlayerGr = true;
+              gHits.push({ x: gTargets[g].entity.x, y: gTargets[g].entity.y, dmg: dg, label: (gTargets[g].isHero && gTargets[g].entity.isPlayer) ? ('✨ 성광 -' + dg) : ('-' + dg) });
+            }
           }
           var effG = computeEffectiveStats(state, hero);
           hero.hp = Math.min(effG.maxHp, hero.hp + spec.heal);
           hero.armor = Math.min(effG.maxArmor, hero.armor + spec.armorGain);
-          if (vis) {
+          if (vis || hitPlayerGr) {
             pushFx(state, { kind: 'HOLY_GRAIL', x: hero.x, y: hero.y, radius: spec.radius, targets: gHits, heal: spec.heal, color: tpl.auraColor });
           }
         }
@@ -1196,8 +1229,16 @@
         defenderName: mon.name,
         defenderX: mon.x,
         defenderY: mon.y,
+        attackerStrike: { hpDamage: hit1.hpDamage, armorDamage: hit1.armorDamage, blockedByShield: hit1.shieldBroken },
+        defenderStrike: { hpDamage: hit2.hpDamage, armorDamage: hit2.armorDamage, blockedByShield: hit2.shieldBroken },
+        attackerHpLost: hit2.hpDamage,
+        defenderHpLost: hit1.hpDamage,
         damageToDefender: hit1.hpDamage,
         damageToAttacker: hit2.hpDamage,
+        attackerAfter: { hp: hero.hp, armor: hero.armor },
+        defenderAfter: { hp: mon.hp, armor: mon.armor },
+        defenderDied: mon.hp <= 0,
+        attackerDied: hero.hp <= 0,
         defenderSlain: mon.hp <= 0,
         attackerSlain: hero.hp <= 0
       };
@@ -1212,6 +1253,63 @@
         hero.x = mx;
         hero.y = my;
       }
+    }
+    if (hero.hp <= 0 && hero.alive) {
+      handleHeroElimination(state, hero, null, mon.name);
+    }
+  }
+
+  function resolveMonsterAttackHero(state, mon, hero) {
+    if (!mon || mon.alive === false || mon.hp <= 0 || !hero || !hero.alive) return;
+    var hEff = computeEffectiveStats(state, hero);
+    var mAtk = safeInt(mon.atk, 6) + ((state.bloodMoon && state.bloodMoon.active) ? CT.BLOOD_MOON_CONFIG.monsterAtkBonus : 0);
+    if (mon.weakenedTurns > 0) mAtk = Math.max(2, mAtk - safeInt(mon.weakenedAmt, 2));
+    var mKws = Array.isArray(mon.keywords) ? mon.keywords : [];
+
+    // Monster strikes hero first
+    var hitM = resolveSingleStrike(state, { atk: mAtk, keywords: mKws }, hero, safeInt(hero.armor, 0), hEff.keywords, 0);
+    if (mKws.indexOf('LIFESTEAL') >= 0 && hitM.hpDamage > 0) {
+      mon.hp = Math.min(mon.maxHp, mon.hp + Math.max(2, Math.floor(hitM.hpDamage * 0.45)));
+    }
+
+    // Hero counter-strikes if alive (WITHOUT teleporting onto monster tile!)
+    var hitH = { hpDamage: 0, armorDamage: 0, shieldBroken: false };
+    if (hero.hp > 0) {
+      hitH = resolveSingleStrike(state, hEff, mon, safeInt(mon.armor, 0), mKws, 0);
+      if (hEff.keywords.indexOf('LIFESTEAL') >= 0 && hitH.hpDamage > 0) {
+        var lsHeal = Math.max(2, Math.floor(hitH.hpDamage * 0.4)) + ((state.bloodMoon && state.bloodMoon.active) ? CT.BLOOD_MOON_CONFIG.lifestealBonus : 0);
+        hero.hp = Math.min(hEff.maxHp, hero.hp + lsHeal);
+      }
+    }
+
+    if (hero.isPlayer || isCellVisibleToPlayer(state, mon.x, mon.y)) {
+      state.lastCombatResult = {
+        turn: state.turn,
+        attackerId: mon.id,
+        attackerName: mon.name,
+        attackerX: mon.x,
+        attackerY: mon.y,
+        defenderId: hero.id,
+        defenderName: hero.fullName,
+        defenderX: hero.x,
+        defenderY: hero.y,
+        attackerStrike: { hpDamage: hitM.hpDamage, armorDamage: hitM.armorDamage, blockedByShield: hitM.shieldBroken },
+        defenderStrike: { hpDamage: hitH.hpDamage, armorDamage: hitH.armorDamage, blockedByShield: hitH.shieldBroken },
+        attackerHpLost: hitH.hpDamage,
+        defenderHpLost: hitM.hpDamage,
+        damageToDefender: hitM.hpDamage,
+        damageToAttacker: hitH.hpDamage,
+        attackerAfter: { hp: mon.hp, armor: mon.armor },
+        defenderAfter: { hp: hero.hp, armor: hero.armor },
+        defenderDied: hero.hp <= 0,
+        attackerDied: mon.hp <= 0,
+        defenderSlain: hero.hp <= 0,
+        attackerSlain: mon.hp <= 0
+      };
+    }
+
+    if (mon.hp <= 0) {
+      handleMonsterSlain(state, hero, mon);
     }
     if (hero.hp <= 0 && hero.alive) {
       handleHeroElimination(state, hero, null, mon.name);
@@ -1264,8 +1362,16 @@
         defenderName: defender.fullName,
         defenderX: defender.x,
         defenderY: defender.y,
+        attackerStrike: { hpDamage: hit1.hpDamage, armorDamage: hit1.armorDamage, blockedByShield: hit1.shieldBroken, affinityAdvantage: bonusA > 0 },
+        defenderStrike: { hpDamage: hit2.hpDamage, armorDamage: hit2.armorDamage, blockedByShield: hit2.shieldBroken, affinityAdvantage: bonusD > 0 },
+        attackerHpLost: hit2.hpDamage,
+        defenderHpLost: hit1.hpDamage,
         damageToDefender: hit1.hpDamage,
         damageToAttacker: hit2.hpDamage,
+        attackerAfter: { hp: attacker.hp, armor: attacker.armor },
+        defenderAfter: { hp: defender.hp, armor: defender.armor },
+        defenderDied: defender.hp <= 0,
+        attackerDied: attacker.hp <= 0,
         defenderSlain: defender.hp <= 0,
         attackerSlain: attacker.hp <= 0
       };
@@ -1737,6 +1843,9 @@
             var h = state.heroes[hi];
             if (h.alive && h.x === tg.x && h.y === tg.y) {
               h.hp = Math.max(0, h.hp - tdmg);
+              if (h.isPlayer) {
+                pushFx(state, { kind: 'INFERNO', x: h.x, y: h.y, radius: 1, targets: [{ x: h.x, y: h.y, dmg: tdmg, label: '🔥 장판 -' + tdmg }], color: 0xe11d48 });
+              }
               if (h.hp <= 0) handleHeroElimination(state, h, null, '노스페라투 혈월 폭풍');
             }
           }
@@ -1753,8 +1862,8 @@
       m._shieldBrokenThisTurn = false;
       m.armor = m.maxArmor;
 
-      // Find nearest alive hero
-      var chaseR = m.category === 'THRALL' ? 9 : (m.category === 'NOSFERATU_BOSS' ? 6 : 4);
+      // Find nearest alive hero (restrained chase radius for wild monsters, relentless for Thralls/Boss)
+      var chaseR = m.category === 'THRALL' ? 6 : (m.category === 'NOSFERATU_BOSS' ? 5 : 2);
       var bestH = null;
       var bestD = 999;
       for (var j = 0; j < state.heroes.length; j++) {
@@ -1782,8 +1891,8 @@
       }
 
       if (manhattan(m.x, m.y, bestH.x, bestH.y) === 1) {
-        // Monster attacks hero (hero counter-attacks)
-        resolveClashHeroVsMonster(state, bestH, m);
+        // Monster attacks hero (hero counter-attacks in place, no teleport!)
+        resolveMonsterAttackHero(state, m, bestH);
       } else {
         var mv = stepToward(state, m, bestH.x, bestH.y, false, true);
         if (mv && !getHeroAt(state, mv.x, mv.y, null) && !getMonsterAt(state, mv.x, mv.y)) {
@@ -1857,6 +1966,9 @@
         if (!heroM.alive) continue;
         if (chebyshev(heroM.x, heroM.y, CX, CY) > curPhaseObj.safeRadius) {
           heroM.hp = Math.max(0, heroM.hp - curPhaseObj.damagePerTurn);
+          if (heroM.isPlayer) {
+            pushFx(state, { kind: 'BLOOD_MIST', x: heroM.x, y: heroM.y, targets: [{ x: heroM.x, y: heroM.y, dmg: curPhaseObj.damagePerTurn, label: '🌫️ 안개 -' + curPhaseObj.damagePerTurn }], color: 0xe11d48 });
+          }
           if (heroM.hp <= 0) {
             handleHeroElimination(state, heroM, null, '혈월 안개 침식');
           }
@@ -2189,6 +2301,7 @@
     }
 
     var state = cloneState(prevState);
+    state.lastCombatResult = null;
     state.lastCastleFx = [];
     state.autoExploreStopReason = null;
 
