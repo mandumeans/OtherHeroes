@@ -84,10 +84,10 @@
   // 5-Phase Shrinking Blood Mist (Chebyshev distance from center (18, 18))
   var BLOOD_MIST_PHASES = Object.freeze([
     Object.freeze({ phase: 0, startTurn: 1, warnTurn: 1, safeRadius: 18, damagePerTurn: 0, label: '성채 외곽 개방' }),
-    Object.freeze({ phase: 1, startTurn: 40, warnTurn: 35, safeRadius: 14, damagePerTurn: 3, label: '1차 혈월 안개 (외곽 정원 침식)' }),
-    Object.freeze({ phase: 2, startTurn: 85, warnTurn: 80, safeRadius: 10, damagePerTurn: 5, label: '2차 혈월 안개 (외성벽 봉쇄)' }),
-    Object.freeze({ phase: 3, startTurn: 135, warnTurn: 130, safeRadius: 6, damagePerTurn: 8, label: '3차 혈월 안개 (내성 회랑 압박)' }),
-    Object.freeze({ phase: 4, startTurn: 185, warnTurn: 180, safeRadius: 3, damagePerTurn: 12, label: '최종 혈월 안개 (알현실 최후 결전)' })
+    Object.freeze({ phase: 1, startTurn: 60, warnTurn: 55, safeRadius: 14, damagePerTurn: 3, label: '1차 혈월 안개 (외곽 정원 침식)' }),
+    Object.freeze({ phase: 2, startTurn: 100, warnTurn: 95, safeRadius: 10, damagePerTurn: 5, label: '2차 혈월 안개 (외성벽 봉쇄)' }),
+    Object.freeze({ phase: 3, startTurn: 145, warnTurn: 140, safeRadius: 6, damagePerTurn: 8, label: '3차 혈월 안개 (내성 회랑 압박)' }),
+    Object.freeze({ phase: 4, startTurn: 190, warnTurn: 185, safeRadius: 3, damagePerTurn: 12, label: '최종 혈월 안개 (알현실 최후 결전)' })
   ]);
 
   // Periodic Blood Moon Frenzy

@@ -138,10 +138,10 @@ function readPngHeader(buf) {
 
   // Verify Blood Mist phases
   assert.strictEqual(CT.getBloodMistPhaseForTurn(1).safeRadius, 18);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(40).safeRadius, 14);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(85).safeRadius, 10);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(135).safeRadius, 6);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(185).safeRadius, 3);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(60).safeRadius, 14);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(100).safeRadius, 10);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(145).safeRadius, 6);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(190).safeRadius, 3);
 }
 
 // 4. 200-Seed Stage 3 Battle Royale Monte Carlo Verification

@@ -1308,12 +1308,44 @@
             playedWarningFanfare = true;
           }
           showToast(bMsg || '고대 영물이 강림했습니다.', 'tone-gold');
+        } else if (bCat === 'BLOOD_MIST' || bCat === 'BLOOD_MOON') {
+          showToast(bMsg, 'tone-crimson');
+          if (!playedWarningFanfare && Audio) {
+            Audio.playWorldBroadcast();
+            playedWarningFanfare = true;
+          }
         } else if ((bCat === 'HERO_SLAIN' || bCat === 'RELIC_VANISHED') && !playedWarningFanfare) {
           if (Audio && !nextState.activeEncounter && !nextState.lastCombatResult) {
             Audio.playWorldBroadcast();
             playedWarningFanfare = true;
           }
         }
+      }
+    }
+
+    // Stage 3 transparent HP-loss feedback: NEVER let player lose HP silently!
+    if (nextState.mode === 'CASTLE_NOSFERATU' && prevPlayer && nextPlayer && nextPlayer.alive && nextPlayer.hp < prevPlayer.hp) {
+      var hpDrop = prevPlayer.hp - nextPlayer.hp;
+      var cr3 = nextState.lastCombatResult;
+      var hadDirectCombat = Boolean(cr3 && (cr3.attackerId === nextPlayer.id || cr3.defenderId === nextPlayer.id));
+      if (!hadDirectCombat) {
+        var fxArr = Array.isArray(nextState.lastCastleFx) ? nextState.lastCastleFx : [];
+        var mistHit = fxArr.some(function (f) { return f && f.kind === 'BLOOD_MIST'; });
+        if (mistHit) {
+          showToast('🌫️ 혈월 안개 밖! 중앙(알현실)으로 대피하세요! (-' + hpDrop + ' HP)', 'tone-crimson');
+        } else {
+          var hitLabel = '';
+          for (var fi3 = 0; fi3 < fxArr.length; fi3++) {
+            var tgs3 = fxArr[fi3] && Array.isArray(fxArr[fi3].targets) ? fxArr[fi3].targets : [];
+            for (var ti3 = 0; ti3 < tgs3.length; ti3++) {
+              if (tgs3[ti3].x === nextPlayer.x && tgs3[ti3].y === nextPlayer.y && tgs3[ti3].label) {
+                hitLabel = tgs3[ti3].label;
+              }
+            }
+          }
+          showToast(hitLabel ? ('피격: ' + hitLabel) : ('피해 -' + hpDrop + ' HP'), 'tone-crimson');
+        }
+        if (Audio) Audio.playBumpHit();
       }
     }
   }
