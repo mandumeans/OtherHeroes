@@ -282,10 +282,10 @@
           tileId = TT.THRONE_HALL;
         } else if (x === CX || y === CY) {
           tileId = TT.CARPET_HALL;
-        } else if (d >= 15) {
+        } else if (d >= 18) {
           var rOuter = rng();
           tileId = rOuter < 0.42 ? TT.ROSE_GARDEN : (rOuter < 0.72 ? TT.ASH_CRYPT : TT.COURTYARD);
-        } else if (d >= 9 && d <= 14) {
+        } else if (d >= 11 && d <= 17) {
           var rMid = rng();
           tileId = rMid < 0.28 ? TT.ROSE_GARDEN : (rMid < 0.48 ? TT.ASH_CRYPT : TT.COURTYARD);
         } else {
@@ -313,10 +313,10 @@
       grid[b][W - 1].tileId = TT.CASTLE_WALL;
     }
 
-    // Concentric Gothic Castle Walls & Blood Moats with wide cardinal + diagonal archways
+    // Concentric Gothic Castle Walls & Blood Moats with wide cardinal + diagonal archways (48x48 scale)
     var rings = [
-      { rad: 12, wallTile: TT.BLOOD_MOAT, gateWidth: 2 },
-      { rad: 7, wallTile: TT.CASTLE_WALL, gateWidth: 2 }
+      { rad: 16, wallTile: TT.BLOOD_MOAT, gateWidth: 2 },
+      { rad: 9, wallTile: TT.CASTLE_WALL, gateWidth: 2 }
     ];
     for (var ri = 0; ri < rings.length; ri++) {
       var rg = rings[ri];
@@ -333,8 +333,8 @@
       }
     }
 
-    // Scattered Gothic Pillars / Wall Clusters for tactical cover
-    for (var c = 0; c < 36; c++) {
+    // Scattered Gothic Pillars / Wall Clusters for tactical cover (48x48 scale)
+    for (var c = 0; c < 56; c++) {
       var px = 2 + Math.floor(rng() * (W - 4));
       var py = 2 + Math.floor(rng() * (H - 4));
       if (chebyshev(px, py, CX, CY) <= 3 || px === CX || py === CY) continue;
@@ -428,10 +428,10 @@
     var grid = generateCastleGrid(rng);
     var usedPois = [{ x: CX, y: CY }];
 
-    // 1. Place 5 Vampire Noble Houses in ring distance 7..13 from center
+    // 1. Place 5 Vampire Noble Houses in ring distance 9..17 from center (48x48 scale)
     var houseCandidates = findOpenTiles(grid, function (x, y) {
       var d = chebyshev(x, y, CX, CY);
-      return d >= 7 && d <= 13;
+      return d >= 9 && d <= 17;
     });
     var cityStates = [];
     var HOUSE_COLORS = {
@@ -443,7 +443,7 @@
     };
     for (var hi = 0; hi < CT.NOBLE_HOUSES.length; hi++) {
       var hTpl = CT.NOBLE_HOUSES[hi];
-      var hPos = pickSpacedTile(rng, houseCandidates, usedPois, 7) || { x: CX + 8, y: CY };
+      var hPos = pickSpacedTile(rng, houseCandidates, usedPois, 10) || { x: CX + 10, y: CY };
       usedPois.push(hPos);
       grid[hPos.y][hPos.x].tileId = hTpl.tileId;
       grid[hPos.y][hPos.x].cityId = hTpl.id;
@@ -485,31 +485,31 @@
       });
     }
 
-    // 2. Place 10 Cursed Relic Shrines
+    // 2. Place 14 Cursed Relic Shrines across spacious 48x48 castle
     var shrineCandidates = findOpenTiles(grid, function (x, y, c) {
-      return c.tileId !== TT.THRONE_HALL && !c.cityId && chebyshev(x, y, CX, CY) >= 4;
+      return c.tileId !== TT.THRONE_HALL && !c.cityId && chebyshev(x, y, CX, CY) >= 5;
     });
-    for (var si = 0; si < 10; si++) {
-      var sPos = pickSpacedTile(rng, shrineCandidates, usedPois, 5);
+    for (var si = 0; si < 14; si++) {
+      var sPos = pickSpacedTile(rng, shrineCandidates, usedPois, 6);
       if (sPos) {
         usedPois.push(sPos);
         grid[sPos.y][sPos.x].tileId = TT.CURSED_SHRINE;
       }
     }
 
-    // 3. Place 6 Holy Water Fountains
-    for (var fi = 0; fi < 6; fi++) {
-      var fPos = pickSpacedTile(rng, shrineCandidates, usedPois, 6);
+    // 3. Place 8 Holy Water Fountains
+    for (var fi = 0; fi < 8; fi++) {
+      var fPos = pickSpacedTile(rng, shrineCandidates, usedPois, 7);
       if (fPos) {
         usedPois.push(fPos);
         grid[fPos.y][fPos.x].tileId = TT.HOLY_FOUNTAIN;
       }
     }
 
-    // 4. Place 12 Vampire Dens
+    // 4. Place 14 Vampire Dens
     var denPositions = [];
-    for (var di = 0; di < 12; di++) {
-      var dPos = pickSpacedTile(rng, shrineCandidates, usedPois, 4);
+    for (var di = 0; di < 14; di++) {
+      var dPos = pickSpacedTile(rng, shrineCandidates, usedPois, 5);
       if (dPos) {
         usedPois.push(dPos);
         grid[dPos.y][dPos.x].tileId = TT.VAMPIRE_DEN;
@@ -517,10 +517,11 @@
       }
     }
 
-    // 5. Spawn 12 Heroes (1 Player + 11 Autonomous AI Rivals) around outer/mid castle ring
+    // 5. Spawn 12 Heroes across 12 evenly spaced 30-degree clock sectors around outer ring (radius 17..22)
+    // Guarantees wide separation (~11..14 tiles apart) so heroes farm peacefully until the Poison Cloud shrinks!
     var heroSpawnCandidates = findOpenTiles(grid, function (x, y, c) {
       var d = chebyshev(x, y, CX, CY);
-      return d >= 9 && d <= 16 && !c.cityId && c.tileId !== TT.CURSED_SHRINE && c.tileId !== TT.VAMPIRE_DEN;
+      return d >= 16 && d <= 22 && !c.cityId && c.tileId !== TT.CURSED_SHRINE && c.tileId !== TT.VAMPIRE_DEN;
     });
     var heroUsed = [];
     var heroes = [];
@@ -533,10 +534,26 @@
       }
     }
 
+    var angleOffset = rng() * Math.PI * 2;
     for (var idx = 0; idx < orderedTemplates.length; idx++) {
       var tpl = orderedTemplates[idx];
       var isPlayer = idx === 0;
-      var pos = pickSpacedTile(rng, heroSpawnCandidates, heroUsed, 6) || { x: 4 + (idx * 2) % 28, y: 4 };
+      var sectorAngle = angleOffset + (idx * Math.PI * 2) / orderedTemplates.length;
+      var targetX = Math.round(CX + Math.cos(sectorAngle) * 19.5);
+      var targetY = Math.round(CY + Math.sin(sectorAngle) * 19.5);
+      var pos = null;
+      var bestSectorDist = 9999;
+      for (var ciS = 0; ciS < heroSpawnCandidates.length; ciS++) {
+        var candS = heroSpawnCandidates[ciS];
+        var tooClose = false;
+        for (var uS = 0; uS < heroUsed.length; uS++) {
+          if (chebyshev(candS.x, candS.y, heroUsed[uS].x, heroUsed[uS].y) < 9) { tooClose = true; break; }
+        }
+        if (tooClose) continue;
+        var sd = manhattan(candS.x, candS.y, targetX, targetY);
+        if (sd < bestSectorDist) { bestSectorDist = sd; pos = candS; }
+      }
+      if (!pos) pos = pickSpacedTile(rng, heroSpawnCandidates, heroUsed, 9) || { x: 4 + (idx * 3) % (W - 8), y: 4 };
       heroUsed.push(pos);
 
       var baseAtk = isPlayer ? (tpl.atk + diff.playerBonusAtk) : Math.max(7, Math.round(tpl.atk * diff.aiStatScale));
@@ -638,13 +655,13 @@
     var wildCandidates = findOpenTiles(grid, function (x, y, c) {
       if (c.cityId || c.tileId === TT.THRONE_HALL) return false;
       for (var hu = 0; hu < heroUsed.length; hu++) {
-        if (chebyshev(x, y, heroUsed[hu].x, heroUsed[hu].y) <= 2) return false;
+        if (chebyshev(x, y, heroUsed[hu].x, heroUsed[hu].y) <= 4) return false;
       }
       return true;
     });
     var wildUsed = denPositions.slice();
-    for (var wi = 0; wi < 16; wi++) {
-      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 3);
+    for (var wi = 0; wi < 22; wi++) {
+      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 4);
       if (!wPos) break;
       wildUsed.push(wPos);
       var wtpl = CT.MONSTER_TEMPLATES[Math.floor(rng() * 2)];
@@ -708,7 +725,7 @@
     pushBroadcast(
       state,
       'WORLD',
-      '🏰 [Stage 3 · 노스페라투성 개막!] 12인의 영웅이 붉은 달빛 아래 거대 고딕 성채에 집결했습니다. 최후의 1인이 될 때까지 생존하십시오! (1차 혈월 안개: 60턴)'
+      '🏰 [Stage 3 · 노스페라투성(48×48) 개막!] 12인의 영웅이 광활한 고딕 대성채 외곽에 흩어져 떨어졌습니다. ☠️ 55턴부터 독구름이 중앙으로 점점 좁혀오며, 독구름 안에 머물면 서서히 피해를 입습니다!'
     );
     return state;
   }
@@ -1850,9 +1867,9 @@
       }
     }
 
-    // Hunt nearby rivals or converge for battle royale finale! (Respect early growth phase T1..25)
-    if (!goal && state.turn >= 26) {
-      var huntRange = state.turn >= 80 ? 36 : (hero.aiPersonality === 'RAIDER' || hero.aiPersonality === 'SLAYER' ? 11 : 7);
+    // Hunt nearby rivals only once the Poison Cloud starts pushing heroes inward (T45+)!
+    if (!goal && state.turn >= 45) {
+      var huntRange = state.turn >= 100 ? 48 : (hero.aiPersonality === 'RAIDER' || hero.aiPersonality === 'SLAYER' ? 12 : 7);
       for (var oh = 0; oh < state.heroes.length; oh++) {
         var o = state.heroes[oh];
         if (!o.alive || o.id === hero.id) continue;
@@ -1996,7 +2013,7 @@
     // 4. Advance Turn Counter
     state.turn += 1;
 
-    // 5. Blood Mist (Battle Royale Shrinking Zone) Update & Damage!
+    // 5. Poison Cloud (Battle Royale Shrinking Zone) Update & Gradual Damage!
     var prevPhase = state.bloodMist.phase;
     var curPhaseObj = CT.getBloodMistPhaseForTurn(state.turn);
     var nextPhaseObj = CT.getNextBloodMistPhase(state.turn);
@@ -2005,7 +2022,7 @@
       pushBroadcast(
         state,
         'BLOOD_MIST',
-        '🌫️🩸 [혈월 안개 축소 예고!] ' + (nextPhaseObj.startTurn - state.turn) + '턴 후 ' + nextPhaseObj.label + ' — 중앙 알현실 반경 ' + nextPhaseObj.safeRadius + '칸 이내로 대피하세요!'
+        '☠️ [독구름 축소 예고!] ' + (nextPhaseObj.startTurn - state.turn) + '턴 후 ' + nextPhaseObj.label + '! 독구름 안에 머물면 매 턴 서서히 -' + nextPhaseObj.damagePerTurn + ' HP 피해를 입으니 반경 ' + nextPhaseObj.safeRadius + '칸(중앙 알현실) 안으로 이동하세요!'
       );
     }
     state.bloodMist = {
@@ -2023,11 +2040,11 @@
       pushBroadcast(
         state,
         'BLOOD_MIST',
-        '🩸 [혈월 안개 축소 발동!] ' + curPhaseObj.label + '! 안전 구역(반경 ' + curPhaseObj.safeRadius + '칸) 밖은 매 턴 ' + curPhaseObj.damagePerTurn + ' 관통 피해!'
+        '☠️ [독구름 축소 발동!] ' + curPhaseObj.label + '! 안전 구역(반경 ' + curPhaseObj.safeRadius + '칸) 밖 독구름 안에 있으면 매 턴 서서히 -' + curPhaseObj.damagePerTurn + ' HP 피해를 입습니다!'
       );
     }
 
-    // Apply Blood Mist damage to heroes outside safe radius
+    // Apply Poison Cloud gradual damage to heroes outside safe radius
     if (curPhaseObj.damagePerTurn > 0) {
       for (var mh = 0; mh < state.heroes.length; mh++) {
         var heroM = state.heroes[mh];
@@ -2035,10 +2052,10 @@
         if (chebyshev(heroM.x, heroM.y, CX, CY) > curPhaseObj.safeRadius) {
           heroM.hp = Math.max(0, heroM.hp - curPhaseObj.damagePerTurn);
           if (heroM.isPlayer) {
-            pushFx(state, { kind: 'BLOOD_MIST', x: heroM.x, y: heroM.y, targets: [{ x: heroM.x, y: heroM.y, dmg: curPhaseObj.damagePerTurn, label: '🌫️ 안개 -' + curPhaseObj.damagePerTurn }], color: 0xe11d48 });
+            pushFx(state, { kind: 'BLOOD_MIST', x: heroM.x, y: heroM.y, targets: [{ x: heroM.x, y: heroM.y, dmg: curPhaseObj.damagePerTurn, label: '☠️ 독구름 -' + curPhaseObj.damagePerTurn }], color: 0x84cc16 });
           }
           if (heroM.hp <= 0) {
-            handleHeroElimination(state, heroM, null, '혈월 안개 침식');
+            handleHeroElimination(state, heroM, null, '독구름 침식');
           }
         }
       }
@@ -2301,7 +2318,7 @@
     var startTurn = state.turn;
     var events = [];
     var guard = 0;
-    while (!state.winner && state.turn < state.maxTurns && guard < 260) {
+    while (!state.winner && state.turn < state.maxTurns && guard < 310) {
       guard += 1;
       var beforeLen = state.broadcasts.length;
       advanceWorldTurn(state);

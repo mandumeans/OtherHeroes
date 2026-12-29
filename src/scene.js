@@ -915,28 +915,36 @@
         this.tileImages = [];
         this.fogOverlays = [];
         this.fogTargetAlphas = [];
+        this.ensureTerrainGridSize(this.mapWidth, this.mapHeight);
+      }
 
-        for (var y = 0; y < this.mapHeight; y++) {
-          var imgRow = [];
-          var fogRow = [];
-          var alphaRow = [];
-          for (var x = 0; x < this.mapWidth; x++) {
+      ensureTerrainGridSize(reqW, reqH) {
+        var curH = this.tileImages.length;
+        var curW = curH > 0 ? this.tileImages[0].length : 0;
+        var targetW = Math.max(curW, reqW);
+        var targetH = Math.max(curH, reqH);
+        if (targetW === curW && targetH === curH) return;
+
+        for (var y = 0; y < targetH; y++) {
+          if (!this.tileImages[y]) {
+            this.tileImages[y] = [];
+            this.fogOverlays[y] = [];
+            this.fogTargetAlphas[y] = [];
+          }
+          for (var x = this.tileImages[y].length; x < targetW; x++) {
             var cx = x * TILE_SIZE + TILE_SIZE * 0.5;
             var cy = y * TILE_SIZE + TILE_SIZE * 0.5;
 
             var tileImg = this.add.image(cx, cy, 'tileset_clean', 0);
             tileImg.setDisplaySize(TILE_SIZE, TILE_SIZE);
             tileImg.setDepth(1);
-            imgRow.push(tileImg);
+            this.tileImages[y].push(tileImg);
 
             var shroud = this.add.rectangle(cx, cy, TILE_SIZE, TILE_SIZE, 0x0b0914, 0.92);
             shroud.setDepth(16);
-            fogRow.push(shroud);
-            alphaRow.push(0.92);
+            this.fogOverlays[y].push(shroud);
+            this.fogTargetAlphas[y].push(0.92);
           }
-          this.tileImages.push(imgRow);
-          this.fogOverlays.push(fogRow);
-          this.fogTargetAlphas.push(alphaRow);
         }
       }
 
@@ -1368,9 +1376,10 @@
         var prevPositions = this.prevEntityPositions || {};
         this.currentState = state;
 
-        // Keep active map dimensions & camera bounds synchronized between 36x36 Continent and 24x24 Abyss Dungeon
+        // Keep active map dimensions & camera bounds synchronized across 24x24 Abyss, 36x36 Continent, and 48x48 Castle!
         var nextW = T.safeInt(state.width, 36);
         var nextH = T.safeInt(state.height, 36);
+        this.ensureTerrainGridSize(nextW, nextH);
         if (this.mapWidth !== nextW || this.mapHeight !== nextH) {
           this.mapWidth = nextW;
           this.mapHeight = nextH;
@@ -1387,9 +1396,11 @@
 
         var stateW = T.safeInt(state.width, this.mapWidth);
         var stateH = T.safeInt(state.height, this.mapHeight);
+        var poolH = this.tileImages.length;
+        var poolW = poolH > 0 ? this.tileImages[0].length : 0;
 
-        for (var y = 0; y < this.mapHeight; y++) {
-          for (var x = 0; x < this.mapWidth; x++) {
+        for (var y = 0; y < poolH; y++) {
+          for (var x = 0; x < poolW; x++) {
             var img = this.tileImages[y][x];
             var shroud = this.fogOverlays[y][x];
             if (x >= stateW || y >= stateH) {
@@ -1417,23 +1428,25 @@
 
             var worldRelicHere = getUnclaimedWorldRelicAt(state, x, y);
             var targetAlpha = 0;
-            var inBloodMist = false;
+            var inPoisonCloud = false;
             if (state.mode === 'CASTLE_NOSFERATU' && state.bloodMist && state.bloodMist.damagePerTurn > 0) {
-              var bmD = Math.max(Math.abs(x - (state.bloodMist.centerX || 18)), Math.abs(y - (state.bloodMist.centerY || 18)));
-              inBloodMist = bmD > state.bloodMist.safeRadius;
+              var bmCx = state.bloodMist.centerX !== undefined ? state.bloodMist.centerX : Math.floor(stateW / 2);
+              var bmCy = state.bloodMist.centerY !== undefined ? state.bloodMist.centerY : Math.floor(stateH / 2);
+              var bmD = Math.max(Math.abs(x - bmCx), Math.abs(y - bmCy));
+              inPoisonCloud = bmD > state.bloodMist.safeRadius;
             }
             var bmFrenzy = Boolean(state.mode === 'CASTLE_NOSFERATU' && state.bloodMoon && state.bloodMoon.active);
 
             if (fog === T.FOG_STATES.VISIBLE) {
-              if (inBloodMist) img.setTint(0x9f2c3c);
+              if (inPoisonCloud) img.setTint(0x65a34e);
               else if (bmFrenzy) img.setTint(0xe8a0a8);
               else img.clearTint();
-              targetAlpha = inBloodMist ? 0.24 : 0;
+              targetAlpha = inPoisonCloud ? 0.28 : 0;
             } else if (fog === T.FOG_STATES.EXPLORED) {
-              img.setTint(inBloodMist ? 0x6b1d2a : 0x6e6a82);
-              targetAlpha = inBloodMist ? 0.48 : 0.34;
+              img.setTint(inPoisonCloud ? 0x3b5c2c : 0x6e6a82);
+              targetAlpha = inPoisonCloud ? 0.52 : 0.34;
             } else {
-              img.setTint(inBloodMist ? 0x3b0b16 : 0x171426);
+              img.setTint(inPoisonCloud ? 0x1d3118 : 0x171426);
               targetAlpha = worldRelicHere ? 0.52 : 0.94;
             }
 
@@ -3475,26 +3488,28 @@
         gfx.clear();
         gfx.setVisible(true);
         var bm = state.bloodMist;
-        if (bm && bm.safeRadius < 18) {
-          var cx = bm.centerX || 18;
-          var cy = bm.centerY || 18;
+        var mapHalfW = Math.floor((state.width || 48) / 2);
+        var mapHalfH = Math.floor((state.height || 48) / 2);
+        if (bm && bm.safeRadius < mapHalfW) {
+          var cx = bm.centerX !== undefined ? bm.centerX : mapHalfW;
+          var cy = bm.centerY !== undefined ? bm.centerY : mapHalfH;
           var r = bm.safeRadius;
           var x0 = Math.max(0, cx - r) * TILE_SIZE;
           var y0 = Math.max(0, cy - r) * TILE_SIZE;
-          var x1 = Math.min(state.width || 36, cx + r + 1) * TILE_SIZE;
-          var y1 = Math.min(state.height || 36, cy + r + 1) * TILE_SIZE;
-          gfx.lineStyle(3.5, 0xe11d48, 0.9);
+          var x1 = Math.min(state.width || 48, cx + r + 1) * TILE_SIZE;
+          var y1 = Math.min(state.height || 48, cy + r + 1) * TILE_SIZE;
+          gfx.lineStyle(4, 0x84cc16, 0.92);
           gfx.strokeRect(x0, y0, x1 - x0, y1 - y0);
         }
         if (bm && bm.warningActive && bm.nextSafeRadius < bm.safeRadius) {
-          var ncx = bm.centerX || 18;
-          var ncy = bm.centerY || 18;
+          var ncx = bm.centerX !== undefined ? bm.centerX : mapHalfW;
+          var ncy = bm.centerY !== undefined ? bm.centerY : mapHalfH;
           var nr = bm.nextSafeRadius;
           var nx0 = Math.max(0, ncx - nr) * TILE_SIZE;
           var ny0 = Math.max(0, ncy - nr) * TILE_SIZE;
-          var nx1 = Math.min(state.width || 36, ncx + nr + 1) * TILE_SIZE;
-          var ny1 = Math.min(state.height || 36, ncy + nr + 1) * TILE_SIZE;
-          gfx.lineStyle(2, 0xfde047, 0.72);
+          var nx1 = Math.min(state.width || 48, ncx + nr + 1) * TILE_SIZE;
+          var ny1 = Math.min(state.height || 48, ncy + nr + 1) * TILE_SIZE;
+          gfx.lineStyle(2.5, 0xfde047, 0.8);
           gfx.strokeRect(nx0, ny0, nx1 - nx0, ny1 - ny0);
         }
 

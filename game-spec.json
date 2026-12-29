@@ -1183,9 +1183,9 @@
   "stage3Castle": {
     "mode": "CASTLE_NOSFERATU",
     "title": "노스페라투성 (Castle Nosferatu)",
-    "mapWidth": 36,
-    "mapHeight": 36,
-    "maxTurns": 260,
+    "mapWidth": 48,
+    "mapHeight": 48,
+    "maxTurns": 300,
     "totalHeroes": 12,
     "playerCount": 1,
     "aiRivalCount": 11,

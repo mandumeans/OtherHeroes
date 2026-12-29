@@ -699,7 +699,7 @@
     renderAll();
     var player = getPlayerHero(castleState);
     if (player) {
-      showToast('🏰 [Stage 3 · 노스페라투성] ' + player.fullName + ' 출정 — 12인 배틀로얄 개막!', 'tone-gold');
+      showToast('🏰 노스페라투성(48×48) 출정! ☠️ 55턴부터 독구름이 좁혀오며 구름 안에서는 서서히 피해를 입습니다.', 'tone-gold');
     }
     if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
       window.OtherHeroesPlayLog.startSession(castleState);
@@ -1332,7 +1332,7 @@
         var fxArr = Array.isArray(nextState.lastCastleFx) ? nextState.lastCastleFx : [];
         var mistHit = fxArr.some(function (f) { return f && f.kind === 'BLOOD_MIST'; });
         if (mistHit) {
-          showToast('🌫️ 혈월 안개 밖! 중앙(알현실)으로 대피하세요! (-' + hpDrop + ' HP)', 'tone-crimson');
+          showToast('☠️ 독구름 안에 있습니다! 서서히 피해 (-' + hpDrop + ' HP) · 중앙 안전 구역으로 이동하세요!', 'tone-crimson');
         } else {
           var hitLabel = '';
           for (var fi3 = 0; fi3 < fxArr.length; fi3++) {
@@ -2586,14 +2586,14 @@
             ? ('🐉 어비스 드래곤 · Phase ' + T.safeInt(state.bossPhase, 1))
             : (state.stairsSealed ? '🔒 층 수호자 생존' : '🔓 하강 계단 개방'));
       } else if (state.mode === 'CASTLE_NOSFERATU') {
-        var bmD = state.bloodMist || { safeRadius: 18, nextPhaseTurn: 40 };
+        var bmD = state.bloodMist || { safeRadius: 24, nextPhaseTurn: 55, damagePerTurn: 0 };
         var moonD = state.bloodMoon || { active: false, turnsLeft: 0, nextTurn: 25 };
         if (moonD.active) {
-          descentEl.textContent = '🩸 적월 광폭화 (' + moonD.turnsLeft + '턴 남음) · 안전 반경 ' + bmD.safeRadius;
+          descentEl.textContent = '🩸 적월 (' + moonD.turnsLeft + '턴) · ☠️ 독구름 안전 반경 ' + bmD.safeRadius + ' (구름 내 지속 피해)';
         } else if (bmD.nextPhaseTurn) {
-          descentEl.textContent = '🌫️ 안개 축소 ' + bmD.nextPhaseTurn + '턴 · 다음 적월 ' + (moonD.nextTurn || 25) + '턴';
+          descentEl.textContent = '☠️ 독구름 축소 ' + bmD.nextPhaseTurn + '턴 (구름 내 서서히 피해) · 적월 ' + (moonD.nextTurn || 25) + '턴';
         } else {
-          descentEl.textContent = '🩸 최종 알현실 결전 · 반경 ' + bmD.safeRadius;
+          descentEl.textContent = '☠️ 최종 독구름 · 중앙 알현실 반경 ' + bmD.safeRadius + ' 밖 지속 피해';
         }
       } else {
         var curTurn = T.safeInt(state.turn, 1);
@@ -2701,15 +2701,19 @@
         }
       }
       var p3 = getPlayerHero(state);
-      var bm3 = state.bloodMist || { phase: 0, safeRadius: 18, damagePerTurn: 0, nextPhaseTurn: 40 };
+      var bm3 = state.bloodMist || { phase: 0, safeRadius: 24, damagePerTurn: 0, nextPhaseTurn: 55, centerX: 24, centerY: 24 };
       var bMoon3 = state.bloodMoon || { active: false, turnsLeft: 0 };
-      var outMist = Boolean(p3 && p3.alive && bm3.damagePerTurn > 0 && Math.max(Math.abs(p3.x - (bm3.centerX || 18)), Math.abs(p3.y - (bm3.centerY || 18))) > bm3.safeRadius);
+      var bm3Cx = bm3.centerX !== undefined ? bm3.centerX : 24;
+      var bm3Cy = bm3.centerY !== undefined ? bm3.centerY : 24;
+      var outMist = Boolean(p3 && p3.alive && bm3.damagePerTurn > 0 && Math.max(Math.abs(p3.x - bm3Cx), Math.abs(p3.y - bm3Cy)) > bm3.safeRadius);
       if (typeof document !== 'undefined' && document.body) {
         document.body.classList.toggle('blood-moon-active', Boolean(bMoon3.active));
       }
       var mistPill = outMist
-        ? '<span class="vt-goal-pill vt-castle-danger">🌫️ 안개 밖! -' + bm3.damagePerTurn + 'HP/턴</span>'
-        : ('<span class="vt-goal-pill">🌫️ 안전 반경 <strong>' + bm3.safeRadius + '</strong>' + (bm3.nextPhaseTurn ? (' (축소 T' + bm3.nextPhaseTurn + ')') : ' (최종)') + '</span>');
+        ? '<span class="vt-goal-pill vt-castle-danger">☠️ 독구름 내부! 서서히 -' + bm3.damagePerTurn + 'HP/턴 · 중앙 대피!</span>'
+        : (bm3.warningActive
+          ? '<span class="vt-goal-pill vt-castle-warn">☠️ 독구름 곧 축소 (T' + bm3.nextPhaseTurn + ' → R' + bm3.nextSafeRadius + ' · 구름 내 피해)</span>'
+          : ('<span class="vt-goal-pill" title="독구름이 점점 좁혀지며, 구름 안에 있으면 매 턴 서서히 체력이 깎입니다.">☠️ 독구름 안전 반경 <strong>' + bm3.safeRadius + '</strong>' + (bm3.nextPhaseTurn ? (' (T' + bm3.nextPhaseTurn + ' 축소 · 구름 내 피해)') : ' (최종)') + '</span>'));
       var moonPill = bMoon3.active
         ? '<span class="vt-goal-pill vt-castle-danger">🩸 적월 광폭화 (' + bMoon3.turnsLeft + '턴)</span>'
         : (bMoon3.warningActive ? '<span class="vt-goal-pill vt-castle-warn">🌕 적월 임박</span>' : '');
@@ -3525,17 +3529,19 @@
         domCell.className = 'mm-cell';
         var inMistMm = false;
         if (state.mode === 'CASTLE_NOSFERATU' && state.bloodMist && state.bloodMist.damagePerTurn > 0) {
-          var dm3 = Math.max(Math.abs(x - (state.bloodMist.centerX || 18)), Math.abs(y - (state.bloodMist.centerY || 18)));
+          var bmMmCx = state.bloodMist.centerX !== undefined ? state.bloodMist.centerX : Math.floor(w / 2);
+          var bmMmCy = state.bloodMist.centerY !== undefined ? state.bloodMist.centerY : Math.floor(h / 2);
+          var dm3 = Math.max(Math.abs(x - bmMmCx), Math.abs(y - bmMmCy));
           inMistMm = dm3 > state.bloodMist.safeRadius;
         }
         if (fog === T.FOG_STATES.UNEXPLORED) {
-          domCell.style.backgroundColor = inMistMm ? '#2c0a14' : '#0d0b16';
+          domCell.style.backgroundColor = inMistMm ? '#1b3018' : '#0d0b16';
           domCell.style.opacity = '1';
         } else {
           domCell.style.backgroundColor = state.mode === 'ABYSS_DUNGEON'
             ? (abyssMinimapColors[tileId] || '#474c5c')
             : (state.mode === 'CASTLE_NOSFERATU'
-              ? (inMistMm ? '#5c1424' : (castleMinimapColors[tileId] || '#35384a'))
+              ? (inMistMm ? '#335927' : (castleMinimapColors[tileId] || '#35384a'))
               : (MINIMAP_TERRAIN_COLORS[tileId] || '#3c6e37'));
           domCell.style.opacity = fog === T.FOG_STATES.VISIBLE ? '1' : '0.55';
         }

@@ -67,23 +67,23 @@ function readPngHeader(buf) {
 
   const st = CE.createCastleState({ seed: 77701, heroId: 'vampire_hunter', difficulty: 'NORMAL' });
   assert.strictEqual(st.mode, 'CASTLE_NOSFERATU');
-  assert.strictEqual(st.width, 36);
-  assert.strictEqual(st.height, 36);
+  assert.strictEqual(st.width, 48);
+  assert.strictEqual(st.height, 48);
   assert.strictEqual(st.heroes.length, 12);
   assert.strictEqual(st.cityStates.length, 5);
   assert.strictEqual(st.aliveCount, 12);
 
-  // Verify 100% BFS connectivity of all passable tiles from center (18, 18)
+  // Verify 100% BFS connectivity of all passable tiles from center (24, 24)
   const visited = new Set();
-  const q = [{ x: 18, y: 18 }];
-  visited.add('18,18');
+  const q = [{ x: 24, y: 24 }];
+  visited.add('24,24');
   const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
   while (q.length > 0) {
     const cur = q.shift();
     for (const [dx, dy] of dirs) {
       const nx = cur.x + dx;
       const ny = cur.y + dy;
-      if (nx < 0 || ny < 0 || nx >= 36 || ny >= 36) continue;
+      if (nx < 0 || ny < 0 || nx >= 48 || ny >= 48) continue;
       const k = nx + ',' + ny;
       const meta = CT.TILE_META[st.grid[ny][nx].tileId];
       if (!visited.has(k) && meta && meta.passable) {
@@ -93,8 +93,8 @@ function readPngHeader(buf) {
     }
   }
   let passableCount = 0;
-  for (let y = 0; y < 36; y++) {
-    for (let x = 0; x < 36; x++) {
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 48; x++) {
       const meta = CT.TILE_META[st.grid[y][x].tileId];
       if (meta && meta.passable) {
         passableCount++;
@@ -102,7 +102,7 @@ function readPngHeader(buf) {
       }
     }
   }
-  assert.ok(passableCount > 600, 'Castle must have ample navigable area');
+  assert.ok(passableCount > 1200, 'Castle 48x48 must have ample navigable area');
 
   // Verify real UI Action Contract (`Types.ACTIONS.MOVE_OR_BUMP`, `DASH_PURSUIT`, `USE_HERO_POWER`)
   const p0 = st.heroes[0];
@@ -136,12 +136,13 @@ function readPngHeader(buf) {
   assert.strictEqual(CT.isBloodMoonActive(30), true);
   assert.strictEqual(CT.isBloodMoonActive(31), false);
 
-  // Verify Blood Mist phases
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(1).safeRadius, 18);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(60).safeRadius, 14);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(100).safeRadius, 10);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(145).safeRadius, 6);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(190).safeRadius, 3);
+  // Verify Poison Cloud shrinking phases (48x48, R=24 -> 19 -> 15 -> 11 -> 7 -> 3)
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(1).safeRadius, 24);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(55).safeRadius, 19);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(90).safeRadius, 15);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(125).safeRadius, 11);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(160).safeRadius, 7);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(195).safeRadius, 3);
 }
 
 // 4. 200-Seed Stage 3 Battle Royale Monte Carlo Verification

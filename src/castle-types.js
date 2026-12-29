@@ -24,17 +24,17 @@
 
   var WORLD_CONFIG = Object.freeze({
     name: '노스페라투성 (Castle Nosferatu)',
-    width: 36,
-    height: 36,
-    centerX: 18,
-    centerY: 18,
-    maxTurns: 260,
+    width: 48,
+    height: 48,
+    centerX: 24,
+    centerY: 24,
+    maxTurns: 300,
     totalHeroes: 12,
     playerCount: 1,
     aiRivalCount: 11,
     defaultVisionRadius: 4,
     stealthVisionPenalty: 1,
-    minHeroSpawnDistance: 8,
+    minHeroSpawnDistance: 12,
     maxCursedRelics: 2,
     healingFountainCooldown: 20,
     healingFountainRatio: 0.35,
@@ -81,13 +81,14 @@
     15: Object.freeze({ id: 15, key: 'RUINED_HOUSE', name: '불타는 혈족 폐허', passable: true, restHeal: 1, stealthPenalty: 0, desc: '약탈당해 불타는 혈족 성관. 25턴 후 복구됩니다.' })
   });
 
-  // 5-Phase Shrinking Blood Mist (Chebyshev distance from center (18, 18))
+  // 6-Phase Shrinking Poison Cloud (Chebyshev distance from center (24, 24))
   var BLOOD_MIST_PHASES = Object.freeze([
-    Object.freeze({ phase: 0, startTurn: 1, warnTurn: 1, safeRadius: 18, damagePerTurn: 0, label: '성채 외곽 개방' }),
-    Object.freeze({ phase: 1, startTurn: 60, warnTurn: 55, safeRadius: 14, damagePerTurn: 3, label: '1차 혈월 안개 (외곽 정원 침식)' }),
-    Object.freeze({ phase: 2, startTurn: 100, warnTurn: 95, safeRadius: 10, damagePerTurn: 5, label: '2차 혈월 안개 (외성벽 봉쇄)' }),
-    Object.freeze({ phase: 3, startTurn: 145, warnTurn: 140, safeRadius: 6, damagePerTurn: 8, label: '3차 혈월 안개 (내성 회랑 압박)' }),
-    Object.freeze({ phase: 4, startTurn: 190, warnTurn: 185, safeRadius: 3, damagePerTurn: 12, label: '최종 혈월 안개 (알현실 최후 결전)' })
+    Object.freeze({ phase: 0, startTurn: 1,   warnTurn: 1,   safeRadius: 24, damagePerTurn: 0,  label: '성채 외곽 개방 (독구름 대기)' }),
+    Object.freeze({ phase: 1, startTurn: 55,  warnTurn: 50,  safeRadius: 19, damagePerTurn: 2,  label: '1차 독구름 축소 (외곽 정원 오염)' }),
+    Object.freeze({ phase: 2, startTurn: 90,  warnTurn: 85,  safeRadius: 15, damagePerTurn: 3,  label: '2차 독구름 축소 (외성벽 봉쇄)' }),
+    Object.freeze({ phase: 3, startTurn: 125, warnTurn: 120, safeRadius: 11, damagePerTurn: 5,  label: '3차 독구름 축소 (내성 회랑 압박)' }),
+    Object.freeze({ phase: 4, startTurn: 160, warnTurn: 155, safeRadius: 7,  damagePerTurn: 7,  label: '4차 독구름 축소 (대성당 포위)' }),
+    Object.freeze({ phase: 5, startTurn: 195, warnTurn: 190, safeRadius: 3,  damagePerTurn: 10, label: '최종 독구름 (알현실 최후 결전)' })
   ]);
 
   // Periodic Blood Moon Frenzy

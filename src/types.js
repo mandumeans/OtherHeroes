@@ -58,9 +58,9 @@
 
   var STAGE3_CONTRACT = Object.freeze({
     mode: GAME_MODES.CASTLE_NOSFERATU,
-    mapWidth: 36,
-    mapHeight: 36,
-    maxTurns: 260,
+    mapWidth: 48,
+    mapHeight: 48,
+    maxTurns: 300,
     totalHeroes: 12,
     castleTilesetTextureKey: 'castle_tileset',
     castleTilesetFrames: CASTLE_TILESET_FRAMES,
