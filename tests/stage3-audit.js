@@ -67,23 +67,33 @@ function readPngHeader(buf) {
 
   const st = CE.createCastleState({ seed: 77701, heroId: 'vampire_hunter', difficulty: 'NORMAL' });
   assert.strictEqual(st.mode, 'CASTLE_NOSFERATU');
-  assert.strictEqual(st.width, 48);
-  assert.strictEqual(st.height, 48);
+  assert.strictEqual(st.width, 64);
+  assert.strictEqual(st.height, 64);
   assert.strictEqual(st.heroes.length, 12);
   assert.strictEqual(st.cityStates.length, 5);
   assert.strictEqual(st.aliveCount, 12);
 
-  // Verify 100% BFS connectivity of all passable tiles from center (24, 24)
+  // Verify 12-hero initial spread across 64x64 castle (no cramped outer-ring clumping)
+  let minPairDist = 999;
+  for (let i = 0; i < st.heroes.length; i++) {
+    for (let j = i + 1; j < st.heroes.length; j++) {
+      const d = Math.max(Math.abs(st.heroes[i].x - st.heroes[j].x), Math.abs(st.heroes[i].y - st.heroes[j].y));
+      if (d < minPairDist) minPairDist = d;
+    }
+  }
+  assert.ok(minPairDist >= 14, `Expected >=14-tile min separation across 64x64 castle, got ${minPairDist}`);
+
+  // Verify 100% BFS connectivity of all passable tiles from center (32, 32)
   const visited = new Set();
-  const q = [{ x: 24, y: 24 }];
-  visited.add('24,24');
+  const q = [{ x: 32, y: 32 }];
+  visited.add('32,32');
   const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
   while (q.length > 0) {
     const cur = q.shift();
     for (const [dx, dy] of dirs) {
       const nx = cur.x + dx;
       const ny = cur.y + dy;
-      if (nx < 0 || ny < 0 || nx >= 48 || ny >= 48) continue;
+      if (nx < 0 || ny < 0 || nx >= 64 || ny >= 64) continue;
       const k = nx + ',' + ny;
       const meta = CT.TILE_META[st.grid[ny][nx].tileId];
       if (!visited.has(k) && meta && meta.passable) {
@@ -93,8 +103,8 @@ function readPngHeader(buf) {
     }
   }
   let passableCount = 0;
-  for (let y = 0; y < 48; y++) {
-    for (let x = 0; x < 48; x++) {
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
       const meta = CT.TILE_META[st.grid[y][x].tileId];
       if (meta && meta.passable) {
         passableCount++;
@@ -102,7 +112,7 @@ function readPngHeader(buf) {
       }
     }
   }
-  assert.ok(passableCount > 1200, 'Castle 48x48 must have ample navigable area');
+  assert.ok(passableCount > 2400, 'Castle 64x64 must have ample navigable area');
 
   // Verify real UI Action Contract (`Types.ACTIONS.MOVE_OR_BUMP`, `DASH_PURSUIT`, `USE_HERO_POWER`)
   const p0 = st.heroes[0];
@@ -136,13 +146,13 @@ function readPngHeader(buf) {
   assert.strictEqual(CT.isBloodMoonActive(30), true);
   assert.strictEqual(CT.isBloodMoonActive(31), false);
 
-  // Verify Poison Cloud shrinking phases (48x48, R=24 -> 19 -> 15 -> 11 -> 7 -> 3)
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(1).safeRadius, 24);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(55).safeRadius, 19);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(90).safeRadius, 15);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(125).safeRadius, 11);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(160).safeRadius, 7);
-  assert.strictEqual(CT.getBloodMistPhaseForTurn(195).safeRadius, 3);
+  // Verify Poison Cloud shrinking phases (64x64, R=32 -> 25 -> 19 -> 14 -> 9 -> 4)
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(1).safeRadius, 32);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(60).safeRadius, 25);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(95).safeRadius, 19);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(130).safeRadius, 14);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(165).safeRadius, 9);
+  assert.strictEqual(CT.getBloodMistPhaseForTurn(200).safeRadius, 4);
 }
 
 // 4. 200-Seed Stage 3 Battle Royale Monte Carlo Verification
@@ -215,6 +225,11 @@ function readPngHeader(buf) {
   assert.ok(idx.includes('btn-open-stage3'), 'index.html must include Stage 3 selector button');
   assert.ok(scene.includes('castle_tileset') && scene.includes('castle_sprites') && scene.includes('syncCastleOverlays') && scene.includes('playCastleFx'), 'src/scene.js must wire Stage 3 textures, overlays & FX');
   assert.ok(ui.includes('startNewCastle') && ui.includes('CASTLE_NOSFERATU') && ui.includes('getCastleSpriteDataUri'), 'src/ui.js must wire Stage 3 flow & portraits');
+
+  // Anti-Text-Slop Check: no verbose poison-cloud shrinking explanations in UI or engine
+  const castleEng = fs.readFileSync(path.join(ROOT, 'src/castle-engine.js'), 'utf8');
+  assert.ok(!ui.includes('독구름 축소') && !ui.includes('구름 내 서서히 피해') && !ui.includes('구름 내 지속 피해') && !ui.includes('중앙 대피'), 'src/ui.js must not contain poison-cloud text slop');
+  assert.ok(!castleEng.includes('독구름 축소') && !castleEng.includes('독구름 안에 머물면'), 'src/castle-engine.js must not broadcast poison-cloud tutorial slop');
 }
 
 console.log('[STAGE3-AUDIT] PASS — All 12-Hero Castle Nosferatu Battle Royale Contracts, 16-bit Assets, Blood Mist, Blood Moon, Thralls, Cursed Relics & 200-Run Simulation Verified!');

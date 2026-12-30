@@ -268,7 +268,7 @@
   }
 
   // ============================================================================
-  // 2. PROCEDURAL 36x36 GOTHIC CASTLE GENERATION (100% BFS CONNECTED)
+  // 2. PROCEDURAL 64x64 GOTHIC CASTLE GENERATION (100% BFS CONNECTED)
   // ============================================================================
 
   function generateCastleGrid(rng) {
@@ -278,14 +278,14 @@
       for (var x = 0; x < W; x++) {
         var d = chebyshev(x, y, CX, CY);
         var tileId = TT.COURTYARD;
-        if (d <= 2) {
+        if (d <= 3) {
           tileId = TT.THRONE_HALL;
         } else if (x === CX || y === CY) {
           tileId = TT.CARPET_HALL;
-        } else if (d >= 18) {
+        } else if (d >= 24) {
           var rOuter = rng();
           tileId = rOuter < 0.42 ? TT.ROSE_GARDEN : (rOuter < 0.72 ? TT.ASH_CRYPT : TT.COURTYARD);
-        } else if (d >= 11 && d <= 17) {
+        } else if (d >= 14 && d <= 23) {
           var rMid = rng();
           tileId = rMid < 0.28 ? TT.ROSE_GARDEN : (rMid < 0.48 ? TT.ASH_CRYPT : TT.COURTYARD);
         } else {
@@ -313,10 +313,10 @@
       grid[b][W - 1].tileId = TT.CASTLE_WALL;
     }
 
-    // Concentric Gothic Castle Walls & Blood Moats with wide cardinal + diagonal archways (48x48 scale)
+    // Concentric Gothic Castle Walls & Blood Moats with wide cardinal + diagonal archways (64x64 scale)
     var rings = [
-      { rad: 16, wallTile: TT.BLOOD_MOAT, gateWidth: 2 },
-      { rad: 9, wallTile: TT.CASTLE_WALL, gateWidth: 2 }
+      { rad: 22, wallTile: TT.BLOOD_MOAT, gateWidth: 3 },
+      { rad: 12, wallTile: TT.CASTLE_WALL, gateWidth: 3 }
     ];
     for (var ri = 0; ri < rings.length; ri++) {
       var rg = rings[ri];
@@ -333,11 +333,11 @@
       }
     }
 
-    // Scattered Gothic Pillars / Wall Clusters for tactical cover (48x48 scale)
-    for (var c = 0; c < 56; c++) {
+    // Scattered Gothic Pillars / Wall Clusters for tactical cover (64x64 scale)
+    for (var c = 0; c < 84; c++) {
       var px = 2 + Math.floor(rng() * (W - 4));
       var py = 2 + Math.floor(rng() * (H - 4));
-      if (chebyshev(px, py, CX, CY) <= 3 || px === CX || py === CY) continue;
+      if (chebyshev(px, py, CX, CY) <= 4 || px === CX || py === CY) continue;
       grid[py][px].tileId = rng() < 0.75 ? TT.CASTLE_WALL : TT.BLOOD_MOAT;
     }
 
@@ -428,10 +428,10 @@
     var grid = generateCastleGrid(rng);
     var usedPois = [{ x: CX, y: CY }];
 
-    // 1. Place 5 Vampire Noble Houses in ring distance 9..17 from center (48x48 scale)
+    // 1. Place 5 Vampire Noble Houses in ring distance 12..23 from center (64x64 scale)
     var houseCandidates = findOpenTiles(grid, function (x, y) {
       var d = chebyshev(x, y, CX, CY);
-      return d >= 9 && d <= 17;
+      return d >= 12 && d <= 23;
     });
     var cityStates = [];
     var HOUSE_COLORS = {
@@ -443,7 +443,7 @@
     };
     for (var hi = 0; hi < CT.NOBLE_HOUSES.length; hi++) {
       var hTpl = CT.NOBLE_HOUSES[hi];
-      var hPos = pickSpacedTile(rng, houseCandidates, usedPois, 10) || { x: CX + 10, y: CY };
+      var hPos = pickSpacedTile(rng, houseCandidates, usedPois, 14) || { x: CX + 14, y: CY };
       usedPois.push(hPos);
       grid[hPos.y][hPos.x].tileId = hTpl.tileId;
       grid[hPos.y][hPos.x].cityId = hTpl.id;
@@ -485,31 +485,31 @@
       });
     }
 
-    // 2. Place 14 Cursed Relic Shrines across spacious 48x48 castle
+    // 2. Place 18 Cursed Relic Shrines across spacious 64x64 castle
     var shrineCandidates = findOpenTiles(grid, function (x, y, c) {
-      return c.tileId !== TT.THRONE_HALL && !c.cityId && chebyshev(x, y, CX, CY) >= 5;
+      return c.tileId !== TT.THRONE_HALL && !c.cityId && chebyshev(x, y, CX, CY) >= 6;
     });
-    for (var si = 0; si < 14; si++) {
-      var sPos = pickSpacedTile(rng, shrineCandidates, usedPois, 6);
+    for (var si = 0; si < 18; si++) {
+      var sPos = pickSpacedTile(rng, shrineCandidates, usedPois, 8);
       if (sPos) {
         usedPois.push(sPos);
         grid[sPos.y][sPos.x].tileId = TT.CURSED_SHRINE;
       }
     }
 
-    // 3. Place 8 Holy Water Fountains
-    for (var fi = 0; fi < 8; fi++) {
-      var fPos = pickSpacedTile(rng, shrineCandidates, usedPois, 7);
+    // 3. Place 10 Holy Water Fountains
+    for (var fi = 0; fi < 10; fi++) {
+      var fPos = pickSpacedTile(rng, shrineCandidates, usedPois, 10);
       if (fPos) {
         usedPois.push(fPos);
         grid[fPos.y][fPos.x].tileId = TT.HOLY_FOUNTAIN;
       }
     }
 
-    // 4. Place 14 Vampire Dens
+    // 4. Place 16 Vampire Dens
     var denPositions = [];
-    for (var di = 0; di < 14; di++) {
-      var dPos = pickSpacedTile(rng, shrineCandidates, usedPois, 5);
+    for (var di = 0; di < 16; di++) {
+      var dPos = pickSpacedTile(rng, shrineCandidates, usedPois, 7);
       if (dPos) {
         usedPois.push(dPos);
         grid[dPos.y][dPos.x].tileId = TT.VAMPIRE_DEN;
@@ -517,12 +517,17 @@
       }
     }
 
-    // 5. Spawn 12 Heroes across 12 evenly spaced 30-degree clock sectors around outer ring (radius 17..22)
-    // Guarantees wide separation (~11..14 tiles apart) so heroes farm peacefully until the Poison Cloud shrinks!
-    var heroSpawnCandidates = findOpenTiles(grid, function (x, y, c) {
+    // 5. Spawn 12 Heroes distributed across the FULL 64x64 castle (8 outer ring + 4 staggered mid ring)
+    // Guarantees wide initial separation (~16..20 tiles apart) so early exploration feels spacious!
+    var outerSpawnCandidates = findOpenTiles(grid, function (x, y, c) {
       var d = chebyshev(x, y, CX, CY);
-      return d >= 16 && d <= 22 && !c.cityId && c.tileId !== TT.CURSED_SHRINE && c.tileId !== TT.VAMPIRE_DEN;
+      return d >= 23 && d <= 29 && !c.cityId && c.tileId !== TT.CURSED_SHRINE && c.tileId !== TT.VAMPIRE_DEN;
     });
+    var midSpawnCandidates = findOpenTiles(grid, function (x, y, c) {
+      var d = chebyshev(x, y, CX, CY);
+      return d >= 10 && d <= 17 && !c.cityId && c.tileId !== TT.CURSED_SHRINE && c.tileId !== TT.VAMPIRE_DEN && c.tileId !== TT.THRONE_HALL;
+    });
+    var allSpawnCandidates = outerSpawnCandidates.concat(midSpawnCandidates);
     var heroUsed = [];
     var heroes = [];
     var orderedTemplates = [];
@@ -538,22 +543,27 @@
     for (var idx = 0; idx < orderedTemplates.length; idx++) {
       var tpl = orderedTemplates[idx];
       var isPlayer = idx === 0;
-      var sectorAngle = angleOffset + (idx * Math.PI * 2) / orderedTemplates.length;
-      var targetX = Math.round(CX + Math.cos(sectorAngle) * 19.5);
-      var targetY = Math.round(CY + Math.sin(sectorAngle) * 19.5);
+      var inOuter = idx < 8;
+      var sectorAngle = inOuter
+        ? (angleOffset + (idx * Math.PI * 2) / 8)
+        : (angleOffset + Math.PI / 4 + ((idx - 8) * Math.PI * 2) / 4);
+      var targetRadius = inOuter ? 26.5 : 13.5;
+      var targetX = Math.round(CX + Math.cos(sectorAngle) * targetRadius);
+      var targetY = Math.round(CY + Math.sin(sectorAngle) * targetRadius);
+      var pool = inOuter ? outerSpawnCandidates : midSpawnCandidates;
       var pos = null;
       var bestSectorDist = 9999;
-      for (var ciS = 0; ciS < heroSpawnCandidates.length; ciS++) {
-        var candS = heroSpawnCandidates[ciS];
+      for (var ciS = 0; ciS < pool.length; ciS++) {
+        var candS = pool[ciS];
         var tooClose = false;
         for (var uS = 0; uS < heroUsed.length; uS++) {
-          if (chebyshev(candS.x, candS.y, heroUsed[uS].x, heroUsed[uS].y) < 9) { tooClose = true; break; }
+          if (chebyshev(candS.x, candS.y, heroUsed[uS].x, heroUsed[uS].y) < 14) { tooClose = true; break; }
         }
         if (tooClose) continue;
         var sd = manhattan(candS.x, candS.y, targetX, targetY);
         if (sd < bestSectorDist) { bestSectorDist = sd; pos = candS; }
       }
-      if (!pos) pos = pickSpacedTile(rng, heroSpawnCandidates, heroUsed, 9) || { x: 4 + (idx * 3) % (W - 8), y: 4 };
+      if (!pos) pos = pickSpacedTile(rng, allSpawnCandidates, heroUsed, 14) || { x: 4 + (idx * 5) % (W - 8), y: 4 };
       heroUsed.push(pos);
 
       var baseAtk = isPlayer ? (tpl.atk + diff.playerBonusAtk) : Math.max(7, Math.round(tpl.atk * diff.aiStatScale));
@@ -576,6 +586,8 @@
         castleFrame: typeof tpl.castleFrame === 'number' ? tpl.castleFrame : undefined,
         x: pos.x,
         y: pos.y,
+        homeX: pos.x,
+        homeY: pos.y,
         level: 1,
         xp: 0,
         xpToNext: 45,
@@ -655,13 +667,13 @@
     var wildCandidates = findOpenTiles(grid, function (x, y, c) {
       if (c.cityId || c.tileId === TT.THRONE_HALL) return false;
       for (var hu = 0; hu < heroUsed.length; hu++) {
-        if (chebyshev(x, y, heroUsed[hu].x, heroUsed[hu].y) <= 4) return false;
+        if (chebyshev(x, y, heroUsed[hu].x, heroUsed[hu].y) <= 5) return false;
       }
       return true;
     });
     var wildUsed = denPositions.slice();
-    for (var wi = 0; wi < 22; wi++) {
-      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 4);
+    for (var wi = 0; wi < 26; wi++) {
+      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 6);
       if (!wPos) break;
       wildUsed.push(wPos);
       var wtpl = CT.MONSTER_TEMPLATES[Math.floor(rng() * 2)];
@@ -725,7 +737,7 @@
     pushBroadcast(
       state,
       'WORLD',
-      '🏰 [Stage 3 · 노스페라투성(48×48) 개막!] 12인의 영웅이 광활한 고딕 대성채 외곽에 흩어져 떨어졌습니다. ☠️ 55턴부터 독구름이 중앙으로 점점 좁혀오며, 독구름 안에 머물면 서서히 피해를 입습니다!'
+      '🏰 노스페라투성에 12인의 영웅이 모였습니다.'
     );
     return state;
   }
@@ -1855,21 +1867,21 @@
       }
     }
 
-    // Seek unclaimed Cursed Shrine
+    // Seek unclaimed Cursed Shrine in local wing
     if (!goal && hero.cursedRelics.length < CT.WORLD_CONFIG.maxCursedRelics) {
       for (var sy = 1; sy < H - 1; sy++) {
         for (var sx = 1; sx < W - 1; sx++) {
           if (state.grid[sy][sx].tileId === TT.CURSED_SHRINE && !state.grid[sy][sx].shrineClaimed && chebyshev(sx, sy, CX, CY) <= state.bloodMist.safeRadius) {
             var ds = manhattan(hero.x, hero.y, sx, sy);
-            if (ds < bestG && ds <= 16) { bestG = ds; goal = { x: sx, y: sy }; }
+            if (ds < bestG && ds <= 14) { bestG = ds; goal = { x: sx, y: sy }; }
           }
         }
       }
     }
 
-    // Hunt nearby rivals only once the Poison Cloud starts pushing heroes inward (T45+)!
-    if (!goal && state.turn >= 45) {
-      var huntRange = state.turn >= 100 ? 48 : (hero.aiPersonality === 'RAIDER' || hero.aiPersonality === 'SLAYER' ? 12 : 7);
+    // Hunt nearby rivals once Poison Cloud starts pushing heroes inward (T55+)
+    if (!goal && state.turn >= 55) {
+      var huntRange = state.turn >= 115 ? W : (hero.aiPersonality === 'RAIDER' || hero.aiPersonality === 'SLAYER' ? 14 : 8);
       for (var oh = 0; oh < state.heroes.length; oh++) {
         var o = state.heroes[oh];
         if (!o.alive || o.id === hero.id) continue;
@@ -1882,21 +1894,33 @@
       }
     }
 
-    // Seek nearby monster to level up
+    // Seek nearby monster in local wing to level up
     if (!goal) {
       for (var mi = 0; mi < state.monsters.length; mi++) {
         var m = state.monsters[mi];
         if (m.alive === false || m.hp <= 0) continue;
         if (m.category === 'NOSFERATU_BOSS' && hero.level < 4) continue;
         var dm = manhattan(hero.x, hero.y, m.x, m.y);
-        if (dm <= 10 && dm < bestG) {
+        if (dm <= 11 && dm < bestG) {
           bestG = dm;
           goal = { x: m.x, y: m.y };
         }
       }
     }
 
-    if (!goal) goal = { x: CX, y: CY };
+    // Early game (<T55): patrol own wing instead of funneling all 11 AI into center!
+    if (!goal) {
+      if (state.turn < 55) {
+        var hx = safeInt(hero.homeX, hero.x);
+        var hy = safeInt(hero.homeY, hero.y);
+        var patrolAngle = ((state.turn * 0.35) + (hero.id.charCodeAt(0) * 0.7)) % (Math.PI * 2);
+        var pxT = clamp(Math.round(hx + Math.cos(patrolAngle) * 7), 2, W - 3);
+        var pyT = clamp(Math.round(hy + Math.sin(patrolAngle) * 7), 2, H - 3);
+        goal = { x: pxT, y: pyT };
+      } else {
+        goal = { x: CX, y: CY };
+      }
+    }
     var nxt = stepToward(state, hero, goal.x, goal.y, true, false);
     if (nxt) {
       var mN = getMonsterAt(state, nxt.x, nxt.y);
@@ -2013,18 +2037,10 @@
     // 4. Advance Turn Counter
     state.turn += 1;
 
-    // 5. Poison Cloud (Battle Royale Shrinking Zone) Update & Gradual Damage!
-    var prevPhase = state.bloodMist.phase;
+    // 5. Poison Cloud (Battle Royale Shrinking Zone) Update & Gradual Damage (visual discovery — no text slop)
     var curPhaseObj = CT.getBloodMistPhaseForTurn(state.turn);
     var nextPhaseObj = CT.getNextBloodMistPhase(state.turn);
     var warnNow = Boolean(nextPhaseObj && state.turn >= nextPhaseObj.warnTurn && state.turn < nextPhaseObj.startTurn);
-    if (warnNow && !state.bloodMist.warningActive) {
-      pushBroadcast(
-        state,
-        'BLOOD_MIST',
-        '☠️ [독구름 축소 예고!] ' + (nextPhaseObj.startTurn - state.turn) + '턴 후 ' + nextPhaseObj.label + '! 독구름 안에 머물면 매 턴 서서히 -' + nextPhaseObj.damagePerTurn + ' HP 피해를 입으니 반경 ' + nextPhaseObj.safeRadius + '칸(중앙 알현실) 안으로 이동하세요!'
-      );
-    }
     state.bloodMist = {
       phase: curPhaseObj.phase,
       safeRadius: curPhaseObj.safeRadius,
@@ -2036,13 +2052,6 @@
       warningActive: warnNow,
       label: curPhaseObj.label
     };
-    if (curPhaseObj.phase > prevPhase) {
-      pushBroadcast(
-        state,
-        'BLOOD_MIST',
-        '☠️ [독구름 축소 발동!] ' + curPhaseObj.label + '! 안전 구역(반경 ' + curPhaseObj.safeRadius + '칸) 밖 독구름 안에 있으면 매 턴 서서히 -' + curPhaseObj.damagePerTurn + ' HP 피해를 입습니다!'
-      );
-    }
 
     // Apply Poison Cloud gradual damage to heroes outside safe radius
     if (curPhaseObj.damagePerTurn > 0) {
@@ -2052,10 +2061,10 @@
         if (chebyshev(heroM.x, heroM.y, CX, CY) > curPhaseObj.safeRadius) {
           heroM.hp = Math.max(0, heroM.hp - curPhaseObj.damagePerTurn);
           if (heroM.isPlayer) {
-            pushFx(state, { kind: 'BLOOD_MIST', x: heroM.x, y: heroM.y, targets: [{ x: heroM.x, y: heroM.y, dmg: curPhaseObj.damagePerTurn, label: '☠️ 독구름 -' + curPhaseObj.damagePerTurn }], color: 0x84cc16 });
+            pushFx(state, { kind: 'BLOOD_MIST', x: heroM.x, y: heroM.y, targets: [{ x: heroM.x, y: heroM.y, dmg: curPhaseObj.damagePerTurn, label: '☠️ -' + curPhaseObj.damagePerTurn }], color: 0x84cc16 });
           }
           if (heroM.hp <= 0) {
-            handleHeroElimination(state, heroM, null, '독구름 침식');
+            handleHeroElimination(state, heroM, null, '독기 침식');
           }
         }
       }
@@ -2065,11 +2074,8 @@
     var bmActive = CT.isBloodMoonActive(state.turn);
     var bmNext = Math.ceil((state.turn + 1) / CT.BLOOD_MOON_CONFIG.intervalTurns) * CT.BLOOD_MOON_CONFIG.intervalTurns;
     var bmWarn = !bmActive && (bmNext - state.turn) <= CT.BLOOD_MOON_CONFIG.warnBeforeTurns && (bmNext - state.turn) > 0;
-    if (bmWarn && !state.bloodMoon.warningActive) {
-      pushBroadcast(state, 'BLOOD_MOON', '🌕🩸 [적월 징조!] ' + (bmNext - state.turn) + '턴 후 붉은 달이 떠오릅니다! (모든 전투 광폭화 · 권속 부활 급증)');
-    }
     if (bmActive && !state.bloodMoon.active) {
-      pushBroadcast(state, 'BLOOD_MOON', '🩸🌕 [적월 도래!] 6턴간 모든 영웅·흡혈귀 공격력 +2 · 흡혈 +3 · 처치 보너스 +40G · 권속 부활 85%!');
+      pushBroadcast(state, 'BLOOD_MOON', '🩸 붉은 달이 성채 위로 떠올랐습니다.');
     }
     var bmTurnsLeft = bmActive ? (CT.BLOOD_MOON_CONFIG.durationTurns - ((state.turn - CT.BLOOD_MOON_CONFIG.intervalTurns) % CT.BLOOD_MOON_CONFIG.intervalTurns)) : 0;
     state.bloodMoon = {
@@ -2079,11 +2085,10 @@
       warningActive: bmWarn
     };
 
-    // 7. Central Throne Boss: Progenitor Nosferatu Spawn (T35 warn -> T40 spawn)
+    // 7. Central Throne Boss: Progenitor Nosferatu Spawn
     var nCfg = CT.NOSFERATU_BOSS_CONFIG;
     if (state.nosferatuStatus === 'DORMANT' && state.turn >= nCfg.warnTurn && state.turn < nCfg.spawnTurn) {
       state.nosferatuStatus = 'WARNING';
-      pushBroadcast(state, 'HIDDEN_BOSS', '🦇🩸 [진조 강림 예고!] ' + (nCfg.spawnTurn - state.turn) + '턴 후 중앙 알현실에 『' + nCfg.name + '』이 깨어납니다! (토벌 시 최강 버프 각성)');
     } else if ((state.nosferatuStatus === 'DORMANT' || state.nosferatuStatus === 'WARNING') && state.turn >= nCfg.spawnTurn) {
       var nSpot = findFreeNearbyTile(state, CX, CY) || { x: CX, y: CY };
       state.nosferatuStatus = 'ACTIVE';
@@ -2110,7 +2115,7 @@
         weakenedTurns: 0,
         alive: true
       });
-      pushBroadcast(state, 'HIDDEN_BOSS', '🦇👑 [진조 노스페라투 강림!] 중앙 알현실에 『' + nCfg.name + '』이 강림했습니다! 토벌하여 『진조의 혈관』을 쟁취하세요!');
+      pushBroadcast(state, 'HIDDEN_BOSS', '🦇 중앙 알현실에서 『' + nCfg.name + '』이 깨어났습니다.');
     }
 
     // 8. Tick cooldowns, armor refill, suzerain passive income/regen, fountain cooldowns, ruined house recovery

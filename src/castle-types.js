@@ -24,17 +24,17 @@
 
   var WORLD_CONFIG = Object.freeze({
     name: '노스페라투성 (Castle Nosferatu)',
-    width: 48,
-    height: 48,
-    centerX: 24,
-    centerY: 24,
-    maxTurns: 300,
+    width: 64,
+    height: 64,
+    centerX: 32,
+    centerY: 32,
+    maxTurns: 340,
     totalHeroes: 12,
     playerCount: 1,
     aiRivalCount: 11,
     defaultVisionRadius: 4,
     stealthVisionPenalty: 1,
-    minHeroSpawnDistance: 12,
+    minHeroSpawnDistance: 15,
     maxCursedRelics: 2,
     healingFountainCooldown: 20,
     healingFountainRatio: 0.35,
@@ -77,18 +77,18 @@
     11: Object.freeze({ id: 11, key: 'HOUSE_BATHORY', name: '바토리 피의 대성당', passable: true, restHeal: 3, stealthPenalty: 0, desc: '5대 혈족 가문 거점 — 외교 혈맹 또는 성관 약탈.' }),
     12: Object.freeze({ id: 12, key: 'HOUSE_DRACUL', name: '드라쿨 황금 납골당', passable: true, restHeal: 3, stealthPenalty: 0, desc: '5대 혈족 가문 거점 — 외교 혈맹 또는 성관 약탈.' }),
     13: Object.freeze({ id: 13, key: 'VAMPIRE_DEN', name: '권속의 소굴', passable: true, restHeal: 1, stealthPenalty: 0, desc: '흡혈귀 권속과 가고일이 둥지를 튼 위험 구역.' }),
-    14: Object.freeze({ id: 14, key: 'THRONE_HALL', name: '혈월의 알현실', passable: true, restHeal: 2, stealthPenalty: 0, desc: '성채 정중앙 옥좌. 40턴에 진조 노스페라투가 강림합니다.' }),
-    15: Object.freeze({ id: 15, key: 'RUINED_HOUSE', name: '불타는 혈족 폐허', passable: true, restHeal: 1, stealthPenalty: 0, desc: '약탈당해 불타는 혈족 성관. 25턴 후 복구됩니다.' })
+    14: Object.freeze({ id: 14, key: 'THRONE_HALL', name: '혈월의 알현실', passable: true, restHeal: 2, stealthPenalty: 0, desc: '성채 정중앙의 알현실.' }),
+    15: Object.freeze({ id: 15, key: 'RUINED_HOUSE', name: '불타는 혈족 폐허', passable: true, restHeal: 1, stealthPenalty: 0, desc: '폐허가 된 혈족 성관.' })
   });
 
-  // 6-Phase Shrinking Poison Cloud (Chebyshev distance from center (24, 24))
+  // 6-Phase Shrinking Poison Cloud (Chebyshev distance from center (32, 32))
   var BLOOD_MIST_PHASES = Object.freeze([
-    Object.freeze({ phase: 0, startTurn: 1,   warnTurn: 1,   safeRadius: 24, damagePerTurn: 0,  label: '성채 외곽 개방 (독구름 대기)' }),
-    Object.freeze({ phase: 1, startTurn: 55,  warnTurn: 50,  safeRadius: 19, damagePerTurn: 2,  label: '1차 독구름 축소 (외곽 정원 오염)' }),
-    Object.freeze({ phase: 2, startTurn: 90,  warnTurn: 85,  safeRadius: 15, damagePerTurn: 3,  label: '2차 독구름 축소 (외성벽 봉쇄)' }),
-    Object.freeze({ phase: 3, startTurn: 125, warnTurn: 120, safeRadius: 11, damagePerTurn: 5,  label: '3차 독구름 축소 (내성 회랑 압박)' }),
-    Object.freeze({ phase: 4, startTurn: 160, warnTurn: 155, safeRadius: 7,  damagePerTurn: 7,  label: '4차 독구름 축소 (대성당 포위)' }),
-    Object.freeze({ phase: 5, startTurn: 195, warnTurn: 190, safeRadius: 3,  damagePerTurn: 10, label: '최종 독구름 (알현실 최후 결전)' })
+    Object.freeze({ phase: 0, startTurn: 1,   warnTurn: 1,   safeRadius: 32, damagePerTurn: 0,  label: '성채 외곽' }),
+    Object.freeze({ phase: 1, startTurn: 60,  warnTurn: 55,  safeRadius: 25, damagePerTurn: 2,  label: '외곽 정원' }),
+    Object.freeze({ phase: 2, startTurn: 95,  warnTurn: 90,  safeRadius: 19, damagePerTurn: 3,  label: '외성벽' }),
+    Object.freeze({ phase: 3, startTurn: 130, warnTurn: 125, safeRadius: 14, damagePerTurn: 5,  label: '내성 회랑' }),
+    Object.freeze({ phase: 4, startTurn: 165, warnTurn: 160, safeRadius: 9,  damagePerTurn: 7,  label: '대성당' }),
+    Object.freeze({ phase: 5, startTurn: 200, warnTurn: 195, safeRadius: 4,  damagePerTurn: 10, label: '알현실' })
   ]);
 
   // Periodic Blood Moon Frenzy

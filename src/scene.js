@@ -1376,7 +1376,7 @@
         var prevPositions = this.prevEntityPositions || {};
         this.currentState = state;
 
-        // Keep active map dimensions & camera bounds synchronized across 24x24 Abyss, 36x36 Continent, and 48x48 Castle!
+        // Keep active map dimensions & camera bounds synchronized across 24x24 Abyss, 36x36 Continent, and 64x64 Castle!
         var nextW = T.safeInt(state.width, 36);
         var nextH = T.safeInt(state.height, 36);
         this.ensureTerrainGridSize(nextW, nextH);
@@ -3488,16 +3488,16 @@
         gfx.clear();
         gfx.setVisible(true);
         var bm = state.bloodMist;
-        var mapHalfW = Math.floor((state.width || 48) / 2);
-        var mapHalfH = Math.floor((state.height || 48) / 2);
+        var mapHalfW = Math.floor((state.width || 64) / 2);
+        var mapHalfH = Math.floor((state.height || 64) / 2);
         if (bm && bm.safeRadius < mapHalfW) {
           var cx = bm.centerX !== undefined ? bm.centerX : mapHalfW;
           var cy = bm.centerY !== undefined ? bm.centerY : mapHalfH;
           var r = bm.safeRadius;
           var x0 = Math.max(0, cx - r) * TILE_SIZE;
           var y0 = Math.max(0, cy - r) * TILE_SIZE;
-          var x1 = Math.min(state.width || 48, cx + r + 1) * TILE_SIZE;
-          var y1 = Math.min(state.height || 48, cy + r + 1) * TILE_SIZE;
+          var x1 = Math.min(state.width || 64, cx + r + 1) * TILE_SIZE;
+          var y1 = Math.min(state.height || 64, cy + r + 1) * TILE_SIZE;
           gfx.lineStyle(4, 0x84cc16, 0.92);
           gfx.strokeRect(x0, y0, x1 - x0, y1 - y0);
         }
@@ -3507,8 +3507,8 @@
           var nr = bm.nextSafeRadius;
           var nx0 = Math.max(0, ncx - nr) * TILE_SIZE;
           var ny0 = Math.max(0, ncy - nr) * TILE_SIZE;
-          var nx1 = Math.min(state.width || 48, ncx + nr + 1) * TILE_SIZE;
-          var ny1 = Math.min(state.height || 48, ncy + nr + 1) * TILE_SIZE;
+          var nx1 = Math.min(state.width || 64, ncx + nr + 1) * TILE_SIZE;
+          var ny1 = Math.min(state.height || 64, ncy + nr + 1) * TILE_SIZE;
           gfx.lineStyle(2.5, 0xfde047, 0.8);
           gfx.strokeRect(nx0, ny0, nx1 - nx0, ny1 - ny0);
         }

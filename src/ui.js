@@ -697,10 +697,6 @@
     }
 
     renderAll();
-    var player = getPlayerHero(castleState);
-    if (player) {
-      showToast('🏰 노스페라투성(48×48) 출정! ☠️ 55턴부터 독구름이 좁혀오며 구름 안에서는 서서히 피해를 입습니다.', 'tone-gold');
-    }
     if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
       window.OtherHeroesPlayLog.startSession(castleState);
     }
@@ -1332,7 +1328,7 @@
         var fxArr = Array.isArray(nextState.lastCastleFx) ? nextState.lastCastleFx : [];
         var mistHit = fxArr.some(function (f) { return f && f.kind === 'BLOOD_MIST'; });
         if (mistHit) {
-          showToast('☠️ 독구름 안에 있습니다! 서서히 피해 (-' + hpDrop + ' HP) · 중앙 안전 구역으로 이동하세요!', 'tone-crimson');
+          showToast('☠️ -' + hpDrop + ' HP', 'tone-crimson');
         } else {
           var hitLabel = '';
           for (var fi3 = 0; fi3 < fxArr.length; fi3++) {
@@ -2578,47 +2574,7 @@
 
     var descentEl = byId('descent-countdown');
     if (descentEl) {
-      if (state.mode === 'ABYSS_DUNGEON') {
-        var tgCnt = Array.isArray(state.telegraphs) ? state.telegraphs.length : 0;
-        descentEl.textContent = tgCnt > 0
-          ? '⚠️ 보스 장판 예고! 질주([F]) 회피!'
-          : (state.floor === 5
-            ? ('🐉 어비스 드래곤 · Phase ' + T.safeInt(state.bossPhase, 1))
-            : (state.stairsSealed ? '🔒 층 수호자 생존' : '🔓 하강 계단 개방'));
-      } else if (state.mode === 'CASTLE_NOSFERATU') {
-        var bmD = state.bloodMist || { safeRadius: 24, nextPhaseTurn: 55, damagePerTurn: 0 };
-        var moonD = state.bloodMoon || { active: false, turnsLeft: 0, nextTurn: 25 };
-        if (moonD.active) {
-          descentEl.textContent = '🩸 적월 (' + moonD.turnsLeft + '턴) · ☠️ 독구름 안전 반경 ' + bmD.safeRadius + ' (구름 내 지속 피해)';
-        } else if (bmD.nextPhaseTurn) {
-          descentEl.textContent = '☠️ 독구름 축소 ' + bmD.nextPhaseTurn + '턴 (구름 내 서서히 피해) · 적월 ' + (moonD.nextTurn || 25) + '턴';
-        } else {
-          descentEl.textContent = '☠️ 최종 독구름 · 중앙 알현실 반경 ' + bmD.safeRadius + ' 밖 지속 피해';
-        }
-      } else {
-        var curTurn = T.safeInt(state.turn, 1);
-        var descents = T.SPIRIT_DESCENT_TURNS || [25, 55, 85];
-        var nextDescent = null;
-        for (var i = 0; i < descents.length; i++) {
-          if (curTurn < descents[i]) {
-            nextDescent = descents[i];
-            break;
-          }
-        }
-        var activeFieldRelics = 0;
-        if (Array.isArray(state.worldRelics)) {
-          for (var r = 0; r < state.worldRelics.length; r++) {
-            if (state.worldRelics[r] && !state.worldRelics[r].claimed && !state.worldRelics[r].collected) {
-              activeFieldRelics++;
-            }
-          }
-        }
-        if (nextDescent !== null) {
-          descentEl.textContent = '다음 영물 ' + nextDescent + '턴 (' + (nextDescent - curTurn) + '턴 남음)';
-        } else {
-          descentEl.textContent = '영물 강림 완료 · 제단 ' + activeFieldRelics;
-        }
-      }
+      descentEl.textContent = '';
     }
 
     var broadcasts = Array.isArray(state.broadcasts) ? state.broadcasts : [];
@@ -2663,22 +2619,13 @@
       var AT = (typeof window !== 'undefined' && window.OtherHeroesAbyssTypes) ? window.OtherHeroesAbyssTypes : null;
       var fDef = (AT && typeof AT.getFloorTheme === 'function') ? AT.getFloorTheme(state.floor) : { code: 'B' + state.floor + 'F', name: '심연의 미궁' };
       var relCount = Array.isArray(state.collectedRelics) ? state.collectedRelics.length : 0;
-      var tgCount = Array.isArray(state.telegraphs) ? state.telegraphs.length : 0;
-      var sealBadge = state.floor === 5
-        ? '<span class="vt-goal-pill vt-abyss-boss">🐉 어비스 드래곤 · Phase ' + T.safeInt(state.bossPhase, 1) + '</span>'
-        : (state.stairsSealed
-          ? '<span class="vt-goal-pill vt-abyss-sealed">🔒 수호자 미처치</span>'
-          : '<span class="vt-goal-pill vt-abyss-open">🔓 계단 개방!</span>');
-      var warnPill = tgCount > 0 ? '<span class="vt-goal-pill vt-abyss-sealed">⚠️ 예고 장판! 회피!</span>' : '';
       var slainCnt = state.stats ? T.safeInt(state.stats.monstersSlain, 0) : 0;
       barEl.className = 'victory-tracker-bar vt-mode-abyss';
       barEl.innerHTML =
         '<div class="vt-calm-grid vt-abyss-row">' +
           '<span class="vt-goal-pill"><strong>' + escapeHtml(fDef.code) + '</strong> ' + escapeHtml(fDef.name) + '</span>' +
-          sealBadge +
-          warnPill +
-          '<span class="vt-goal-pill">👑 유물 <strong>' + relCount + '</strong></span>' +
-          '<span class="vt-goal-pill">⚔ 처치 <strong>' + slainCnt + '</strong></span>' +
+          '<span class="vt-goal-pill">👑 <strong>' + relCount + '</strong></span>' +
+          '<span class="vt-goal-pill">⚔ <strong>' + slainCnt + '</strong></span>' +
           '<button type="button" class="vt-track-btn vt-abyss-return-btn" id="btn-abyss-to-continent">🗺️ 대륙</button>' +
         '</div>';
       var retBtn = barEl.querySelector('#btn-abyss-to-continent');
@@ -2700,42 +2647,20 @@
           if (state.heroes[ci3] && state.heroes[ci3].alive) aliveC++;
         }
       }
-      var p3 = getPlayerHero(state);
-      var bm3 = state.bloodMist || { phase: 0, safeRadius: 24, damagePerTurn: 0, nextPhaseTurn: 55, centerX: 24, centerY: 24 };
       var bMoon3 = state.bloodMoon || { active: false, turnsLeft: 0 };
-      var bm3Cx = bm3.centerX !== undefined ? bm3.centerX : 24;
-      var bm3Cy = bm3.centerY !== undefined ? bm3.centerY : 24;
-      var outMist = Boolean(p3 && p3.alive && bm3.damagePerTurn > 0 && Math.max(Math.abs(p3.x - bm3Cx), Math.abs(p3.y - bm3Cy)) > bm3.safeRadius);
       if (typeof document !== 'undefined' && document.body) {
         document.body.classList.toggle('blood-moon-active', Boolean(bMoon3.active));
       }
-      var mistPill = outMist
-        ? '<span class="vt-goal-pill vt-castle-danger">☠️ 독구름 내부! 서서히 -' + bm3.damagePerTurn + 'HP/턴 · 중앙 대피!</span>'
-        : (bm3.warningActive
-          ? '<span class="vt-goal-pill vt-castle-warn">☠️ 독구름 곧 축소 (T' + bm3.nextPhaseTurn + ' → R' + bm3.nextSafeRadius + ' · 구름 내 피해)</span>'
-          : ('<span class="vt-goal-pill" title="독구름이 점점 좁혀지며, 구름 안에 있으면 매 턴 서서히 체력이 깎입니다.">☠️ 독구름 안전 반경 <strong>' + bm3.safeRadius + '</strong>' + (bm3.nextPhaseTurn ? (' (T' + bm3.nextPhaseTurn + ' 축소 · 구름 내 피해)') : ' (최종)') + '</span>'));
-      var moonPill = bMoon3.active
-        ? '<span class="vt-goal-pill vt-castle-danger">🩸 적월 광폭화 (' + bMoon3.turnsLeft + '턴)</span>'
-        : (bMoon3.warningActive ? '<span class="vt-goal-pill vt-castle-warn">🌕 적월 임박</span>' : '');
+      var moonPill = bMoon3.active ? '<span class="vt-goal-pill vt-castle-danger">🩸 적월</span>' : '';
       var nosfLabel = state.nosferatuStatus === 'ACTIVE'
-        ? '<span class="vt-goal-pill vt-castle-danger">🦇 노스페라투 출현</span>'
-        : (state.nosferatuStatus === 'SLAIN'
-          ? '<span class="vt-goal-pill">👑 진조 토벌됨</span>'
-          : '<span class="vt-goal-pill">🦇 진조 T60</span>');
-      var thrallCnt = 0;
-      if (Array.isArray(state.monsters)) {
-        for (var tm = 0; tm < state.monsters.length; tm++) {
-          if (state.monsters[tm] && state.monsters[tm].alive !== false && state.monsters[tm].hp > 0 && state.monsters[tm].category === 'THRALL') thrallCnt++;
-        }
-      }
-      barEl.className = 'victory-tracker-bar ' + (outMist || bMoon3.active ? 'vt-mode-critical' : 'vt-mode-castle');
+        ? '<span class="vt-goal-pill vt-castle-danger">🦇 노스페라투</span>'
+        : '';
+      barEl.className = 'victory-tracker-bar ' + (bMoon3.active ? 'vt-mode-critical' : 'vt-mode-castle');
       barEl.innerHTML =
         '<div class="vt-calm-grid vt-castle-row">' +
           '<span class="vt-goal-pill">🏰 생존 <strong>' + aliveC + '/' + totalC + '</strong></span>' +
-          mistPill +
           moonPill +
           nosfLabel +
-          (thrallCnt > 0 ? '<span class="vt-goal-pill">👻 권속 <strong>' + thrallCnt + '</strong></span>' : '') +
         '</div>';
       return;
     }
@@ -2776,21 +2701,18 @@
       }
     }
     var raidSt = state.centralRaid ? state.centralRaid.status : 'DORMANT';
-    var raidLabel = raidSt === 'ACTIVE'
-      ? '바하무트 출현'
-      : (raidSt === 'WARNING' ? ('바하무트 ' + T.CENTRAL_RAID_CONFIG.spawnTurn + '턴') : (raidSt === 'SLAIN' ? '바하무트 토벌' : ('바하무트 ' + T.CENTRAL_RAID_CONFIG.spawnTurn + '턴')));
+    var raidPill = raidSt === 'ACTIVE'
+      ? '<span class="vt-goal-pill"><strong>바하무트</strong></span>'
+      : '';
     var hidSt = state.hiddenChallenge ? state.hiddenChallenge.status : 'DORMANT';
-    var hidPill = '';
-    if (hidSt === 'ACTIVE') {
-      hidPill = '<span class="vt-goal-pill"><strong>노스페라투 출현</strong></span>';
-    } else if (hidSt === 'SLAIN') {
-      hidPill = '<span class="vt-goal-pill"><strong>진조 토벌</strong></span>';
-    }
+    var hidPill = hidSt === 'ACTIVE'
+      ? '<span class="vt-goal-pill"><strong>노스페라투</strong></span>'
+      : '';
 
     barEl.innerHTML =
       '<div class="vt-calm-grid">' +
         '<span class="vt-goal-pill">생존 <strong>' + aliveCnt + '/' + totalHeroes + '</strong></span>' +
-        '<span class="vt-goal-pill">' + raidLabel + '</span>' +
+        raidPill +
         hidPill +
       '</div>';
   }
@@ -4203,7 +4125,7 @@
 
     var isStage3 = uiState.selectedStage === 3 && CT && Array.isArray(CT.CASTLE_HEROES);
     var startBtn = byId('btn-start-expedition');
-    if (startBtn) startBtn.textContent = isStage3 ? '🏰 노스페라투성 출정 (12인 배틀로얄)' : '출정';
+    if (startBtn) startBtn.textContent = '출정';
 
     if (isStage3) {
       var list3 = CT.CASTLE_HEROES;
@@ -5210,7 +5132,9 @@
   }
 
   function maybeShowTutorial(key) {
-    if (!key || hasSeenTutorial(key)) return;
+    // Show, Don't Tell: let players discover mechanics directly without unsolicited tutorial popups.
+    if (key) markTutorialSeen(key);
+    return;
     var overlay = byId('tutorial-overlay');
     var spot = byId('tutorial-spotlight');
     var badge = byId('tutorial-badge');
