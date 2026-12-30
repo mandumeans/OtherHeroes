@@ -506,10 +506,10 @@
       }
     }
 
-    // 4. Place 16 Vampire Dens
+    // 4. Place 28 Vampire Dens across 64x64 castle
     var denPositions = [];
-    for (var di = 0; di < 16; di++) {
-      var dPos = pickSpacedTile(rng, shrineCandidates, usedPois, 7);
+    for (var di = 0; di < 28; di++) {
+      var dPos = pickSpacedTile(rng, shrineCandidates, usedPois, 5);
       if (dPos) {
         usedPois.push(dPos);
         grid[dPos.y][dPos.x].tileId = TT.VAMPIRE_DEN;
@@ -667,16 +667,16 @@
     var wildCandidates = findOpenTiles(grid, function (x, y, c) {
       if (c.cityId || c.tileId === TT.THRONE_HALL) return false;
       for (var hu = 0; hu < heroUsed.length; hu++) {
-        if (chebyshev(x, y, heroUsed[hu].x, heroUsed[hu].y) <= 5) return false;
+        if (chebyshev(x, y, heroUsed[hu].x, heroUsed[hu].y) <= 2) return false;
       }
       return true;
     });
     var wildUsed = denPositions.slice();
-    for (var wi = 0; wi < 26; wi++) {
-      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 6);
+    for (var wi = 0; wi < 82; wi++) {
+      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 3);
       if (!wPos) break;
       wildUsed.push(wPos);
-      var wtpl = CT.MONSTER_TEMPLATES[Math.floor(rng() * 2)];
+      var wtpl = CT.MONSTER_TEMPLATES[Math.floor(rng() * (wi % 5 === 0 ? 3 : 2))];
       spawnMon(wtpl, wPos.x, wPos.y, 'WILD');
     }
 
@@ -2116,6 +2116,72 @@
         alive: true
       });
       pushBroadcast(state, 'HIDDEN_BOSS', '🦇 중앙 알현실에서 『' + nCfg.name + '』이 깨어났습니다.');
+    }
+
+    // 7.5 Periodic Wild & Den Monster Respawn inside Safe Zone (keeps 64x64 castle lively)
+    if (state.turn % 10 === 0) {
+      var keptMons = [];
+      var livingWildCount = 0;
+      for (var pm = 0; pm < state.monsters.length; pm++) {
+        var monP = state.monsters[pm];
+        if (monP && monP.alive !== false && monP.hp > 0) {
+          keptMons.push(monP);
+          if (monP.category === 'WILD' || monP.category === 'DEN') livingWildCount += 1;
+        }
+      }
+      state.monsters = keptMons;
+
+      var safeR = state.bloodMist ? safeInt(state.bloodMist.safeRadius, 32) : 32;
+      var areaRatio = Math.max(0.12, (safeR * safeR) / (32 * 32));
+      var targetWild = clamp(Math.round(95 * areaRatio), 12, 95);
+      var toSpawn = Math.min(10, targetWild - livingWildCount);
+      if (toSpawn > 0) {
+        var diffR = CT.DIFFICULTY_CONFIGS[state.difficulty] || CT.DIFFICULTY_CONFIGS.NORMAL;
+        var minC = Math.max(1, CX - safeR);
+        var maxC = Math.min(W - 2, CX + safeR);
+        var minR = Math.max(1, CY - safeR);
+        var maxR = Math.min(H - 2, CY + safeR);
+        var spawned = 0;
+        for (var att = 0; att < toSpawn * 18 && spawned < toSpawn; att++) {
+          var rx = rngInt(state, minC, maxC);
+          var ry = rngInt(state, minR, maxR);
+          var rCell = state.grid[ry][rx];
+          if (!isPassable(state.grid, rx, ry) || rCell.cityId || rCell.tileId === TT.THRONE_HALL) continue;
+          if (getMonsterAt(state, rx, ry) || getHeroAt(state, rx, ry, null)) continue;
+          var nearHero = false;
+          for (var nh = 0; nh < state.heroes.length; nh++) {
+            var hhN = state.heroes[nh];
+            if (hhN.alive && chebyshev(rx, ry, hhN.x, hhN.y) < 4) { nearHero = true; break; }
+          }
+          if (nearHero) continue;
+          var tplPoolMax = state.turn >= 45 ? CT.MONSTER_TEMPLATES.length - 1 : 1;
+          var rTpl = CT.MONSTER_TEMPLATES[rngInt(state, 0, tplPoolMax)];
+          var rHp = Math.max(10, Math.round(rTpl.maxHp * diffR.monsterStatScale));
+          var rAtk = Math.max(4, Math.round(rTpl.atk * diffR.monsterStatScale));
+          spawned += 1;
+          state.monsters.push({
+            id: 'cmon_r_' + state.turn + '_' + spawned,
+            templateId: rTpl.id,
+            name: rTpl.name,
+            category: rCell.tileId === TT.VAMPIRE_DEN ? 'DEN' : 'WILD',
+            isVampire: Boolean(rTpl.isVampire),
+            isBoss: false,
+            x: rx,
+            y: ry,
+            atk: rAtk,
+            hp: rHp,
+            maxHp: rHp,
+            armor: rTpl.maxArmor || 0,
+            maxArmor: rTpl.maxArmor || 0,
+            xpReward: rTpl.xp,
+            goldReward: rTpl.gold,
+            castleFrame: rTpl.castleFrame,
+            keywords: Array.isArray(rTpl.keywords) ? rTpl.keywords.slice() : [],
+            weakenedTurns: 0,
+            alive: true
+          });
+        }
+      }
     }
 
     // 8. Tick cooldowns, armor refill, suzerain passive income/regen, fountain cooldowns, ruined house recovery
