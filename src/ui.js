@@ -1328,29 +1328,27 @@
       }
     }
 
-    // Stage 3 transparent HP-loss feedback: NEVER let player lose HP silently!
-    if (nextState.mode === 'CASTLE_NOSFERATU' && prevPlayer && nextPlayer && nextPlayer.alive && nextPlayer.hp < prevPlayer.hp) {
+    // Stage 3 transparent HP-loss feedback: ALWAYS show who hit player & with what skill!
+    if (nextState.mode === 'CASTLE_NOSFERATU' && prevPlayer && nextPlayer && nextPlayer.hp < prevPlayer.hp) {
       var hpDrop = prevPlayer.hp - nextPlayer.hp;
-      var cr3 = nextState.lastCombatResult;
-      var hadDirectCombat = Boolean(cr3 && (cr3.attackerId === nextPlayer.id || cr3.defenderId === nextPlayer.id));
-      if (!hadDirectCombat) {
-        var fxArr = Array.isArray(nextState.lastCastleFx) ? nextState.lastCastleFx : [];
-        var mistHit = fxArr.some(function (f) { return f && f.kind === 'BLOOD_MIST'; });
-        if (mistHit) {
-          showToast('☠️ -' + hpDrop + ' HP', 'tone-crimson');
-        } else {
-          var hitLabel = '';
-          for (var fi3 = 0; fi3 < fxArr.length; fi3++) {
-            var tgs3 = fxArr[fi3] && Array.isArray(fxArr[fi3].targets) ? fxArr[fi3].targets : [];
-            for (var ti3 = 0; ti3 < tgs3.length; ti3++) {
-              if (tgs3[ti3].x === nextPlayer.x && tgs3[ti3].y === nextPlayer.y && tgs3[ti3].label) {
-                hitLabel = tgs3[ti3].label;
-              }
-            }
-          }
-          showToast(hitLabel ? ('피격: ' + hitLabel) : ('피해 -' + hpDrop + ' HP'), 'tone-crimson');
+      var hitsList = Array.isArray(nextState.lastTurnPlayerHits) ? nextState.lastTurnPlayerHits : [];
+      if (hitsList.length > 0) {
+        var partsH = [];
+        for (var hi3 = 0; hi3 < Math.min(3, hitsList.length); hi3++) {
+          var hItem = hitsList[hi3];
+          partsH.push(hItem.attackerName + ' · ' + hItem.sourceName + ' -' + hItem.dmg);
         }
+        showToast('⚔️ ' + partsH.join(' / '), 'tone-crimson');
         if (Audio) Audio.playBumpHit();
+      } else {
+        var cr3 = nextState.lastCombatResult;
+        var hadDirectCombat = Boolean(cr3 && (cr3.attackerId === nextPlayer.id || cr3.defenderId === nextPlayer.id));
+        if (!hadDirectCombat) {
+          var fxArr = Array.isArray(nextState.lastCastleFx) ? nextState.lastCastleFx : [];
+          var mistHit = fxArr.some(function (f) { return f && f.kind === 'BLOOD_MIST'; });
+          showToast(mistHit ? ('☠️ -' + hpDrop + ' HP') : ('피해 -' + hpDrop + ' HP'), 'tone-crimson');
+          if (Audio) Audio.playBumpHit();
+        }
       }
     }
   }
@@ -3150,7 +3148,7 @@
     if (potBtn) {
       var pots = T.safeInt(player.potions, 0);
       var maxPotsBtn = isAbyssAct ? T.safeInt(player.maxPotions, 5) : (isCastleAct ? T.safeInt(player.maxPotions, 4) : 3);
-      var potHealLbl = isAbyssAct ? (14 + T.safeInt(s.healBonus, 0)) : (isCastleAct ? 16 : 12);
+      var potHealLbl = isAbyssAct ? (14 + T.safeInt(s.healBonus, 0)) : (isCastleAct ? Math.max(24, Math.round(T.safeInt(player.maxHp, 60) * 0.34)) : 12);
       potBtn.innerHTML = isMob
         ? ('<span>🧪</span><small>물약 ' + pots + '/' + maxPotsBtn + '</small>')
         : ('<span><i class="act-ico" aria-hidden="true">🧪</i>물약 [Q]</span><small>+' + potHealLbl + '♥ (' + pots + '/' + maxPotsBtn + ')</small>');
@@ -4992,14 +4990,27 @@
       var epitaph = (pm && pm.playerEpitaph) || {
         fullName: player ? player.fullName : '이름 없는 영웅',
         className: player ? player.className : '',
-        deathTurn: player && player.deathTurn ? player.deathTurn : state.turn,
-        killerName: (player && player.killerName) || '대륙의 시련',
+        deathTurn: player && (player.deathTurn || player.eliminatedTurn) ? (player.deathTurn || player.eliminatedTurn) : state.turn,
+        killerName: (player && (player.eliminatedBy || player.killerName)) || '대륙의 시련',
         levelReached: player ? player.level : 1,
         heroKills: player ? T.safeInt(player.heroKills, 0) : 0,
         bossKills: player ? T.safeInt(player.bossKills, 0) : 0,
         finalRank: 8,
-        summaryText: '대륙 원정 중 전사'
+        summaryText: '원정 중 전사',
+        deathBreakdown: Array.isArray(state.playerDeathBreakdown) ? state.playerDeathBreakdown : []
       };
+      var deathLogArr = (Array.isArray(epitaph.deathBreakdown) && epitaph.deathBreakdown.length > 0)
+        ? epitaph.deathBreakdown
+        : (Array.isArray(state.playerDeathBreakdown) ? state.playerDeathBreakdown : []);
+      var deathLogHtml = '';
+      if (deathLogArr.length > 0) {
+        var dlItems = [];
+        for (var dl = 0; dl < deathLogArr.length; dl++) {
+          var dRec = deathLogArr[dl];
+          dlItems.push('<span>' + T.safeInt(dRec.turn, state.turn) + '턴 · ' + escapeHtml(dRec.attackerName) + ' ' + escapeHtml(dRec.sourceName) + ' <b>-' + T.safeInt(dRec.dmg, 0) + '</b> (♥' + T.safeInt(dRec.hpAfter, 0) + ')</span>');
+        }
+        deathLogHtml = '<div class="death-breakdown-box"><strong>최후 피격 기록</strong>' + dlItems.join('') + '</div>';
+      }
       var epPortrait = getEntityPortraitStyle(player, 56, player ? player.spriteFrame : 0);
       var aftermath = (pm && Array.isArray(pm.aftermathEvents)) ? pm.aftermathEvents : [];
 
@@ -5035,6 +5046,7 @@
               '<div class="epitaph-title">' + escapeHtml(epitaph.fullName) + ' (최종 #' + T.safeInt(epitaph.finalRank, 8) + '위)</div>' +
               '<div class="epitaph-meta">' + T.safeInt(epitaph.deathTurn, state.turn) + '턴 전사 · 사인: <strong>' + escapeHtml(epitaph.killerName || '전사') + '</strong> · Lv.' + T.safeInt(epitaph.levelReached, 1) + ' · 영웅 ' + T.safeInt(epitaph.heroKills, 0) + ' · 보스 ' + T.safeInt(epitaph.bossKills, 0) + '</div>' +
               '<div class="epitaph-summary">' + escapeHtml(epitaph.summaryText || '') + '</div>' +
+              deathLogHtml +
             '</div>' +
           '</div>' +
 

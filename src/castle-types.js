@@ -410,31 +410,31 @@
       desc: '받아낸 피해와 에너지를 한 점에 응축해 적 영웅에게 되돌려주는 반격 빌드.',
       tiers: Object.freeze([
         Object.freeze({
-          tier: 1, range: 2, cooldown: 2, energyCost: 35, energyGainMult: 1.0, baseDmg: 7, energyScale: 0.24, heroMult: 1.12, attackerBonusMult: 1.0, takenDamageReturnRatio: 0, dumpAllEnergy: false,
+          tier: 1, range: 2, cooldown: 2, energyCost: 35, energyGainMult: 1.0, baseDmg: 6, energyScale: 0.16, heroMult: 0.85, attackerBonusMult: 1.0, takenDamageReturnRatio: 0, dumpAllEnergy: false,
           trigger: '능동 [F]', target: '2칸 단일',
           desc: '축적 에너지를 한 대상에 집중 방출',
           upgradeNote: ''
         }),
         Object.freeze({
-          tier: 2, range: 2, cooldown: 2, energyCost: 35, energyGainMult: 1.3, baseDmg: 9, energyScale: 0.3, heroMult: 1.18, attackerBonusMult: 1.0, takenDamageReturnRatio: 0, dumpAllEnergy: false,
+          tier: 2, range: 2, cooldown: 2, energyCost: 35, energyGainMult: 1.25, baseDmg: 8, energyScale: 0.19, heroMult: 0.9, attackerBonusMult: 1.0, takenDamageReturnRatio: 0, dumpAllEnergy: false,
           trigger: '능동 [F]', target: '2칸 단일',
           desc: '에너지 저장·집중 피해 강화',
           upgradeNote: '집중 위력 강화'
         }),
         Object.freeze({
-          tier: 3, range: 3, cooldown: 2, energyCost: 35, energyGainMult: 1.35, baseDmg: 11, energyScale: 0.34, heroMult: 1.24, attackerBonusMult: 1.35, takenDamageReturnRatio: 0, dumpAllEnergy: false,
+          tier: 3, range: 3, cooldown: 2, energyCost: 35, energyGainMult: 1.3, baseDmg: 9, energyScale: 0.22, heroMult: 0.95, attackerBonusMult: 1.15, takenDamageReturnRatio: 0, dumpAllEnergy: false,
           trigger: '능동 [F]', target: '3칸 단일',
           desc: '공격한 적에게 강화 반격 · 방어 회복',
           upgradeNote: '강화 반격 · 방어 회복'
         }),
         Object.freeze({
-          tier: 4, range: 3, cooldown: 2, energyCost: 40, energyGainMult: 1.45, baseDmg: 13, energyScale: 0.38, heroMult: 1.3, attackerBonusMult: 1.4, takenDamageReturnRatio: 0.7, dumpAllEnergy: false,
+          tier: 4, range: 3, cooldown: 2, energyCost: 40, energyGainMult: 1.35, baseDmg: 10, energyScale: 0.25, heroMult: 1.0, attackerBonusMult: 1.18, takenDamageReturnRatio: 0.4, dumpAllEnergy: false,
           trigger: '능동 [F]', target: '3칸 단일',
           desc: '받은 피해만큼 반격 위력 상승',
           upgradeNote: '피격 피해 반사'
         }),
         Object.freeze({
-          tier: 5, range: 3, cooldown: 2, energyCost: 0, energyGainMult: 1.6, baseDmg: 16, energyScale: 0.48, heroMult: 1.42, attackerBonusMult: 1.45, takenDamageReturnRatio: 0.85, dumpAllEnergy: true,
+          tier: 5, range: 3, cooldown: 2, energyCost: 0, energyGainMult: 1.45, baseDmg: 12, energyScale: 0.28, heroMult: 1.05, attackerBonusMult: 1.2, takenDamageReturnRatio: 0.45, dumpAllEnergy: true,
           trigger: '능동 [F]', target: '3칸 전량 폭발',
           desc: '에너지 전량 단일 대폭발 · 보호막 충전',
           upgradeNote: '전량 폭발 · 보호막'
@@ -594,7 +594,7 @@
       archetype: 'STRIKE', archetypeLabel: '타격', roleLabel: '무투', combatRole: 'MARTIAL', aiPersonality: 'RAIDER',
       preferredBuild: 'strike_cleave',
       icon: '🪓', spriteFrame: 1,
-      atk: 13, maxHp: 40, maxArmor: 4, keywords: Object.freeze(['PIERCE']),
+      atk: 13, maxHp: 66, maxArmor: 4, keywords: Object.freeze(['PIERCE']),
       power: Object.freeze({
         id: 'BLOOD_FURY', name: '피의 격노', cooldown: 2, targetType: 'SELF',
         desc: 'HP 2 소모 → 방어 +3 · 다음 교전/질주 선제·공+5·관통, 처치 시 HP +8 회복'
@@ -605,7 +605,7 @@
       archetype: 'STRIKE', archetypeLabel: '타격', roleLabel: '기교', combatRole: 'AGILE', aiPersonality: 'OPPORTUNIST',
       preferredBuild: 'strike_pursuit',
       icon: '🗡️', spriteFrame: 2,
-      atk: 13, maxHp: 38, maxArmor: 5, keywords: Object.freeze(['FIRST_STRIKE']),
+      atk: 13, maxHp: 62, maxArmor: 5, keywords: Object.freeze(['FIRST_STRIKE']),
       power: Object.freeze({
         id: 'SHADOW_AMBUSH', name: '기습 일격', cooldown: 2, targetType: 'SELF',
         desc: '다음 교전/질주 선제·공+5·관통, 영능 처치 시 추가 경험치 +28 & HP +5'
@@ -618,7 +618,7 @@
       archetype: 'RANGED', archetypeLabel: '사격', roleLabel: '기교', combatRole: 'AGILE', aiPersonality: 'SLAYER',
       preferredBuild: 'ranged_snipe',
       icon: '🦇', spriteFrame: 4, castleFrame: 0, isNewCastleHero: true,
-      atk: 13, maxHp: 40, maxArmor: 6, keywords: Object.freeze(['FIRST_STRIKE']),
+      atk: 13, maxHp: 64, maxArmor: 6, keywords: Object.freeze(['FIRST_STRIKE']),
       passive: Object.freeze({ kind: 'VAMPIRE_SLAYER', bonusRatio: 0.25, desc: '패시브: 투사체가 뱀파이어·권속·보스에게 +25% 추가 피해' }),
       power: Object.freeze({
         id: 'SILVER_BOLT', name: '은탄 사냥', cooldown: 2, targetType: 'RANGED_ENEMY', range: 3,
@@ -630,7 +630,7 @@
       archetype: 'RANGED', archetypeLabel: '사격', roleLabel: '비전', combatRole: 'MYSTIC', aiPersonality: 'EXPLORER',
       preferredBuild: 'ranged_spread',
       icon: '🔮', spriteFrame: 3,
-      atk: 13, maxHp: 38, maxArmor: 5, keywords: Object.freeze(['PIERCE']),
+      atk: 13, maxHp: 62, maxArmor: 5, keywords: Object.freeze(['PIERCE']),
       passive: Object.freeze({ kind: 'ARCANE_PIERCE', armorIgnoreRatio: 0.5, desc: '패시브: 투사체가 대상 방어도의 50%를 추가 관통' }),
       power: Object.freeze({
         id: 'ARCANE_BOLT', name: '비전 화살', cooldown: 2, targetType: 'RANGED_ENEMY', range: 3,
@@ -644,7 +644,7 @@
       archetype: 'SURVIVAL', archetypeLabel: '생존', roleLabel: '수호', combatRole: 'GUARDIAN', aiPersonality: 'DIPLOMAT',
       preferredBuild: 'survival_counter',
       icon: '🛡️', spriteFrame: 0,
-      atk: 10, maxHp: 38, maxArmor: 6, keywords: Object.freeze(['DIVINE_SHIELD']),
+      atk: 10, maxHp: 64, maxArmor: 6, keywords: Object.freeze(['DIVINE_SHIELD']),
       passive: Object.freeze({ kind: 'AEGIS_CHARGE', shieldEnergyBonus: 14, desc: '패시브: 보호막으로 피해 차단 시 생존 에너지 대폭 충전' }),
       power: Object.freeze({
         id: 'DIVINE_AEGIS', name: '신성한 방패', cooldown: 3, targetType: 'SELF',
@@ -656,7 +656,7 @@
       archetype: 'SURVIVAL', archetypeLabel: '생존', roleLabel: '무투', combatRole: 'MARTIAL', aiPersonality: 'SLAYER',
       preferredBuild: 'survival_shockwave',
       icon: '💀', spriteFrame: 6,
-      atk: 11, maxHp: 37, maxArmor: 5, keywords: Object.freeze(['LIFESTEAL']),
+      atk: 11, maxHp: 62, maxArmor: 5, keywords: Object.freeze(['LIFESTEAL']),
       passive: Object.freeze({ kind: 'BLOOD_BATTERY', lifestealEnergyMult: 1.4, desc: '패시브: 흡혈 회복이 생존 에너지로 빠르게 전환' }),
       power: Object.freeze({
         id: 'SOUL_SIPHON', name: '영혼 착취', cooldown: 3, targetType: 'SELF',
@@ -668,7 +668,7 @@
       archetype: 'SURVIVAL', archetypeLabel: '생존', roleLabel: '비전', combatRole: 'MYSTIC', aiPersonality: 'DIPLOMAT',
       preferredBuild: 'survival_shockwave',
       icon: '✨', spriteFrame: 5, abyssFrame: 0,
-      atk: 10, maxHp: 36, maxArmor: 5, keywords: Object.freeze(['DIVINE_SHIELD']),
+      atk: 10, maxHp: 60, maxArmor: 5, keywords: Object.freeze(['DIVINE_SHIELD']),
       passive: Object.freeze({ kind: 'RADIANT_MEND', healEnergyMult: 1.35, desc: '패시브: 실제 HP 회복 시 생존 에너지 전환 효율 +35%' }),
       power: Object.freeze({
         id: 'HOLY_BLESSING', name: '성광의 축복', cooldown: 3, targetType: 'SELF',
@@ -680,7 +680,7 @@
       archetype: 'SURVIVAL', archetypeLabel: '생존', roleLabel: '비전', combatRole: 'MYSTIC', aiPersonality: 'OPPORTUNIST',
       preferredBuild: 'survival_counter',
       icon: '⚗️', spriteFrame: 7,
-      atk: 10, maxHp: 35, maxArmor: 5, keywords: Object.freeze(['LIFESTEAL']),
+      atk: 10, maxHp: 60, maxArmor: 5, keywords: Object.freeze(['LIFESTEAL']),
       passive: Object.freeze({ kind: 'ELIXIR_MASTERY', stacksPerGrowth: 2, desc: '패시브: 황금 비약 2회 누적 시 영구 공+1·최대HP+4·에너지 효율+15%' }),
       power: Object.freeze({
         id: 'GOLDEN_ELIXIR', name: '황금 비약', cooldown: 3, targetType: 'SELF',
@@ -694,7 +694,7 @@
       archetype: 'TRACK', archetypeLabel: '추적', roleLabel: '기교', combatRole: 'AGILE', aiPersonality: 'EXPLORER',
       preferredBuild: 'track_hunt',
       icon: '🏹', spriteFrame: 4,
-      atk: 11, maxHp: 34, maxArmor: 4, keywords: Object.freeze(['FIRST_STRIKE']),
+      atk: 11, maxHp: 58, maxArmor: 4, keywords: Object.freeze(['FIRST_STRIKE']),
       passive: Object.freeze({ kind: 'SCOUT_MARK', visionBonus: 1, desc: '패시브: 기본 시야 +1 · 발견한 표적에게 표식 피해 +2' }),
       power: Object.freeze({
         id: 'HAWKEYE_SHOT', name: '매의 추적', cooldown: 3, targetType: 'SELF_OR_RANGED', range: 4,
@@ -706,7 +706,7 @@
       archetype: 'TRACK', archetypeLabel: '추적', roleLabel: '수호', combatRole: 'GUARDIAN', aiPersonality: 'SLAYER',
       preferredBuild: 'track_hunt',
       icon: '👻', spriteFrame: 6, abyssFrame: 1,
-      atk: 12, maxHp: 37, maxArmor: 6, keywords: Object.freeze(['PIERCE']),
+      atk: 12, maxHp: 62, maxArmor: 6, keywords: Object.freeze(['PIERCE']),
       passive: Object.freeze({ kind: 'DREAD_MARK', extraWeaken: 2, desc: '패시브: 표식을 새긴 적의 공격력을 추가로 -2 약화' }),
       power: Object.freeze({
         id: 'DREAD_CHARGE', name: '공포의 낙인', cooldown: 3, targetType: 'RANGED_ENEMY', range: 3,
@@ -718,7 +718,7 @@
       archetype: 'TRACK', archetypeLabel: '추적', roleLabel: '비전', combatRole: 'MYSTIC', aiPersonality: 'RAIDER',
       preferredBuild: 'track_chain',
       icon: '🧙‍♀️', spriteFrame: 3, abyssFrame: 2,
-      atk: 12, maxHp: 33, maxArmor: 4, keywords: Object.freeze(['PIERCE']),
+      atk: 12, maxHp: 58, maxArmor: 4, keywords: Object.freeze(['PIERCE']),
       passive: Object.freeze({ kind: 'CURSE_MARK', dotDamage: 3, desc: '패시브: 표식을 새긴 적에게 매 턴 저주 지속 피해(관통 3)' }),
       power: Object.freeze({
         id: 'DARK_SURGE', name: '심연의 저주', cooldown: 3, targetType: 'RANGED_ENEMY', range: 3,
@@ -730,7 +730,7 @@
       archetype: 'TRACK', archetypeLabel: '추적', roleLabel: '수호', combatRole: 'GUARDIAN', aiPersonality: 'DIPLOMAT',
       preferredBuild: 'track_chain',
       icon: '📜', spriteFrame: 5,
-      atk: 10, maxHp: 36, maxArmor: 5, keywords: Object.freeze(['DIVINE_SHIELD']),
+      atk: 10, maxHp: 60, maxArmor: 5, keywords: Object.freeze(['DIVINE_SHIELD']),
       passive: Object.freeze({ kind: 'ROYAL_BOUNTY', desc: '패시브: 현상수배 표적 처치 시 3지선다 리롤 토큰 +1 & 경험치 +25' }),
       power: Object.freeze({
         id: 'ROYAL_DECREE', name: '왕실 현상수배', cooldown: 3, targetType: 'SELF_OR_RANGED', range: 4,

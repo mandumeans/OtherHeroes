@@ -133,6 +133,7 @@
       ch.truceTurnsByHero = Object.assign({}, h.truceTurnsByHero || {});
       ch.truces = Object.assign({}, h.truces || {});
       ch.marksByOwner = cloneMarksMap(h.marksByOwner);
+      ch.recentDamageSources = Array.isArray(h.recentDamageSources) ? h.recentDamageSources.slice() : [];
       ch.power = h.power ? Object.assign({}, h.power) : null;
       ch.heroPower = h.heroPower ? Object.assign({}, h.heroPower) : null;
       heroes[hi] = ch;
@@ -183,6 +184,8 @@
       pendingRewardQueue: Array.isArray(s.pendingRewardQueue) ? s.pendingRewardQueue.map(function (q) { return Object.assign({}, q); }) : [],
       broadcasts: Array.isArray(s.broadcasts) ? s.broadcasts.slice() : [],
       lastCastleFx: Array.isArray(s.lastCastleFx) ? s.lastCastleFx.slice() : [],
+      lastTurnPlayerHits: Array.isArray(s.lastTurnPlayerHits) ? s.lastTurnPlayerHits.slice() : [],
+      playerDeathBreakdown: Array.isArray(s.playerDeathBreakdown) ? s.playerDeathBreakdown.slice() : null,
       winner: s.winner ? Object.assign({}, s.winner) : null,
       postMortemChronicle: s.postMortemChronicle ? Object.assign({}, s.postMortemChronicle) : null
     });
@@ -291,8 +294,50 @@
       chainDashes: 0,
       chainExplosions: 0,
       energyRefundedByHero: {},
-      onAttackProccedByHero: {}
+      onAttackProccedByHero: {},
+      playerDamageThisTurn: 0,
+      playerStartHpThisTurn: (function () {
+        var p = getPlayer(state);
+        return p ? safeInt(p.hp, 60) : 60;
+      })()
     };
+  }
+
+  function recordPlayerHit(state, attackerName, sourceName, dmg, hpAfter) {
+    if (!dmg || dmg <= 0) return;
+    var p = getPlayer(state);
+    if (!p) return;
+    var rec = {
+      turn: state.turn,
+      attackerName: attackerName || '적',
+      sourceName: sourceName || '공격',
+      dmg: dmg,
+      hpAfter: Math.max(0, safeInt(hpAfter, 0))
+    };
+    if (!Array.isArray(state.lastTurnPlayerHits)) state.lastTurnPlayerHits = [];
+    state.lastTurnPlayerHits.push(rec);
+    if (!Array.isArray(p.recentDamageSources)) p.recentDamageSources = [];
+    p.recentDamageSources.push(rec);
+    if (p.recentDamageSources.length > 8) {
+      p.recentDamageSources = p.recentDamageSources.slice(p.recentDamageSources.length - 8);
+    }
+  }
+
+  function clampPlayerOffTurnBurst(state, target, proposedHpDmg) {
+    if (!target || !target.isPlayer || proposedHpDmg <= 0) return proposedHpDmg;
+    if (!state._turnBudget) resetTurnBudget(state);
+    var effMax = computeEffectiveStats(state, target).maxHp;
+    // If player started the turn healthy (>35% HP), cap total off-turn burst to 40% MaxHP so player ALWAYS gets tiki-taka reaction turns!
+    if (state._turnBudget.playerStartHpThisTurn > effMax * 0.35) {
+      var turnCap = Math.max(14, Math.round(effMax * 0.4));
+      var rem = Math.max(0, turnCap - safeInt(state._turnBudget.playerDamageThisTurn, 0));
+      if (rem <= 0) return 0;
+      var capped = Math.min(proposedHpDmg, rem);
+      state._turnBudget.playerDamageThisTurn = safeInt(state._turnBudget.playerDamageThisTurn, 0) + capped;
+      return capped;
+    }
+    state._turnBudget.playerDamageThisTurn = safeInt(state._turnBudget.playerDamageThisTurn, 0) + proposedHpDmg;
+    return proposedHpDmg;
   }
 
   function consumeEventBudget(state) {
@@ -784,6 +829,20 @@
     var effArmor = Math.max(0, Math.floor(safeInt(target.armor, 0) * (1 - armorPierce)));
     var armorAbsorbed = Math.min(effArmor, dmg);
     var hpDmg = Math.max(1, dmg - armorAbsorbed);
+
+    // PvP Burst Cap: no single skill/power/relic hit can 1-shot a hero (keeps duels 4-6 turn tiki-taka!)
+    if (targetIsHero) {
+      var tEffMax = computeEffectiveStats(state, target).maxHp;
+      var perHitCap = m.isRelic
+        ? Math.max(5, Math.round(tEffMax * 0.12))
+        : Math.max(10, Math.round(tEffMax * 0.28));
+      hpDmg = Math.min(hpDmg, perHitCap);
+      if (target.isPlayer && !attacker.isPlayer) {
+        hpDmg = clampPlayerOffTurnBurst(state, target, hpDmg);
+        if (hpDmg <= 0) return 0;
+      }
+    }
+
     target.armor = Math.max(0, safeInt(target.armor, 0) - armorAbsorbed);
     target.hp = Math.max(0, safeInt(target.hp, 0) - hpDmg);
 
@@ -791,10 +850,29 @@
       target.lastAttackerId = attacker.id;
       target.recentDamageTaken = Math.min(40, safeInt(target.recentDamageTaken, 0) + hpDmg + armorAbsorbed);
       if (target.archetype === 'SURVIVAL') {
-        gainSurvivalEnergy(state, target, (hpDmg + armorAbsorbed) * 2.5, false);
+        gainSurvivalEnergy(state, target, (hpDmg + armorAbsorbed) * 2.0, false);
       }
-      if (target.isPlayer && m.sourceName && !m.quietBroadcast) {
-        pushBroadcast(state, 'COMBAT', '⚡ ' + attacker.fullName + '의 ' + m.sourceName + '에 ' + hpDmg + ' 피해를 입었습니다!');
+      if (target.isPlayer && !attacker.isPlayer) {
+        recordPlayerHit(state, attacker.fullName, m.sourceName || '스킬 공격', hpDmg, target.hp);
+        // Populate lastCombatResult when an AI rival hits player with skill/power so camera & terminal cinematic clearly show WHO hit!
+        if (!m.isRelic && !state.lastCombatResult) {
+          setCombatResult(state, {
+            turn: state.turn,
+            attackerId: attacker.id, attackerName: attacker.fullName, attackerX: attacker.x, attackerY: attacker.y,
+            defenderId: target.id, defenderName: target.fullName, defenderX: target.x, defenderY: target.y,
+            skillName: m.sourceName || '스킬',
+            attackerStrike: { hpDamage: hpDmg, armorDamage: armorAbsorbed, blockedByShield: false },
+            defenderStrike: { hpDamage: 0, armorDamage: 0, blockedByShield: false },
+            attackerHpLost: 0, defenderHpLost: hpDmg,
+            damageToDefender: hpDmg, damageToAttacker: 0,
+            attackerAfter: { hp: attacker.hp, armor: attacker.armor }, defenderAfter: { hp: target.hp, armor: target.armor },
+            defenderDied: target.hp <= 0, attackerDied: false,
+            defenderSlain: target.hp <= 0, attackerSlain: false
+          });
+        }
+        if (m.sourceName && !m.quietBroadcast) {
+          pushBroadcast(state, 'COMBAT', '⚔️ ' + attacker.fullName + ' · ' + m.sourceName + ' (-' + hpDmg + ')');
+        }
       }
     }
 
@@ -1364,6 +1442,7 @@
         spiritRelics: [],
         equipments: [],
         marksByOwner: {},
+        recentDamageSources: [],
         sovereignOfBlood: false,
         nextAttackBonus: 0,
         nextAttackPierce: false,
@@ -1537,6 +1616,8 @@
       autoExploreStopReason: null,
       lastCombatResult: null,
       lastCastleFx: [],
+      lastTurnPlayerHits: [],
+      playerDeathBreakdown: null,
       broadcasts: [],
       winner: null,
       postMortemChronicle: null
@@ -2572,9 +2653,10 @@
     var spentC = spec.dumpAllEnergy ? energy : Math.min(energy, spec.energyCost || 35);
     hero.survivalEnergy = Math.max(0, energy - spentC);
 
-    var rawCounter = spec.baseDmg + Math.round(spentC * spec.energyScale);
+    var energyBonus = Math.min(24, Math.round(spentC * spec.energyScale));
+    var rawCounter = spec.baseDmg + energyBonus;
     if (spec.takenDamageReturnRatio > 0 && safeInt(hero.recentDamageTaken, 0) > 0) {
-      rawCounter += Math.min(18, Math.round(hero.recentDamageTaken * spec.takenDamageReturnRatio));
+      rawCounter += Math.min(10, Math.round(hero.recentDamageTaken * spec.takenDamageReturnRatio));
     }
     if (hero.lastAttackerId && cTarget.id === hero.lastAttackerId && spec.attackerBonusMult > 1) {
       rawCounter = Math.round(rawCounter * spec.attackerBonusMult);
@@ -2582,8 +2664,8 @@
 
     var dCnt = applyEventDamage(state, hero, cTarget, rawCounter, cIsHero, {
       sourceName: '응축 반격',
-      armorPierceRatio: hero.buildTier >= 4 ? 1.0 : 0.6,
-      heroScale: spec.heroMult || 1.15
+      armorPierceRatio: hero.buildTier >= 4 ? 0.75 : 0.45,
+      heroScale: spec.heroMult || 0.95
     });
 
     var effC = computeEffectiveStats(state, hero);
@@ -2728,8 +2810,8 @@
       hero.level += 1;
       hero.xpToNext = Math.round(hero.xpToNext * 1.24 + 14);
       hero.atk += 2;
-      hero.maxHp += 5;
-      applyEventHeal(state, hero, 7, { isNonCombat: false });
+      hero.maxHp += 8;
+      applyEventHeal(state, hero, 12, { isNonCombat: false });
       if (hero.level % 2 === 0) hero.maxArmor = Math.min(20, hero.maxArmor + 1);
       hero.armor = computeEffectiveStats(state, hero).maxArmor;
       if (hero.isPlayer) {
@@ -2865,7 +2947,13 @@
     victim.alive = false;
     victim.hp = 0;
     victim.eliminatedTurn = state.turn;
-    victim.eliminatedBy = killer ? killer.fullName : (reason || '혈월 안개');
+    victim.deathTurn = state.turn;
+    var killerLabel = killer ? (killer.fullName + (reason && reason !== killer.fullName ? (' · ' + reason) : '')) : (reason || '독기 침식');
+    victim.eliminatedBy = killerLabel;
+    victim.killerName = killerLabel;
+    if (victim.isPlayer) {
+      state.playerDeathBreakdown = Array.isArray(victim.recentDamageSources) ? victim.recentDamageSources.slice(-5) : [];
+    }
 
     for (var ci = 0; ci < state.cityStates.length; ci++) {
       if (state.cityStates[ci].suzerainId === victim.id) {
@@ -2951,8 +3039,9 @@
     }
   }
 
-  function resolveSingleStrike(state, atkStats, defEntity, defArmor, defKws, bonusDmg, defIsHero) {
-    var dmg = Math.max(1, atkStats.atk + safeInt(bonusDmg, 0));
+  function resolveSingleStrike(state, atkStats, defEntity, defArmor, defKws, bonusDmg, defIsHero, isPvpDuel) {
+    var raw = Math.max(1, atkStats.atk + safeInt(bonusDmg, 0));
+    var dmg = isPvpDuel ? Math.max(4, Math.round(raw * 0.66)) : raw;
     var shielded = defKws.indexOf('DIVINE_SHIELD') >= 0 && !defEntity._shieldBrokenThisTurn;
     if (shielded) {
       defEntity._shieldBrokenThisTurn = true;
@@ -2967,12 +3056,16 @@
     var effArmor = pierce ? Math.floor(defArmor * 0.5) : defArmor;
     var armorAbsorbed = Math.min(effArmor, dmg);
     var hpDmg = Math.max(1, dmg - armorAbsorbed);
+    if (isPvpDuel && defIsHero) {
+      var dMax = computeEffectiveStats(state, defEntity).maxHp;
+      hpDmg = Math.min(hpDmg, Math.max(10, Math.round(dMax * 0.26)));
+    }
     defEntity.armor = Math.max(0, safeInt(defEntity.armor, 0) - armorAbsorbed);
     defEntity.hp = Math.max(0, safeInt(defEntity.hp, 0) - hpDmg);
     if (defIsHero) {
       defEntity.recentDamageTaken = Math.min(40, safeInt(defEntity.recentDamageTaken, 0) + hpDmg + armorAbsorbed);
       if (defEntity.archetype === 'SURVIVAL') {
-        gainSurvivalEnergy(state, defEntity, (hpDmg + armorAbsorbed) * 2.5, false);
+        gainSurvivalEnergy(state, defEntity, (hpDmg + armorAbsorbed) * 2.0, false);
       }
     }
     return { hpDamage: hpDmg, armorDamage: armorAbsorbed, shieldBroken: false };
@@ -3110,7 +3203,10 @@
     var bonusD = (affD > 0 ? 2 : 0) + (mkD ? safeInt(mkD.bonusDmg, 0) * Math.max(1, mkD.stacks) : 0);
 
     defender.lastAttackerId = attacker.id;
-    var hit1 = resolveSingleStrike(state, aEff, defender, Math.min(safeInt(defender.armor, 0), dEff.maxArmor), dEff.keywords, bonusA, true);
+    var hit1 = resolveSingleStrike(state, aEff, defender, Math.min(safeInt(defender.armor, 0), dEff.maxArmor), dEff.keywords, bonusA, true, true);
+    if (defender.isPlayer && hit1.hpDamage > 0) {
+      recordPlayerHit(state, attacker.fullName, '근접 교전', hit1.hpDamage, defender.hp);
+    }
     if (aEff.keywords.indexOf('LIFESTEAL') >= 0 && hit1.hpDamage > 0) {
       var lsA = Math.max(2, Math.floor(hit1.hpDamage * 0.4)) + ((state.bloodMoon && state.bloodMoon.active) ? CT.BLOOD_MOON_CONFIG.lifestealBonus : 0);
       applyEventHeal(state, attacker, lsA, { isLifesteal: true });
@@ -3120,7 +3216,10 @@
     var firstStrikeKill = defender.hp <= 0 && aEff.keywords.indexOf('FIRST_STRIKE') >= 0;
     if (!firstStrikeKill && defender.hp > 0) {
       attacker.lastAttackerId = defender.id;
-      hit2 = resolveSingleStrike(state, dEff, attacker, Math.min(safeInt(attacker.armor, 0), aEff.maxArmor), aEff.keywords, bonusD, true);
+      hit2 = resolveSingleStrike(state, dEff, attacker, Math.min(safeInt(attacker.armor, 0), aEff.maxArmor), aEff.keywords, bonusD, true, true);
+      if (attacker.isPlayer && hit2.hpDamage > 0) {
+        recordPlayerHit(state, defender.fullName, '반격', hit2.hpDamage, attacker.hp);
+      }
       if (dEff.keywords.indexOf('LIFESTEAL') >= 0 && hit2.hpDamage > 0) {
         var lsD = Math.max(2, Math.floor(hit2.hpDamage * 0.4)) + ((state.bloodMoon && state.bloodMoon.active) ? CT.BLOOD_MOON_CONFIG.lifestealBonus : 0);
         applyEventHeal(state, defender, lsD, { isLifesteal: true });
@@ -4182,10 +4281,22 @@
       if (a.alive !== b.alive) return a.alive ? -1 : 1;
       return (safeInt(b.eliminatedTurn, 999) - safeInt(a.eliminatedTurn, 999)) || (safeInt(b.score, 0) - safeInt(a.score, 0));
     });
+    var pHeroPm = getPlayer(state);
     state.postMortemChronicle = {
       startTurn: startTurn,
       endTurn: state.turn,
       winner: state.winner,
+      playerEpitaph: pHeroPm ? {
+        fullName: pHeroPm.fullName,
+        className: pHeroPm.className,
+        deathTurn: pHeroPm.eliminatedTurn || state.turn,
+        killerName: pHeroPm.eliminatedBy || '독기 침식',
+        levelReached: pHeroPm.level,
+        heroKills: safeInt(pHeroPm.heroKills, 0),
+        bossKills: safeInt(pHeroPm.bossKills, 0),
+        summaryText: (pHeroPm.eliminatedBy || '전투') + '에게 패배',
+        deathBreakdown: Array.isArray(state.playerDeathBreakdown) ? state.playerDeathBreakdown.slice() : []
+      } : null,
       events: events.slice(0, 40),
       aftermathEvents: events.slice(0, 40).map(function (ev) { return { turn: ev.turn, category: ev.category, message: ev.text, text: ev.text }; }),
       finalStandings: standings.map(function (h, idx) {
@@ -4223,6 +4334,7 @@
     resetTurnBudget(state);
     state.lastCombatResult = null;
     state.lastCastleFx = [];
+    state.lastTurnPlayerHits = [];
     state.autoExploreStopReason = null;
 
     if (state.status !== 'PLAYING') return state;
@@ -4332,8 +4444,10 @@
       consumedTurn = true;
     } else if (action.type === 'USE_POTION') {
       if (player.potions > 0) {
+        var effPot = computeEffectiveStats(state, player);
+        var potAmt = Math.max(24, Math.round(effPot.maxHp * 0.34));
         player.potions -= 1;
-        applyEventHeal(state, player, 16, { isNonCombat: false });
+        applyEventHeal(state, player, potAmt, { isNonCombat: false });
         consumedTurn = true;
       }
     } else if (action.type === 'USE_HERO_POWER') {
