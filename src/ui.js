@@ -4247,6 +4247,12 @@
         var pStyle3 = getEntityPortraitStyle(hc, 64, hc.spriteFrame);
         var roleName3 = T.COMBAT_ROLE_LABELS[hc.combatRole] || hc.roleLabel;
         var arch3 = CT.getArchetype ? CT.getArchetype(hc.archetype) : { name: hc.archetypeLabel || '전투', actionName: '공용 액션', icon: '⚔️' };
+        var kwNames3 = [];
+        if (Array.isArray(hc.keywords)) {
+          for (var kw3 = 0; kw3 < hc.keywords.length; kw3++) {
+            kwNames3.push((T.KEYWORD_LABELS && T.KEYWORD_LABELS[hc.keywords[kw3]]) || hc.keywords[kw3]);
+          }
+        }
         html3 +=
           '<button type="button" class="hero-pick-card ' + (isSel3 ? 'selected' : '') + '" data-hero-id="' + escapeHtml(hc.id) + '">' +
             '<div class="hpc-top">' +
@@ -4254,15 +4260,14 @@
               '<div class="hpc-title-box">' +
                 '<div class="hpc-title">' + escapeHtml(hc.title) + (hc.isNewCastleHero ? ' · NEW' : '') + '</div>' +
                 '<div class="hpc-name">' + escapeHtml(hc.name) + '</div>' +
-                '<span class="hpc-role-tag hpc-arch-tag">' + escapeHtml(arch3.icon + ' ' + arch3.name + '계 · ' + arch3.actionName) + '</span> ' +
-                '<span class="hpc-vic-tag vic-focus-domination">🏰 12인 배틀로얄</span>' +
+                '<span class="hpc-role-tag hpc-arch-tag">' + escapeHtml(arch3.icon + ' ' + arch3.name + '계 · ' + arch3.actionName) + '</span>' +
               '</div>' +
             '</div>' +
             '<div class="hpc-stats-bar">' +
               '<span>⚔️ 공 ' + hc.atk + '</span>' +
               '<span>🛡️ 방 ' + hc.maxArmor + '</span>' +
               '<span>❤️ 체 ' + hc.maxHp + '</span>' +
-              '<span>🔮 유물 3슬롯</span>' +
+              (kwNames3.length > 0 ? ('<span>✨ ' + escapeHtml(kwNames3.join('·')) + '</span>') : '') +
             '</div>' +
             '<div class="hpc-power-box">' +
               '<div class="hpc-power-name">영능: ' + escapeHtml(hc.power.name) + ' <small>(쿨 ' + hc.power.cooldown + '턴)</small></div>' +
@@ -4273,10 +4278,11 @@
       grid.innerHTML = html3;
       var prev3 = byId('hero-mobile-preview');
       if (prev3 && sel3) {
+        var archSel3 = CT.getArchetype ? CT.getArchetype(sel3.archetype) : { name: sel3.archetypeLabel || '전투', actionName: '공용 액션', icon: '⚔️' };
         prev3.innerHTML =
           '<div class="hmp-head">' +
             '<div class="pixel-sprite hmp-portrait" style="' + getEntityPortraitStyle(sel3, 52, sel3.spriteFrame) + '"></div>' +
-            '<div class="hmp-title"><div><strong>' + escapeHtml(sel3.fullName) + '</strong></div><div class="hmp-tags"><span class="hpc-role-tag">' + escapeHtml(sel3.roleLabel) + '</span></div></div>' +
+            '<div class="hmp-title"><div><strong>' + escapeHtml(sel3.fullName) + '</strong></div><div class="hmp-tags"><span class="hpc-role-tag hpc-arch-tag">' + escapeHtml(archSel3.icon + ' ' + archSel3.name + '계 · ' + archSel3.actionName) + '</span></div></div>' +
           '</div>' +
           '<div class="hmp-stats"><span>⚔️공 <b>' + sel3.atk + '</b></span><span>🛡️방 <b>' + sel3.maxArmor + '</b></span><span>❤️체 <b>' + sel3.maxHp + '</b></span></div>' +
           '<div class="hmp-power"><strong>✨ ' + escapeHtml(sel3.power.name) + ' <small>(쿨 ' + sel3.power.cooldown + '턴)</small></strong><span>' + escapeHtml(sel3.power.desc) + '</span></div>';
