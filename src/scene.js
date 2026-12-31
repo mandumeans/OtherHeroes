@@ -3622,17 +3622,237 @@
         if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
         var self = this;
         var T = getTypes();
+        var ADD_BLEND = (typeof Phaser !== 'undefined' && Phaser.BlendModes) ? Phaser.BlendModes.ADD : 0;
+        var fxDensity = fxList.length > 10 ? 0.45 : (fxList.length > 5 ? 0.72 : 1.0);
 
-        var spawnBeam = function (x1, y1, x2, y2, color, width, dur) {
-          var g = self.add.graphics().setDepth(39);
-          g.lineStyle(width || 4, color, 0.92);
+        var setAdd = function (obj) {
+          if (obj && typeof obj.setBlendMode === 'function' && ADD_BLEND) {
+            obj.setBlendMode(ADD_BLEND);
+          }
+          return obj;
+        };
+
+        var spawnTileFootprint = function (cx, cy, radiusTiles, color, strokeColor, alpha, dur, delayMs) {
+          var r = Math.min(3, Math.max(0, Math.round(radiusTiles || 1)));
+          var maxTiles = r >= 3 ? 29 : 25;
+          var count = 0;
+          for (var dy = -r; dy <= r; dy++) {
+            for (var dx = -r; dx <= r; dx++) {
+              if (Math.abs(dx) + Math.abs(dy) > r + (r >= 2 ? 1 : 0)) continue;
+              if (count >= maxTiles) break;
+              count++;
+              var tx = (cx + dx) * TILE_SIZE + TILE_SIZE * 0.5;
+              var ty = (cy + dy) * TILE_SIZE + TILE_SIZE * 0.5;
+              var dist = Math.abs(dx) + Math.abs(dy);
+              var cell = setAdd(self.add.rectangle(tx, ty, TILE_SIZE - 6, TILE_SIZE - 6, color, alpha || 0.24));
+              cell.setStrokeStyle(1.6, strokeColor || 0xffffff, 0.72);
+              cell.setDepth(35);
+              cell.setScale(0.72);
+              self.tweens.add({
+                targets: cell,
+                scale: 1.04,
+                alpha: 0,
+                delay: (delayMs || 0) + dist * 26,
+                duration: dur || 320,
+                ease: 'Cubic.easeOut',
+                onComplete: function () { cell.destroy(); }
+              });
+            }
+          }
+        };
+
+        var spawnSparks = function (wx, wy, color, coreColor, count, distPx, dur, shape, delayMs) {
+          var n = Math.max(3, Math.round((count || 8) * fxDensity));
+          for (var sp = 0; sp < n; sp++) {
+            var ang = (Math.PI * 2 * sp) / n + ((sp % 3) - 1) * 0.14;
+            var d = (distPx || 44) * (0.72 + ((sp * 37) % 10) * 0.048);
+            var ex = wx + Math.cos(ang) * d;
+            var ey = wy + Math.sin(ang) * d;
+            var node;
+            if (shape === 'shard') {
+              node = setAdd(self.add.rectangle(wx, wy, 12, 3.5, coreColor || 0xffffff, 0.96));
+              node.setStrokeStyle(1.2, color, 0.95);
+              node.setRotation(ang);
+            } else if (shape === 'ember') {
+              node = setAdd(self.add.rectangle(wx, wy, 6, 6, color, 0.95));
+              node.setStrokeStyle(1, coreColor || 0xfef08a, 0.95);
+              node.setAngle(45);
+              ey -= 18;
+            } else if (shape === 'mote') {
+              node = setAdd(self.add.circle(wx + Math.cos(ang) * 14, wy + Math.sin(ang) * 8, 3.5, coreColor || 0xfef08a, 0.95));
+              ex = wx + Math.cos(ang) * (d * 0.55);
+              ey = wy - 26 - ((sp % 4) * 10);
+            } else {
+              node = setAdd(self.add.rectangle(wx, wy, 5.5, 5.5, coreColor || 0xffffff, 0.95));
+              node.setStrokeStyle(1.2, color, 0.95);
+              node.setAngle(45);
+            }
+            node.setDepth(41);
+            (function (pNode, tx, ty) {
+              self.tweens.add({
+                targets: pNode,
+                x: tx,
+                y: ty,
+                scale: 0.15,
+                alpha: 0,
+                delay: delayMs || 0,
+                duration: (dur || 320) + ((sp % 3) * 35),
+                ease: 'Cubic.easeOut',
+                onComplete: function () { pNode.destroy(); }
+              });
+            })(node, ex, ey);
+          }
+        };
+
+        var spawnRunePoly = function (wx, wy, radiusPx, sides, color, coreColor, dur, spinDeg, starMode, delayMs) {
+          var g = setAdd(self.add.graphics().setDepth(38));
+          g.setPosition(wx, wy);
+          var r = radiusPx || 36;
+          var pts = [];
+          var totalVerts = starMode ? sides * 2 : sides;
+          for (var vi = 0; vi < totalVerts; vi++) {
+            var a = (Math.PI * 2 * vi) / totalVerts - Math.PI * 0.5;
+            var vr = (starMode && vi % 2 === 1) ? r * 0.48 : r;
+            pts.push({ x: Math.cos(a) * vr, y: Math.sin(a) * vr });
+          }
+          g.lineStyle(5, color, 0.45);
+          g.strokeCircle(0, 0, r);
+          g.lineStyle(2.4, color, 0.96);
           g.beginPath();
-          g.moveTo(x1, y1);
-          g.lineTo(x2, y2);
+          g.moveTo(pts[0].x, pts[0].y);
+          for (var pi = 1; pi < pts.length; pi++) g.lineTo(pts[pi].x, pts[pi].y);
+          g.closePath();
           g.strokePath();
-          g.lineStyle(Math.max(1.5, (width || 4) * 0.45), 0xffffff, 0.95);
+          g.lineStyle(1.4, coreColor || 0xffffff, 0.95);
           g.strokePath();
-          self.tweens.add({ targets: g, alpha: 0, duration: dur || 320, ease: 'Cubic.easeOut', onComplete: function () { g.destroy(); } });
+          if (sides >= 6 && !starMode) {
+            for (var si = 0; si < sides; si += 2) {
+              var opp = (si + Math.floor(sides / 2)) % sides;
+              g.lineStyle(1.2, coreColor || 0xffffff, 0.65);
+              g.beginPath();
+              g.moveTo(pts[si].x, pts[si].y);
+              g.lineTo(pts[opp].x, pts[opp].y);
+              g.strokePath();
+            }
+          }
+          g.setScale(0.35);
+          self.tweens.add({
+            targets: g,
+            scale: 1.35,
+            angle: spinDeg || 75,
+            alpha: 0,
+            delay: delayMs || 0,
+            duration: dur || 400,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { g.destroy(); }
+          });
+        };
+
+        var spawnCrescentSlash = function (wx, wy, radiusPx, startRad, spanRad, color, coreColor, dur, spinDeg, delayMs) {
+          var g = setAdd(self.add.graphics().setDepth(40));
+          g.setPosition(wx, wy);
+          var r = radiusPx || 44;
+          var endRad = startRad + (spanRad || Math.PI * 0.85);
+          g.lineStyle(11, color, 0.34);
+          g.beginPath();
+          g.arc(0, 0, r, startRad, endRad, false);
+          g.strokePath();
+          g.lineStyle(5.5, color, 0.92);
+          g.beginPath();
+          g.arc(0, 0, r, startRad + 0.08, endRad - 0.08, false);
+          g.strokePath();
+          g.lineStyle(2.4, coreColor || 0xffffff, 0.98);
+          g.beginPath();
+          g.arc(0, 0, r + 1.5, startRad + 0.16, endRad - 0.16, false);
+          g.strokePath();
+          g.setScale(0.72);
+          self.tweens.add({
+            targets: g,
+            scale: 1.24,
+            angle: spinDeg || 110,
+            alpha: 0,
+            delay: delayMs || 0,
+            duration: dur || 310,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { g.destroy(); }
+          });
+        };
+
+        var spawnShockRing = function (wx, wy, startR, endScale, color, strokeColor, fillAlpha, dur, delayMs) {
+          var ring = setAdd(self.add.circle(wx, wy, startR || 18, color, fillAlpha || 0.2));
+          ring.setStrokeStyle(3.2, strokeColor || 0xffffff, 0.96);
+          ring.setDepth(37);
+          self.tweens.add({
+            targets: ring,
+            scale: endScale || 2.5,
+            alpha: 0,
+            delay: delayMs || 0,
+            duration: dur || 340,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { ring.destroy(); }
+          });
+        };
+
+        var spawnJaggedBeam = function (x1, y1, x2, y2, color, coreColor, width, dur, jitterPx, delayMs) {
+          var g = setAdd(self.add.graphics().setDepth(40));
+          var dx = x2 - x1;
+          var dy = y2 - y1;
+          var len = Math.sqrt(dx * dx + dy * dy) || 1;
+          var segs = Math.max(2, Math.min(8, Math.round(len / 34)));
+          var nx = -dy / len;
+          var ny = dx / len;
+          var jAmt = jitterPx || 0;
+          var pts = [{ x: x1, y: y1 }];
+          for (var s = 1; s < segs; s++) {
+            var frac = s / segs;
+            var sign = (s % 2 === 0 ? 1 : -1);
+            var off = jAmt > 0 ? sign * jAmt * (0.55 + ((s * 29) % 10) * 0.06) : 0;
+            pts.push({ x: x1 + dx * frac + nx * off, y: y1 + dy * frac + ny * off });
+          }
+          pts.push({ x: x2, y: y2 });
+
+          var w = width || 4.5;
+          var strokePoly = function (lw, cHex, aVal) {
+            g.lineStyle(lw, cHex, aVal);
+            g.beginPath();
+            g.moveTo(pts[0].x, pts[0].y);
+            for (var k = 1; k < pts.length; k++) g.lineTo(pts[k].x, pts[k].y);
+            g.strokePath();
+          };
+          strokePoly(w * 2.5, color, 0.28);
+          strokePoly(w, color, 0.94);
+          strokePoly(Math.max(1.6, w * 0.42), coreColor || 0xffffff, 0.98);
+          if (jAmt >= 8 && pts.length >= 4) {
+            var bPt = pts[Math.floor(pts.length * 0.5)];
+            g.lineStyle(Math.max(1.5, w * 0.5), color, 0.78);
+            g.beginPath();
+            g.moveTo(bPt.x, bPt.y);
+            g.lineTo(bPt.x + nx * jAmt * 1.4 + dx * 0.14, bPt.y + ny * jAmt * 1.4 + dy * 0.14);
+            g.strokePath();
+          }
+          self.tweens.add({
+            targets: g,
+            alpha: 0,
+            delay: delayMs || 0,
+            duration: dur || 320,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { g.destroy(); }
+          });
+        };
+
+        var spawnPillarBeam = function (wx, wy, wPx, hPx, color, coreColor, dur) {
+          var outer = setAdd(self.add.rectangle(wx, wy - hPx * 0.36, wPx, hPx, color, 0.34));
+          outer.setDepth(39);
+          var inner = setAdd(self.add.rectangle(wx, wy - hPx * 0.36, Math.max(6, wPx * 0.36), hPx, coreColor || 0xffffff, 0.72));
+          inner.setDepth(40);
+          self.tweens.add({
+            targets: [outer, inner],
+            scaleX: 1.9,
+            alpha: 0,
+            duration: dur || 520,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { outer.destroy(); inner.destroy(); }
+          });
         };
 
         for (var i = 0; i < fxList.length; i++) {
@@ -3645,16 +3865,20 @@
           if (fx.kind === 'TIER5_AWAKEN') {
             var ax = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var ay = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            if (self.cameras && self.cameras.main) self.cameras.main.shake(180, 0.005);
-            var aRing = self.add.circle(ax, ay, 24, col, 0.25);
-            aRing.setStrokeStyle(4, 0xfef08a, 0.98);
-            aRing.setDepth(42);
-            self.tweens.add({ targets: aRing, scale: 4.0, alpha: 0, duration: 550, ease: 'Cubic.easeOut', onComplete: function () { aRing.destroy(); } });
-            var banner = self.add.text(ax, ay - 36, '★ ' + (fx.name || '5단계 각성!'), {
+            if (self.cameras && self.cameras.main) self.cameras.main.shake(200, 0.0055);
+            spawnPillarBeam(ax, ay, 48, 200, col, 0xfef08a, 680);
+            spawnRunePoly(ax, ay, 54, 8, col, 0xfef08a, 620, 120, true, 0);
+            spawnRunePoly(ax, ay, 38, 6, 0xfef08a, 0xffffff, 520, -90, false, 60);
+            spawnShockRing(ax, ay, 24, 4.2, col, 0xfef08a, 0.25, 560, 0);
+            spawnSparks(ax, ay, col, 0xfef08a, 14, 78, 520, 'spark', 0);
+            if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+              self.spawnCombatPixelVfx(ax, ay, T.SPRITE_EXT_FRAMES.VFX_DRAGON_CREST, 112, null);
+            }
+            var banner = self.add.text(ax, ay - 38, '★ ' + (fx.name || '5단계 각성!'), {
               fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold',
               color: '#fef08a', stroke: '#09070f', strokeThickness: 5, backgroundColor: '#1e1026'
             }).setOrigin(0.5, 0.5).setPadding(8, 3, 8, 3).setDepth(44);
-            self.tweens.add({ targets: banner, y: ay - 88, alpha: 0, duration: 1350, ease: 'Cubic.easeOut', onComplete: function () { banner.destroy(); } });
+            self.tweens.add({ targets: banner, y: ay - 92, alpha: 0, duration: 1350, ease: 'Cubic.easeOut', onComplete: function () { banner.destroy(); } });
             continue;
           }
 
@@ -3663,96 +3887,151 @@
             var sy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var ex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var ey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            spawnBeam(sx, sy, ex, ey, col, 5 + tier * 1.4, 340);
-            if (Array.isArray(fx.path) && fx.aftershock) {
+            var sAng = Math.atan2(ey - sy, ex - sx);
+            spawnJaggedBeam(sx, sy, ex, ey, col, 0xfef08a, 6.5 + tier * 1.3, 320, 0, 0);
+            spawnCrescentSlash(ex, ey, 34 + tier * 6, sAng - 1.35, 2.7, col, 0xfef08a, 320, 70, 0);
+            spawnCrescentSlash(ex, ey, 24 + tier * 4, sAng + 0.5, 2.1, 0xfb923c, 0xffffff, 280, -85, 45);
+            spawnSparks(ex, ey, col, 0xfef08a, 9 + tier, 52 + tier * 6, 320, 'shard', 20);
+            if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+              self.spawnCombatPixelVfx(ex, ey, T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH, 84 + tier * 8, col);
+            }
+            if (Array.isArray(fx.path)) {
               for (var p = 0; p < fx.path.length; p++) {
                 (function (pt, idx) {
                   var px = pt.x * TILE_SIZE + TILE_SIZE * 0.5;
                   var py = pt.y * TILE_SIZE + TILE_SIZE * 0.5;
-                  var aft = self.add.circle(px, py, 14, 0xfb923c, 0.42);
-                  aft.setStrokeStyle(2.5, 0xfef08a, 0.9);
-                  aft.setDepth(37);
-                  self.tweens.add({ targets: aft, scale: 2.1 + tier * 0.15, alpha: 0, delay: idx * 45, duration: 300, ease: 'Quad.easeOut', onComplete: function () { aft.destroy(); } });
+                  var pCell = setAdd(self.add.rectangle(px, py, TILE_SIZE - 8, TILE_SIZE - 8, col, 0.24));
+                  pCell.setStrokeStyle(1.6, 0xfef08a, 0.72);
+                  pCell.setDepth(35);
+                  self.tweens.add({ targets: pCell, scale: 1.08, alpha: 0, delay: idx * 32, duration: 280, ease: 'Cubic.easeOut', onComplete: function () { pCell.destroy(); } });
+                  if (fx.aftershock) {
+                    spawnShockRing(px, py, 12, 2.15 + tier * 0.14, 0xf97316, 0xfef08a, 0.28, 320, idx * 45 + 60);
+                    spawnSparks(px, py, 0xf97316, 0xfef08a, 5, 36, 280, 'ember', idx * 45 + 60);
+                  }
                 })(fx.path[p], p);
               }
             }
-            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
+            if (tier >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(110, 0.0038);
           } else if (fx.kind === 'STRIKE_PURSUIT') {
             var psx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var psy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var pex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var pey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            spawnBeam(psx, psy, pex, pey, col, 4 + tier, 300);
+            var pAng = Math.atan2(pey - psy, pex - psx);
+            spawnJaggedBeam(psx, psy, pex, pey, col, 0xffffff, 5 + tier, 280, 0, 0);
+            spawnCrescentSlash(pex, pey, 32 + tier * 4, pAng - 1.1, 2.2, col, 0xffffff, 270, 95, 20);
+            spawnCrescentSlash(pex, pey, 28 + tier * 3, pAng + 1.9, 2.2, 0xfda4af, 0xffffff, 270, -95, 35);
+            spawnSparks(pex, pey, col, 0xfef08a, 8, 46, 280, 'shard', 20);
+            if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+              self.spawnCombatPixelVfx(pex, pey, T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH, 84, col);
+            }
             if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
           } else if (fx.kind === 'RANGED_SPREAD') {
             var rsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var rsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            spawnShockRing(rsx, rsy, 10, 1.8, col, 0xffffff, 0.32, 200, 0);
             var ends = Array.isArray(fx.rayEnds) ? fx.rayEnds : [];
             for (var re = 0; re < ends.length; re++) {
-              var rex = ends[re].x * TILE_SIZE + TILE_SIZE * 0.5;
-              var rey = ends[re].y * TILE_SIZE + TILE_SIZE * 0.5;
-              spawnBeam(rsx, rsy, rex, rey, col, 3.5 + tier * 0.9, 320);
-              if (fx.splash) {
-                var spRing = self.add.circle(rex, rey, 18, col, 0.34);
-                spRing.setStrokeStyle(2.5, 0xfef08a, 0.92);
-                spRing.setDepth(38);
-                self.tweens.add({ targets: spRing, scale: 2.3, alpha: 0, duration: 340, ease: 'Quad.easeOut', onComplete: function () { spRing.destroy(); } });
-              }
+              (function (endPt, rIdx) {
+                var rex = endPt.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var rey = endPt.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var rAng = Math.atan2(rey - rsy, rex - rsx);
+                spawnJaggedBeam(rsx, rsy, rex, rey, col, 0xe0f2fe, 3.2 + tier * 0.65, 280, 0, rIdx * 24);
+                var bolt = setAdd(self.add.rectangle(rsx, rsy, 20, 4.5, 0xffffff, 0.98));
+                bolt.setStrokeStyle(1.8, col, 0.98);
+                bolt.setRotation(rAng);
+                bolt.setDepth(41);
+                self.tweens.add({
+                  targets: bolt,
+                  x: rex,
+                  y: rey,
+                  delay: rIdx * 24,
+                  duration: 150,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () {
+                    bolt.destroy();
+                    if (fx.splash) {
+                      spawnTileFootprint(endPt.x, endPt.y, 1, col, 0xfef08a, 0.22, 280, 0);
+                      spawnShockRing(rex, rey, 14, 2.6, col, 0xfef08a, 0.28, 300, 0);
+                      spawnSparks(rex, rey, col, 0xfef08a, 7, 44, 280, 'shard', 0);
+                    } else {
+                      spawnSparks(rex, rey, col, 0xffffff, 4, 28, 220, 'shard', 0);
+                    }
+                  }
+                });
+              })(ends[re], re);
             }
           } else if (fx.kind === 'RANGED_SNIPE') {
             var nsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var nsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var nex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var ney = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            spawnBeam(nsx, nsy, nex, ney, col, 4 + tier * 1.2, 340);
+            spawnJaggedBeam(nsx, nsy, nex, ney, col, 0xffffff, 5 + tier * 1.1, 360, 0, 0);
+            spawnRunePoly(nex, ney, 34, 4, col, 0xfef08a, 340, 45, false, 0);
+            spawnShockRing(nex, ney, 14, 2.6, col, 0xffffff, 0.26, 310, 0);
+            spawnSparks(nex, ney, col, 0xfef08a, 10, 56, 300, 'shard', 0);
             if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
           } else if (fx.kind === 'SURVIVAL_SHOCKWAVE') {
             var swx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var swy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var swRad = fx.radius || 1;
             var wCount = fx.waves || 1;
+            spawnTileFootprint(fx.x, fx.y, swRad, col, 0xa7f3d0, 0.24, 380, 0);
             for (var ww = 0; ww < wCount; ww++) {
-              (function (wIdx) {
-                var wRing = self.add.circle(swx, swy, 22, col, 0.28);
-                wRing.setStrokeStyle(3.5 + tier * 0.6, 0xa7f3d0, 0.95);
-                wRing.setDepth(37);
-                self.tweens.add({
-                  targets: wRing, scale: 1.8 + (fx.radius || 1) * 1.35, alpha: 0,
-                  delay: wIdx * 120, duration: 380, ease: 'Cubic.easeOut',
-                  onComplete: function () { wRing.destroy(); }
-                });
-              })(ww);
+              var wDelay = ww * 115;
+              spawnShockRing(swx, swy, 20, 1.9 + swRad * 1.5, col, 0xa7f3d0, 0.24, 380, wDelay);
+              spawnShockRing(swx, swy, 12, 1.5 + swRad * 1.25, 0xffffff, 0xfef08a, 0.14, 300, wDelay + 35);
+              spawnRunePoly(swx, swy, (swRad + 0.5) * TILE_SIZE * 0.78, 8, col, 0xa7f3d0, 390, ww % 2 === 0 ? 55 : -55, false, wDelay);
+              spawnSparks(swx, swy, col, 0xa7f3d0, 10 + swRad * 2, (swRad + 0.4) * TILE_SIZE * 0.9, 340, 'shard', wDelay);
             }
-            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
+            if (tier >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
           } else if (fx.kind === 'SURVIVAL_COUNTER') {
             var csx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var csy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var cex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var cey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            spawnBeam(csx, csy, cex, cey, col, 4.5 + tier, 340);
-          } else if (fx.kind === 'MARK_CAST' || fx.kind === 'MARK_CHAIN' || fx.kind === 'MARK_DETONATE') {
+            spawnRunePoly(csx, csy, 32, 6, col, 0xfef08a, 280, -60, false, 0);
+            spawnJaggedBeam(csx, csy, cex, cey, col, 0xfef08a, 6 + tier, 340, 4, 0);
+            spawnShockRing(cex, cey, 16, 2.7, col, 0xfef08a, 0.3, 320, 0);
+            spawnSparks(cex, cey, col, 0xfef08a, 10, 52, 300, 'spark', 0);
+          } else if (fx.kind === 'MARK_CAST') {
+            var mfx = (fx.fromX !== undefined ? fx.fromX : fx.x) * TILE_SIZE + TILE_SIZE * 0.5;
+            var mfy = (fx.fromY !== undefined ? fx.fromY : fx.y) * TILE_SIZE + TILE_SIZE * 0.5;
+            if (!isNaN(mfx) && !isNaN(mfy)) {
+              spawnRunePoly(mfx, mfy, 28, 4, col, 0xf5d0fe, 280, 90, false, 0);
+            }
+            for (var mc = 0; mc < targets.length; mc++) {
+              var mcx = targets[mc].x * TILE_SIZE + TILE_SIZE * 0.5;
+              var mcy = targets[mc].y * TILE_SIZE + TILE_SIZE * 0.5;
+              if (!isNaN(mfx) && !isNaN(mfy)) {
+                spawnJaggedBeam(mfx, mfy, mcx, mcy, col, 0xf5d0fe, 2.6, 260, 5, mc * 25);
+              }
+              spawnRunePoly(mcx, mcy, 26, 4, col, 0xfef08a, 380, 90, true, mc * 25);
+            }
+          } else if (fx.kind === 'MARK_CHAIN' || fx.kind === 'MARK_DETONATE') {
             if (fx.x !== undefined && fx.y !== undefined) {
               var mx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
               var my = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-              var mRing = self.add.circle(mx, my, 20, col, 0.34);
-              mRing.setStrokeStyle(3, 0xf5d0fe, 0.96);
-              mRing.setDepth(38);
-              self.tweens.add({ targets: mRing, scale: 1.8 + (fx.radius || 1) * 1.15, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { mRing.destroy(); } });
+              var mRad = fx.radius || 1;
+              spawnTileFootprint(fx.x, fx.y, mRad, col, 0xf5d0fe, 0.24, 340, 0);
+              spawnRunePoly(mx, my, (mRad + 0.5) * TILE_SIZE * 0.72, 6, col, 0xf5d0fe, 400, 95, true, 0);
+              spawnShockRing(mx, my, 18, 1.9 + mRad * 1.35, col, 0xf5d0fe, 0.28, 360, 0);
+              spawnSparks(mx, my, col, 0xf5d0fe, 10, (mRad + 0.4) * TILE_SIZE * 0.85, 320, 'spark', 0);
+              for (var mct = 0; mct < targets.length; mct++) {
+                var mctx = targets[mct].x * TILE_SIZE + TILE_SIZE * 0.5;
+                var mcty = targets[mct].y * TILE_SIZE + TILE_SIZE * 0.5;
+                if (mctx !== mx || mcty !== my) {
+                  spawnJaggedBeam(mx, my, mctx, mcty, col, 0xfef08a, 3.2, 300, 7, 30);
+                }
+              }
             }
           } else if (fx.kind === 'LIGHTNING') {
             for (var lt = 0; lt < targets.length; lt++) {
               var ltx = targets[lt].x * TILE_SIZE + TILE_SIZE * 0.5;
               var lty = targets[lt].y * TILE_SIZE + TILE_SIZE * 0.5;
-              var gB = self.add.graphics().setDepth(41);
-              gB.lineStyle(4.5, 0x38bdf8, 0.95);
-              gB.beginPath();
-              gB.moveTo(ltx - 6, lty - 140);
-              gB.lineTo(ltx + 10, lty - 90);
-              gB.lineTo(ltx - 8, lty - 45);
-              gB.lineTo(ltx, lty);
-              gB.strokePath();
-              gB.lineStyle(2, 0xfef9c3, 1);
-              gB.strokePath();
-              self.tweens.add({ targets: gB, alpha: 0, duration: 320, onComplete: function () { gB.destroy(); } });
+              spawnJaggedBeam(ltx - 8, lty - 155, ltx, lty, 0x38bdf8, 0xfef9c3, 4.8 + tier * 0.5, 330, 12, lt * 35);
+              spawnShockRing(ltx, lty, 12, 2.5, 0x38bdf8, 0xfef9c3, 0.24, 300, lt * 35);
+              spawnSparks(ltx, lty, 0x38bdf8, 0xfef9c3, 8, 42, 280, 'shard', lt * 35);
             }
           } else if (fx.kind === 'GALE_CYCLONE') {
             var gcx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
@@ -3761,70 +4040,165 @@
               ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
               : [[1, 0], [-1, 0], [0, 1], [0, -1]];
             var gcPx = (fx.range || 3) * TILE_SIZE;
-            var gGale = self.add.graphics().setDepth(40);
-            gGale.lineStyle(3 + tier * 0.9, 0x2dd4bf, 0.92);
+            spawnShockRing(gcx, gcy, 18, 2.8, 0x2dd4bf, 0x99f6e4, 0.18, 360, 0);
+            spawnCrescentSlash(gcx, gcy, 38, 0, Math.PI * 1.15, 0x2dd4bf, 0xccfbf1, 360, 180, 0);
+            spawnCrescentSlash(gcx, gcy, 58, Math.PI, Math.PI * 1.05, 0x14b8a6, 0xffffff, 380, 160, 40);
             for (var gd = 0; gd < gcDirs.length; gd++) {
-              gGale.beginPath();
-              gGale.moveTo(gcx, gcy);
-              gGale.lineTo(gcx + gcDirs[gd][0] * gcPx, gcy + gcDirs[gd][1] * gcPx);
-              gGale.strokePath();
+              var gdx = gcDirs[gd][0];
+              var gdy = gcDirs[gd][1];
+              var glen = Math.sqrt(gdx * gdx + gdy * gdy) || 1;
+              var gx2 = gcx + (gdx / glen) * gcPx;
+              var gy2 = gcy + (gdy / glen) * gcPx;
+              spawnJaggedBeam(gcx, gcy, gx2, gy2, 0x2dd4bf, 0xccfbf1, 3.4 + tier * 0.7, 340, 6, gd * 16);
             }
-            self.tweens.add({ targets: gGale, alpha: 0, duration: 360, onComplete: function () { gGale.destroy(); } });
+            spawnSparks(gcx, gcy, 0x2dd4bf, 0xccfbf1, 10, gcPx * 0.65, 340, 'shard', 0);
           } else if (fx.kind === 'ABYSS_BOMBARD') {
             var bfx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var bfy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             for (var ab = 0; ab < targets.length; ab++) {
-              (function (tg) {
+              (function (tg, abIdx) {
                 var btx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
                 var bty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
-                var sh = self.add.circle(bfx, bfy, 6, 0xf97316, 0.95).setStrokeStyle(2, 0xfef08a, 1).setDepth(40);
+                var sh = setAdd(self.add.circle(bfx, bfy, 7.5, 0xf97316, 0.96));
+                sh.setStrokeStyle(2, 0xfef08a, 1);
+                sh.setDepth(41);
+                var durB = 180 + (tg.volley || abIdx) * 45;
+                var midX = (bfx + btx) * 0.5;
+                var midY = Math.min(bfy, bty) - 48;
                 self.tweens.add({
-                  targets: sh, x: btx, y: bty, duration: 170 + (tg.volley || 0) * 60, ease: 'Cubic.easeIn',
+                  targets: sh,
+                  x: midX,
+                  y: midY,
+                  scale: 1.25,
+                  duration: Math.round(durB * 0.48),
+                  ease: 'Sine.easeOut',
                   onComplete: function () {
-                    sh.destroy();
-                    var exp = self.add.circle(btx, bty, 22, 0xf97316, 0.45).setStrokeStyle(2.5, 0xfef08a, 0.95).setDepth(39);
-                    self.tweens.add({ targets: exp, scale: 2.3, alpha: 0, duration: 300, onComplete: function () { exp.destroy(); } });
+                    self.tweens.add({
+                      targets: sh,
+                      x: btx,
+                      y: bty,
+                      scale: 0.9,
+                      duration: Math.round(durB * 0.52),
+                      ease: 'Sine.easeIn',
+                      onComplete: function () {
+                        sh.destroy();
+                        spawnTileFootprint(tg.x, tg.y, 1, 0xf97316, 0xfef08a, 0.28, 320, 0);
+                        spawnShockRing(btx, bty, 16, 2.7, 0xf97316, 0xfef08a, 0.34, 320, 0);
+                        spawnSparks(btx, bty, 0xf97316, 0xfef08a, 9, 48, 300, 'ember', 0);
+                        if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                          self.spawnCombatPixelVfx(btx, bty, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 84, null);
+                        }
+                      }
+                    });
                   }
                 });
-              })(targets[ab]);
+              })(targets[ab], ab);
             }
           } else if (fx.kind === 'STARFALL_PRISM') {
             for (var sf = 0; sf < targets.length; sf++) {
-              (function (tg) {
+              (function (tg, sfIdx) {
                 var stx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
                 var sty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
-                var met = self.add.circle(stx + 42, sty - 115, 7, 0x60a5fa, 0.95).setStrokeStyle(2, 0xfef08a, 1).setDepth(41);
+                var delayS = (tg.index !== undefined ? tg.index : sfIdx) * 55;
+                spawnJaggedBeam(stx + 48, sty - 128, stx, sty, 0x60a5fa, 0xfef08a, 3.5, 240, 0, delayS);
+                var met = setAdd(self.add.rectangle(stx + 48, sty - 128, 12, 12, 0xfef08a, 0.98));
+                met.setStrokeStyle(2, 0x60a5fa, 1);
+                met.setAngle(45);
+                met.setDepth(41);
                 self.tweens.add({
-                  targets: met, x: stx, y: sty, delay: (tg.index || 0) * 65, duration: 180, ease: 'Cubic.easeIn',
+                  targets: met,
+                  x: stx,
+                  y: sty,
+                  angle: 225,
+                  delay: delayS,
+                  duration: 165,
+                  ease: 'Cubic.easeIn',
                   onComplete: function () {
                     met.destroy();
-                    var sr = self.add.circle(stx, sty, 16, 0x60a5fa, 0.45).setStrokeStyle(2.5, 0xfef08a, 0.95).setDepth(40);
-                    self.tweens.add({ targets: sr, scale: 2.1, alpha: 0, duration: 300, onComplete: function () { sr.destroy(); } });
+                    spawnRunePoly(stx, sty, 34, 4, 0x60a5fa, 0xfef08a, 340, 90, true, 0);
+                    spawnShockRing(stx, sty, 14, 2.5, 0x60a5fa, 0xfef08a, 0.3, 300, 0);
+                    spawnSparks(stx, sty, 0x60a5fa, 0xfef08a, 8, 44, 290, 'spark', 0);
                   }
                 });
-              })(targets[sf]);
+              })(targets[sf], sf);
             }
           } else if (fx.kind === 'VOID_CHAIN' && fx.fromX !== undefined) {
-            var vfx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-            var vfy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var prevX = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var prevY = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             for (var vc = 0; vc < targets.length; vc++) {
               var vfx2 = targets[vc].x * TILE_SIZE + TILE_SIZE * 0.5;
               var vfy2 = targets[vc].y * TILE_SIZE + TILE_SIZE * 0.5;
-              spawnBeam(vfx1, vfy1, vfx2, vfy2, col, 3.5 + tier, 320);
+              spawnJaggedBeam(prevX, prevY, vfx2, vfy2, col, 0xf5d0fe, 3.8 + tier * 0.7, 330, 9, vc * 38);
+              spawnRunePoly(vfx2, vfy2, 24, 4, col, 0xf5d0fe, 300, 75, false, vc * 38);
+              prevX = vfx2;
+              prevY = vfy2;
             }
-          } else if (fx.x !== undefined && fx.y !== undefined && (fx.kind === 'INFERNO' || fx.kind === 'FROST_NOVA' || fx.kind === 'HOLY_GRAIL' || fx.kind === 'ORBIT_BLADES' || fx.kind === 'SHADOW_BLADES')) {
-            var wx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var wy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var ring = self.add.circle(wx, wy, 20, col, 0.28);
-            ring.setStrokeStyle(2.8, col, 0.92);
-            ring.setDepth(37);
-            self.tweens.add({
-              targets: ring, scale: Math.max(2.2, (fx.radius || 1) * 1.9), alpha: 0, duration: 340, ease: 'Quad.easeOut',
-              onComplete: function () { ring.destroy(); }
-            });
-            if (fx.kind === 'INFERNO' && T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
-              self.spawnCombatPixelVfx(wx, wy, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 96, null);
+          } else if (fx.kind === 'VAMP_BATS' && fx.fromX !== undefined) {
+            var vcx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var vcy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            for (var vb = 0; vb < targets.length; vb++) {
+              (function (tg) {
+                var vtx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var vty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var orb = setAdd(self.add.circle(vtx, vty, 6, 0xe11d48, 0.92));
+                orb.setStrokeStyle(1.8, 0xfda4af, 0.98);
+                orb.setDepth(41);
+                self.tweens.add({
+                  targets: orb,
+                  x: vcx,
+                  y: vcy,
+                  scale: 0.4,
+                  alpha: 0.15,
+                  delay: 80,
+                  duration: 280,
+                  ease: 'Cubic.easeIn',
+                  onComplete: function () { orb.destroy(); }
+                });
+              })(targets[vb]);
             }
+          } else if (fx.kind === 'INFERNO' && fx.x !== undefined && fx.y !== undefined) {
+            var ifx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var ify = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var ifRad = fx.radius || 1;
+            spawnTileFootprint(fx.x, fx.y, ifRad, 0xf97316, 0xfef08a, 0.28, 380, 0);
+            spawnShockRing(ifx, ify, 18, 2.0 + ifRad * 1.45, 0xf97316, 0xfef08a, 0.3, 360, 0);
+            spawnShockRing(ifx, ify, 12, 1.5 + ifRad * 1.1, 0xef4444, 0xffffff, 0.22, 280, 45);
+            spawnSparks(ifx, ify, 0xf97316, 0xfef08a, 12, (ifRad + 0.5) * TILE_SIZE * 0.85, 360, 'ember', 0);
+            if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+              self.spawnCombatPixelVfx(ifx, ify, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 94 + ifRad * 26, null);
+            }
+          } else if (fx.kind === 'FROST_NOVA' && fx.x !== undefined && fx.y !== undefined) {
+            var fnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var fny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var fnRad = fx.radius || 1;
+            spawnTileFootprint(fx.x, fx.y, fnRad, 0x38bdf8, 0xe0f2fe, 0.26, 380, 0);
+            spawnRunePoly(fnx, fny, (fnRad + 0.5) * TILE_SIZE * 0.82, 6, 0x38bdf8, 0xe0f2fe, 420, 60, false, 0);
+            spawnRunePoly(fnx, fny, (fnRad + 0.35) * TILE_SIZE * 0.62, 6, 0xbae6fd, 0xffffff, 380, -60, true, 30);
+            spawnShockRing(fnx, fny, 18, 1.9 + fnRad * 1.4, 0x38bdf8, 0xe0f2fe, 0.22, 360, 0);
+            spawnSparks(fnx, fny, 0x38bdf8, 0xe0f2fe, 10, (fnRad + 0.4) * TILE_SIZE * 0.9, 340, 'shard', 0);
+          } else if ((fx.kind === 'ORBIT_BLADES' || fx.kind === 'SHADOW_BLADES') && fx.x !== undefined && fx.y !== undefined) {
+            var obx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var oby = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var obRad = fx.radius || 1;
+            var obPx = (obRad + 0.35) * TILE_SIZE * 0.85;
+            var obCore = fx.kind === 'SHADOW_BLADES' ? 0xe9d5ff : 0xfef9c3;
+            spawnTileFootprint(fx.x, fx.y, obRad, col, obCore, 0.18, 280, 0);
+            spawnCrescentSlash(obx, oby, obPx, 0, Math.PI * 1.1, col, obCore, 310, 165, 0);
+            spawnCrescentSlash(obx, oby, obPx * 0.82, Math.PI, Math.PI * 1.05, col, 0xffffff, 310, 165, 35);
+            spawnSparks(obx, oby, col, obCore, 8, obPx * 1.05, 290, 'shard', 0);
+          } else if (fx.kind === 'HOLY_GRAIL' && fx.x !== undefined && fx.y !== undefined) {
+            var hgx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var hgy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var hgRad = fx.radius || 1;
+            spawnPillarBeam(hgx, hgy, 34, 150, 0x34d399, 0xfef08a, 460);
+            spawnTileFootprint(fx.x, fx.y, hgRad, 0x34d399, 0xfef08a, 0.22, 380, 0);
+            spawnRunePoly(hgx, hgy, (hgRad + 0.5) * TILE_SIZE * 0.78, 8, 0x34d399, 0xfef08a, 440, 70, true, 0);
+            spawnSparks(hgx, hgy, 0x34d399, 0xfef08a, 10, 48, 420, 'mote', 0);
+          } else if (fx.kind === 'BLOOD_MIST' && fx.x !== undefined && fx.y !== undefined) {
+            var bmx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var bmy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            spawnShockRing(bmx, bmy, 16, 2.2, 0x84cc16, 0xd9f99d, 0.24, 340, 0);
+            spawnSparks(bmx, bmy, 0x84cc16, 0xd9f99d, 6, 34, 340, 'mote', 0);
           }
 
           for (var t = 0; t < targets.length; t++) {
@@ -3832,12 +4206,15 @@
               var tx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
               var ty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
               if (fxKind === 'VAMP_BATS' && T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
-                self.spawnCombatPixelVfx(tx, ty, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 76, null);
+                self.spawnCombatPixelVfx(tx, ty, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 82, null);
               }
-              var burst = self.add.circle(tx, ty, 11, color, 0.45);
-              burst.setStrokeStyle(1.8, 0xffffff, 0.85);
-              burst.setDepth(38);
-              self.tweens.add({ targets: burst, scale: 1.9, alpha: 0, duration: 230, ease: 'Quad.easeOut', onComplete: function () { burst.destroy(); } });
+              var burst = setAdd(self.add.circle(tx, ty, 10, color, 0.44));
+              burst.setStrokeStyle(2, 0xffffff, 0.9);
+              burst.setDepth(39);
+              self.tweens.add({ targets: burst, scale: 2.05, alpha: 0, duration: 240, ease: 'Cubic.easeOut', onComplete: function () { burst.destroy(); } });
+              if (targets.length <= 6) {
+                spawnSparks(tx, ty, color, 0xffffff, 4, 24, 210, 'spark', 0);
+              }
               if (tg.label || tg.dmg) {
                 self.spawnFloatingText(tx, ty - 16, tg.label || ('-' + tg.dmg), tg.label ? '#fde68a' : '#fde047', 0);
               }
