@@ -1714,25 +1714,12 @@
         if (Array.isArray(s.pendingRelicChoices) && s.pendingRelicChoices.length > 0) openStage3RewardModal();
         return;
       }
-      // SURVIVAL shockwave triggers immediately with 1 click/keypress!
-      if (player.buildId === 'survival_shockwave') {
-        setTargetingDashMode(false);
-        dispatchAction({ type: 'USE_ARCHETYPE_ACTION' });
-        return;
+      setTargetingDashMode(false);
+      var resCast = dispatchAction({ type: 'USE_ARCHETYPE_ACTION' });
+      if (!resCast || resCast === s || resCast.turn === s.turn) {
+        if (Audio) Audio.playError();
+        showToast('사거리 내 적 없음', 'tone-crimson');
       }
-      // Second press of [F] auto-fires at nearest valid target!
-      if (uiState.targetingDash) {
-        setTargetingDashMode(false);
-        var resAuto = dispatchAction({ type: 'USE_ARCHETYPE_ACTION' });
-        if (!resAuto || resAuto === s) {
-          if (Audio) Audio.playError();
-          showToast('사거리 내 유효한 대상이 없습니다.', 'tone-crimson');
-        }
-        return;
-      }
-      setTargetingDashMode(true);
-      if (Audio) Audio.playUiClick();
-      showToast('⚡ ' + player.buildName + ': 대상/방향 선택 또는 [F] 다시 눌러 최근접 발동', 'tone-blue');
       return;
     }
 
@@ -3140,7 +3127,7 @@
         if (player.archetype === 'SURVIVAL') {
           dashDescEl.textContent = '에너지 ' + T.safeInt(player.survivalEnergy, 0) + '/100 · ' + (spAct ? spAct.target : '에너지 방출');
         } else {
-          dashDescEl.textContent = spAct ? (spAct.target + ' · [F] 최근접') : '빌드 선택 후 해금';
+          dashDescEl.textContent = spAct ? spAct.target : '빌드 선택 후 해금';
         }
       } else if (dashCd === 0 && topDashTarget) {
         dashDescEl.textContent = topDashTarget.reason + ' · 즉시 교전';

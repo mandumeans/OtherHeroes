@@ -1856,12 +1856,24 @@
         dirY = clamp(pty - hero.y, -1, 1);
       }
       if (dirX === 0 && dirY === 0) {
-        var near = collectNearbyHostiles(state, hero, range + 1, 1, { forAiPower: !hero.isPlayer });
-        if (near.length > 0) {
-          dirX = clamp(near[0].entity.x - hero.x, -1, 1);
-          dirY = clamp(near[0].entity.y - hero.y, -1, 1);
-        } else {
-          return false;
+        var near = collectNearbyHostiles(state, hero, range + 1, 6, { forAiPower: !hero.isPlayer });
+        for (var ni = 0; ni < near.length; ni++) {
+          if (hasClearLineOfSight(state.grid, hero.x, hero.y, near[ni].entity.x, near[ni].entity.y, range + 1)) {
+            ptx = near[ni].entity.x;
+            pty = near[ni].entity.y;
+            dirX = clamp(ptx - hero.x, -1, 1);
+            dirY = clamp(pty - hero.y, -1, 1);
+            break;
+          }
+        }
+        if (dirX === 0 && dirY === 0) {
+          dirX = clamp(safeInt(hero.lastMoveDx, 0), -1, 1);
+          dirY = clamp(safeInt(hero.lastMoveDy, 0), -1, 1);
+          if (dirX === 0 && dirY === 0) {
+            dirX = clamp(CX - hero.x, -1, 1);
+            dirY = clamp(CY - hero.y, -1, 1);
+          }
+          if (dirX === 0 && dirY === 0) dirX = 1;
         }
       }
 
@@ -2049,20 +2061,49 @@
       else if (hAt && chebyshev(hero.x, hero.y, hAt.x, hAt.y) <= range) { target = hAt; targetIsHero = true; }
     }
     if (!target) {
-      var pNear = collectNearbyHostiles(state, hero, range, 1, { forAiPower: !hero.isPlayer });
-      if (pNear.length > 0) { target = pNear[0].entity; targetIsHero = pNear[0].isHero; }
+      var pNear = collectNearbyHostiles(state, hero, range, 6, { forAiPower: !hero.isPlayer });
+      for (var pni = 0; pni < pNear.length; pni++) {
+        if (hasClearLineOfSight(state.grid, hero.x, hero.y, pNear[pni].entity.x, pNear[pni].entity.y, range)) {
+          target = pNear[pni].entity;
+          targetIsHero = pNear[pni].isHero;
+          break;
+        }
+      }
     }
     if (!target) {
-      // Allow mobility lunge up to range along direction/target tile if no enemy in range
-      var lx = payload && typeof payload.x === 'number' ? safeInt(payload.x, hero.x) : (hero.x + clamp(safeInt(payload && payload.dx, 0), -1, 1) * 2);
-      var ly = payload && typeof payload.y === 'number' ? safeInt(payload.y, hero.y) : (hero.y + clamp(safeInt(payload && payload.dy, 0), -1, 1) * 2);
-      if ((lx !== hero.x || ly !== hero.y) && chebyshev(hero.x, hero.y, lx, ly) <= range && inBounds(lx, ly) && isPassable(state.grid, lx, ly) && !getHeroAt(state, lx, ly, hero.id) && !getMonsterAt(state, lx, ly) && hasClearLineOfSight(state.grid, hero.x, hero.y, lx, ly, range)) {
+      // Allow immediate forward mobility lunge when pressing [F] with no enemy in range
+      var fDx = clamp(safeInt(payload && payload.dx, 0), -1, 1);
+      var fDy = clamp(safeInt(payload && payload.dy, 0), -1, 1);
+      if (fDx === 0 && fDy === 0) {
+        fDx = clamp(safeInt(hero.lastMoveDx, 0), -1, 1);
+        fDy = clamp(safeInt(hero.lastMoveDy, 0), -1, 1);
+        if (fDx === 0 && fDy === 0) {
+          fDx = clamp(CX - hero.x, -1, 1);
+          fDy = clamp(CY - hero.y, -1, 1);
+        }
+      }
+      var bestMob = null;
+      if (payload && typeof payload.x === 'number' && typeof payload.y === 'number') {
+        var clx = safeInt(payload.x, hero.x);
+        var cly = safeInt(payload.y, hero.y);
+        if ((clx !== hero.x || cly !== hero.y) && chebyshev(hero.x, hero.y, clx, cly) <= range && inBounds(clx, cly) && isPassable(state.grid, clx, cly) && !getHeroAt(state, clx, cly, hero.id) && !getMonsterAt(state, clx, cly) && hasClearLineOfSight(state.grid, hero.x, hero.y, clx, cly, range)) {
+          bestMob = { x: clx, y: cly };
+        }
+      } else if (fDx !== 0 || fDy !== 0) {
+        for (var ms = 1; ms <= range; ms++) {
+          var mx = hero.x + fDx * ms;
+          var my = hero.y + fDy * ms;
+          if (!inBounds(mx, my) || !isPassable(state.grid, mx, my)) break;
+          if (!getHeroAt(state, mx, my, hero.id) && !getMonsterAt(state, mx, my)) bestMob = { x: mx, y: my };
+        }
+      }
+      if (bestMob) {
         var oldX = hero.x, oldY = hero.y;
-        hero.x = lx; hero.y = ly;
+        hero.x = bestMob.x; hero.y = bestMob.y;
         handleTileEntry(state, hero);
         hero.actionCooldown = spec.cooldown;
         hero.dashCooldown = spec.cooldown;
-        if (vis || hero.isPlayer) pushFx(state, { kind: 'STRIKE_PURSUIT', tier: hero.buildTier, fromX: oldX, fromY: oldY, toX: lx, toY: ly, color: 0xf43f5e, targets: [] });
+        if (vis || hero.isPlayer) pushFx(state, { kind: 'STRIKE_PURSUIT', tier: hero.buildTier, fromX: oldX, fromY: oldY, toX: bestMob.x, toY: bestMob.y, color: 0xf43f5e, targets: [] });
         return true;
       }
       return false;
@@ -2188,12 +2229,17 @@
         dy = clamp(aimY - hero.y, -1, 1);
       }
       if (dx === 0 && dy === 0) {
-        var nearR = collectNearbyHostiles(state, hero, range, 1, { forAiPower: !hero.isPlayer });
-        if (nearR.length === 0) return false;
-        aimX = nearR[0].entity.x;
-        aimY = nearR[0].entity.y;
-        dx = clamp(aimX - hero.x, -1, 1);
-        dy = clamp(aimY - hero.y, -1, 1);
+        var nearR = collectNearbyHostiles(state, hero, range, 6, { forAiPower: !hero.isPlayer });
+        for (var nri = 0; nri < nearR.length; nri++) {
+          if (hasClearLineOfSight(state.grid, hero.x, hero.y, nearR[nri].entity.x, nearR[nri].entity.y, range)) {
+            aimX = nearR[nri].entity.x;
+            aimY = nearR[nri].entity.y;
+            dx = clamp(aimX - hero.x, -1, 1);
+            dy = clamp(aimY - hero.y, -1, 1);
+            break;
+          }
+        }
+        if (dx === 0 && dy === 0) return false;
       }
 
       // Build 1 or 3 fan rays (center ray uses exact Bresenham line to aimX/aimY!)
@@ -4175,6 +4221,8 @@
       var nx = player.x + dx;
       var ny = player.y + dy;
       if ((dx !== 0 || dy !== 0) && inBounds(nx, ny) && isPassable(state.grid, nx, ny)) {
+        player.lastMoveDx = dx;
+        player.lastMoveDy = dy;
         var targetHero = getHeroAt(state, nx, ny, player.id);
         var targetMon = getMonsterAt(state, nx, ny);
         if (targetHero) {
