@@ -5774,3 +5774,36 @@ body.blood-moon-active::after {
   .abyss-ending-party { grid-template-columns: 1fr; }
   .abyss-ending-stats { grid-template-columns: 1fr; }
 }
+
+
+/* === Stage 3: 4-Archetype Builds & 3-Choice Reward Cards === */
+.s3-card-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.s3-meta-chip {
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  color: #e2e8f0;
+  font-weight: 600;
+}
+.s3-reroll-btn {
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+  min-height: 28px !important;
+  margin-left: 6px;
+}
+.sts-card.is-build-card {
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.45), 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.hpc-arch-tag {
+  background: rgba(88, 28, 135, 0.55) !important;
+  border-color: rgba(192, 132, 252, 0.55) !important;
+  color: #f3e8ff !important;
+}

@@ -3400,15 +3400,36 @@
       }
 
       syncAbyssHeroAuras(state, player, T) {
-        if (!state || state.mode !== 'ABYSS_DUNGEON' || !player || !player.alive || !Array.isArray(state.activeGimmicks) || state.activeGimmicks.length === 0) {
+        var isAbyss = Boolean(state && state.mode === 'ABYSS_DUNGEON');
+        var isCastle = Boolean(state && state.mode === 'CASTLE_NOSFERATU');
+        if ((!isAbyss && !isCastle) || !player || !player.alive) {
           if (this.abyssHeroAura && this.abyssHeroAura.container) {
             this.abyssHeroAura.container.setVisible(false);
           }
           return;
         }
-        var gimmicks = state.activeGimmicks;
-        var gLvMap = state.gimmickLevels || {};
-        var sigParts = [];
+        var gimmicks = [];
+        var gLvMap = {};
+        if (isAbyss) {
+          gimmicks = Array.isArray(state.activeGimmicks) ? state.activeGimmicks : [];
+          gLvMap = state.gimmickLevels || {};
+        } else if (isCastle) {
+          var cRels = Array.isArray(player.cursedRelics) ? player.cursedRelics : [];
+          for (var cr = 0; cr < cRels.length; cr++) {
+            if (cRels[cr] && cRels[cr].gimmick) {
+              gimmicks.push(cRels[cr].gimmick);
+              gLvMap[cRels[cr].gimmick] = cRels[cr].level || 1;
+            }
+          }
+        }
+        var buildTier5 = isCastle && Number(player.buildTier) >= 5;
+        if (gimmicks.length === 0 && !buildTier5) {
+          if (this.abyssHeroAura && this.abyssHeroAura.container) {
+            this.abyssHeroAura.container.setVisible(false);
+          }
+          return;
+        }
+        var sigParts = buildTier5 ? ['T5:' + (player.buildId || 'build')] : [];
         for (var sp = 0; sp < gimmicks.length; sp++) {
           sigParts.push(gimmicks[sp] + ':' + (gLvMap[gimmicks[sp]] || 1));
         }
@@ -3421,6 +3442,20 @@
           c.setDepth(27);
           var rings = [];
           var orbiters = [];
+
+          if (buildTier5) {
+            var t5Col = player.archetype === 'STRIKE' ? 0xf97316 : (player.archetype === 'RANGED' ? 0x38bdf8 : (player.archetype === 'SURVIVAL' ? 0x34d399 : 0xc084fc));
+            var t5Ring = this.add.circle(0, 0, 42);
+            t5Ring.setStrokeStyle(3, t5Col, 0.9);
+            t5Ring.isFilled = false;
+            c.add(t5Ring);
+            rings.push(t5Ring);
+            for (var t5i = 0; t5i < 4; t5i++) {
+              var t5Orb = this.add.circle(0, 0, 4.5, 0xfef08a, 0.95).setStrokeStyle(1.4, t5Col, 1);
+              c.add(t5Orb);
+              orbiters.push({ node: t5Orb, radius: 42, speed: 1.9, phaseOffset: (Math.PI * 2 * t5i) / 4, rotateWithOrbit: false });
+            }
+          }
 
           var GIMMICK_VISUAL = {
             ORBIT_BLADES:   { color: 0xfde047, orbColor: 0xfef08a, radius: 34, count: 4, size: 7.5, shape: 'blade' },
@@ -3536,50 +3571,277 @@
         for (var k = cIdx; k < this.castleTelegraphPool.length; k++) {
           this.castleTelegraphPool[k].setVisible(false);
         }
+
+        // Player-applied Track Marks indicator (clean, never covers telegraph or unit center)
+        if (!this.castleMarkPool) this.castleMarkPool = [];
+        var mIdx = 0;
+        var pId = state.playerId;
+        var markTargets = [];
+        if (pId && Array.isArray(state.monsters)) {
+          for (var mm = 0; mm < state.monsters.length; mm++) {
+            var monM = state.monsters[mm];
+            if (monM && monM.alive !== false && monM.hp > 0 && monM.marksByOwner && monM.marksByOwner[pId] && monM.marksByOwner[pId].turnsLeft > 0) {
+              markTargets.push({ x: monM.x, y: monM.y, mk: monM.marksByOwner[pId] });
+            }
+          }
+        }
+        if (pId && Array.isArray(state.heroes)) {
+          for (var mh = 0; mh < state.heroes.length; mh++) {
+            var herM = state.heroes[mh];
+            if (herM && herM.alive && herM.id !== pId && herM.marksByOwner && herM.marksByOwner[pId] && herM.marksByOwner[pId].turnsLeft > 0) {
+              markTargets.push({ x: herM.x, y: herM.y, mk: herM.marksByOwner[pId] });
+            }
+          }
+        }
+        for (var mt = 0; mt < markTargets.length; mt++) {
+          var item = markTargets[mt];
+          while (this.castleMarkPool.length <= mIdx) {
+            var txt = this.add.text(0, 0, '', {
+              fontFamily: 'monospace',
+              fontSize: '13px',
+              fontStyle: 'bold',
+              color: '#f5d0fe',
+              stroke: '#1e1030',
+              strokeThickness: 3
+            }).setOrigin(0.5, 0.5).setDepth(29);
+            this.castleMarkPool.push(txt);
+          }
+          var mNode = this.castleMarkPool[mIdx++];
+          var icon = item.mk.isBounty ? '📜' : (item.mk.kind === 'CURSE' ? '☠' : (item.mk.kind === 'DREAD' ? '👻' : '🎯'));
+          var stk = item.mk.stacks > 1 ? ('×' + item.mk.stacks) : '';
+          mNode.setText(icon + stk);
+          mNode.setPosition(item.x * TILE_SIZE + TILE_SIZE * 0.5, item.y * TILE_SIZE + 8);
+          mNode.setVisible(true);
+        }
+        for (var mkOff = mIdx; mkOff < this.castleMarkPool.length; mkOff++) {
+          this.castleMarkPool[mkOff].setVisible(false);
+        }
       }
 
       playCastleFx(fxList) {
         if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
         var self = this;
+        var T = getTypes();
+
+        var spawnBeam = function (x1, y1, x2, y2, color, width, dur) {
+          var g = self.add.graphics().setDepth(39);
+          g.lineStyle(width || 4, color, 0.92);
+          g.beginPath();
+          g.moveTo(x1, y1);
+          g.lineTo(x2, y2);
+          g.strokePath();
+          g.lineStyle(Math.max(1.5, (width || 4) * 0.45), 0xffffff, 0.95);
+          g.strokePath();
+          self.tweens.add({ targets: g, alpha: 0, duration: dur || 320, ease: 'Cubic.easeOut', onComplete: function () { g.destroy(); } });
+        };
+
         for (var i = 0; i < fxList.length; i++) {
           var fx = fxList[i];
           if (!fx) continue;
           var col = typeof fx.color === 'number' ? fx.color : 0xe11d48;
           var targets = Array.isArray(fx.targets) ? fx.targets : [];
-          if (fx.x !== undefined && fx.y !== undefined && (fx.kind === 'INFERNO' || fx.kind === 'FROST_NOVA' || fx.kind === 'HOLY_GRAIL' || fx.kind === 'ORBIT_BLADES' || fx.kind === 'SHADOW_BLADES')) {
+          var tier = fx.tier || fx.level || 1;
+
+          if (fx.kind === 'TIER5_AWAKEN') {
+            var ax = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var ay = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            if (self.cameras && self.cameras.main) self.cameras.main.shake(180, 0.005);
+            var aRing = self.add.circle(ax, ay, 24, col, 0.25);
+            aRing.setStrokeStyle(4, 0xfef08a, 0.98);
+            aRing.setDepth(42);
+            self.tweens.add({ targets: aRing, scale: 4.0, alpha: 0, duration: 550, ease: 'Cubic.easeOut', onComplete: function () { aRing.destroy(); } });
+            var banner = self.add.text(ax, ay - 36, '★ ' + (fx.name || '5단계 각성!'), {
+              fontFamily: 'system-ui, sans-serif', fontSize: '15px', fontStyle: 'bold',
+              color: '#fef08a', stroke: '#09070f', strokeThickness: 5, backgroundColor: '#1e1026'
+            }).setOrigin(0.5, 0.5).setPadding(8, 3, 8, 3).setDepth(44);
+            self.tweens.add({ targets: banner, y: ay - 88, alpha: 0, duration: 1350, ease: 'Cubic.easeOut', onComplete: function () { banner.destroy(); } });
+            continue;
+          }
+
+          if (fx.kind === 'STRIKE_CLEAVE') {
+            var sx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var sy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var ex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var ey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            spawnBeam(sx, sy, ex, ey, col, 5 + tier * 1.4, 340);
+            if (Array.isArray(fx.path) && fx.aftershock) {
+              for (var p = 0; p < fx.path.length; p++) {
+                (function (pt, idx) {
+                  var px = pt.x * TILE_SIZE + TILE_SIZE * 0.5;
+                  var py = pt.y * TILE_SIZE + TILE_SIZE * 0.5;
+                  var aft = self.add.circle(px, py, 14, 0xfb923c, 0.42);
+                  aft.setStrokeStyle(2.5, 0xfef08a, 0.9);
+                  aft.setDepth(37);
+                  self.tweens.add({ targets: aft, scale: 2.1 + tier * 0.15, alpha: 0, delay: idx * 45, duration: 300, ease: 'Quad.easeOut', onComplete: function () { aft.destroy(); } });
+                })(fx.path[p], p);
+              }
+            }
+            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
+          } else if (fx.kind === 'STRIKE_PURSUIT') {
+            var psx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var psy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var pex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var pey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            spawnBeam(psx, psy, pex, pey, col, 4 + tier, 300);
+            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
+          } else if (fx.kind === 'RANGED_SPREAD') {
+            var rsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var rsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var ends = Array.isArray(fx.rayEnds) ? fx.rayEnds : [];
+            for (var re = 0; re < ends.length; re++) {
+              var rex = ends[re].x * TILE_SIZE + TILE_SIZE * 0.5;
+              var rey = ends[re].y * TILE_SIZE + TILE_SIZE * 0.5;
+              spawnBeam(rsx, rsy, rex, rey, col, 3.5 + tier * 0.9, 320);
+              if (fx.splash) {
+                var spRing = self.add.circle(rex, rey, 18, col, 0.34);
+                spRing.setStrokeStyle(2.5, 0xfef08a, 0.92);
+                spRing.setDepth(38);
+                self.tweens.add({ targets: spRing, scale: 2.3, alpha: 0, duration: 340, ease: 'Quad.easeOut', onComplete: function () { spRing.destroy(); } });
+              }
+            }
+          } else if (fx.kind === 'RANGED_SNIPE') {
+            var nsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var nsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var nex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var ney = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            spawnBeam(nsx, nsy, nex, ney, col, 4 + tier * 1.2, 340);
+            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
+          } else if (fx.kind === 'SURVIVAL_SHOCKWAVE') {
+            var swx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var swy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var wCount = fx.waves || 1;
+            for (var ww = 0; ww < wCount; ww++) {
+              (function (wIdx) {
+                var wRing = self.add.circle(swx, swy, 22, col, 0.28);
+                wRing.setStrokeStyle(3.5 + tier * 0.6, 0xa7f3d0, 0.95);
+                wRing.setDepth(37);
+                self.tweens.add({
+                  targets: wRing, scale: 1.8 + (fx.radius || 1) * 1.35, alpha: 0,
+                  delay: wIdx * 120, duration: 380, ease: 'Cubic.easeOut',
+                  onComplete: function () { wRing.destroy(); }
+                });
+              })(ww);
+            }
+            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
+          } else if (fx.kind === 'SURVIVAL_COUNTER') {
+            var csx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var csy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            var cex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+            var cey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            spawnBeam(csx, csy, cex, cey, col, 4.5 + tier, 340);
+          } else if (fx.kind === 'MARK_CAST' || fx.kind === 'MARK_CHAIN' || fx.kind === 'MARK_DETONATE') {
+            if (fx.x !== undefined && fx.y !== undefined) {
+              var mx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+              var my = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+              var mRing = self.add.circle(mx, my, 20, col, 0.34);
+              mRing.setStrokeStyle(3, 0xf5d0fe, 0.96);
+              mRing.setDepth(38);
+              self.tweens.add({ targets: mRing, scale: 1.8 + (fx.radius || 1) * 1.15, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { mRing.destroy(); } });
+            }
+          } else if (fx.kind === 'LIGHTNING') {
+            for (var lt = 0; lt < targets.length; lt++) {
+              var ltx = targets[lt].x * TILE_SIZE + TILE_SIZE * 0.5;
+              var lty = targets[lt].y * TILE_SIZE + TILE_SIZE * 0.5;
+              var gB = self.add.graphics().setDepth(41);
+              gB.lineStyle(4.5, 0x38bdf8, 0.95);
+              gB.beginPath();
+              gB.moveTo(ltx - 6, lty - 140);
+              gB.lineTo(ltx + 10, lty - 90);
+              gB.lineTo(ltx - 8, lty - 45);
+              gB.lineTo(ltx, lty);
+              gB.strokePath();
+              gB.lineStyle(2, 0xfef9c3, 1);
+              gB.strokePath();
+              self.tweens.add({ targets: gB, alpha: 0, duration: 320, onComplete: function () { gB.destroy(); } });
+            }
+          } else if (fx.kind === 'GALE_CYCLONE') {
+            var gcx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+            var gcy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+            var gcDirs = (fx.dirs || 4) >= 8
+              ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+              : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            var gcPx = (fx.range || 3) * TILE_SIZE;
+            var gGale = self.add.graphics().setDepth(40);
+            gGale.lineStyle(3 + tier * 0.9, 0x2dd4bf, 0.92);
+            for (var gd = 0; gd < gcDirs.length; gd++) {
+              gGale.beginPath();
+              gGale.moveTo(gcx, gcy);
+              gGale.lineTo(gcx + gcDirs[gd][0] * gcPx, gcy + gcDirs[gd][1] * gcPx);
+              gGale.strokePath();
+            }
+            self.tweens.add({ targets: gGale, alpha: 0, duration: 360, onComplete: function () { gGale.destroy(); } });
+          } else if (fx.kind === 'ABYSS_BOMBARD') {
+            var bfx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var bfy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            for (var ab = 0; ab < targets.length; ab++) {
+              (function (tg) {
+                var btx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var bty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var sh = self.add.circle(bfx, bfy, 6, 0xf97316, 0.95).setStrokeStyle(2, 0xfef08a, 1).setDepth(40);
+                self.tweens.add({
+                  targets: sh, x: btx, y: bty, duration: 170 + (tg.volley || 0) * 60, ease: 'Cubic.easeIn',
+                  onComplete: function () {
+                    sh.destroy();
+                    var exp = self.add.circle(btx, bty, 22, 0xf97316, 0.45).setStrokeStyle(2.5, 0xfef08a, 0.95).setDepth(39);
+                    self.tweens.add({ targets: exp, scale: 2.3, alpha: 0, duration: 300, onComplete: function () { exp.destroy(); } });
+                  }
+                });
+              })(targets[ab]);
+            }
+          } else if (fx.kind === 'STARFALL_PRISM') {
+            for (var sf = 0; sf < targets.length; sf++) {
+              (function (tg) {
+                var stx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var sty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var met = self.add.circle(stx + 42, sty - 115, 7, 0x60a5fa, 0.95).setStrokeStyle(2, 0xfef08a, 1).setDepth(41);
+                self.tweens.add({
+                  targets: met, x: stx, y: sty, delay: (tg.index || 0) * 65, duration: 180, ease: 'Cubic.easeIn',
+                  onComplete: function () {
+                    met.destroy();
+                    var sr = self.add.circle(stx, sty, 16, 0x60a5fa, 0.45).setStrokeStyle(2.5, 0xfef08a, 0.95).setDepth(40);
+                    self.tweens.add({ targets: sr, scale: 2.1, alpha: 0, duration: 300, onComplete: function () { sr.destroy(); } });
+                  }
+                });
+              })(targets[sf]);
+            }
+          } else if (fx.kind === 'VOID_CHAIN' && fx.fromX !== undefined) {
+            var vfx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+            var vfy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+            for (var vc = 0; vc < targets.length; vc++) {
+              var vfx2 = targets[vc].x * TILE_SIZE + TILE_SIZE * 0.5;
+              var vfy2 = targets[vc].y * TILE_SIZE + TILE_SIZE * 0.5;
+              spawnBeam(vfx1, vfy1, vfx2, vfy2, col, 3.5 + tier, 320);
+            }
+          } else if (fx.x !== undefined && fx.y !== undefined && (fx.kind === 'INFERNO' || fx.kind === 'FROST_NOVA' || fx.kind === 'HOLY_GRAIL' || fx.kind === 'ORBIT_BLADES' || fx.kind === 'SHADOW_BLADES')) {
             var wx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var wy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var ring = self.add.circle(wx, wy, 20, col, 0.28);
-            ring.setStrokeStyle(2.5, col, 0.92);
+            ring.setStrokeStyle(2.8, col, 0.92);
             ring.setDepth(37);
             self.tweens.add({
-              targets: ring,
-              scale: Math.max(2.2, (fx.radius || 1) * 1.9),
-              alpha: 0,
-              duration: 320,
-              ease: 'Quad.easeOut',
+              targets: ring, scale: Math.max(2.2, (fx.radius || 1) * 1.9), alpha: 0, duration: 340, ease: 'Quad.easeOut',
               onComplete: function () { ring.destroy(); }
             });
+            if (fx.kind === 'INFERNO' && T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+              self.spawnCombatPixelVfx(wx, wy, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 96, null);
+            }
           }
+
           for (var t = 0; t < targets.length; t++) {
-            (function (tg, color) {
+            (function (tg, color, fxKind) {
               var tx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
               var ty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
-              var burst = self.add.circle(tx, ty, 12, color, 0.52);
-              burst.setStrokeStyle(2, 0xffffff, 0.9);
-              burst.setDepth(38);
-              self.tweens.add({
-                targets: burst,
-                scale: 2.1,
-                alpha: 0,
-                duration: 240,
-                ease: 'Quad.easeOut',
-                onComplete: function () { burst.destroy(); }
-              });
-              if (tg.label || tg.dmg) {
-                self.spawnFloatingText(tx, ty - 16, tg.label || ('-' + tg.dmg), tg.label ? '#fda4af' : '#fde047', 0);
+              if (fxKind === 'VAMP_BATS' && T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                self.spawnCombatPixelVfx(tx, ty, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 76, null);
               }
-            })(targets[t], col);
+              var burst = self.add.circle(tx, ty, 11, color, 0.45);
+              burst.setStrokeStyle(1.8, 0xffffff, 0.85);
+              burst.setDepth(38);
+              self.tweens.add({ targets: burst, scale: 1.9, alpha: 0, duration: 230, ease: 'Quad.easeOut', onComplete: function () { burst.destroy(); } });
+              if (tg.label || tg.dmg) {
+                self.spawnFloatingText(tx, ty - 16, tg.label || ('-' + tg.dmg), tg.label ? '#fde68a' : '#fde047', 0);
+              }
+            })(targets[t], col, fx.kind);
           }
         }
       }

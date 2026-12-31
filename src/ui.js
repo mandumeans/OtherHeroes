@@ -697,6 +697,9 @@
     }
 
     renderAll();
+    if (Array.isArray(castleState.pendingRelicChoices) && castleState.pendingRelicChoices.length > 0) {
+      openStage3RewardModal();
+    }
     if (typeof window !== 'undefined' && window.OtherHeroesPlayLog) {
       window.OtherHeroesPlayLog.startSession(castleState);
     }
@@ -797,6 +800,12 @@
         stopAutoExplore();
         stopAutoTargetOrder();
         openAbyssModal('merchant_shop');
+      }
+    } else if (nextState && nextState.mode === 'CASTLE_NOSFERATU' && nextState.status === 'PLAYING') {
+      if (Array.isArray(nextState.pendingRelicChoices) && nextState.pendingRelicChoices.length > 0) {
+        stopAutoExplore();
+        stopAutoTargetOrder();
+        openStage3RewardModal();
       }
     }
     return nextState;
@@ -1471,6 +1480,10 @@
     }
 
     var nextP = getPlayerHero(next);
+    if (next.autoExploreStopReason === 'REWARD_CHOICE_PENDING' || (Array.isArray(next.pendingRelicChoices) && next.pendingRelicChoices.length > 0)) {
+      stopAutoExplore();
+      return false;
+    }
     if (next.autoExploreStopReason) {
       if (next.autoExploreStopReason === T.AUTO_EXPLORE_STOP_REASONS.LOW_HP) {
         uiState.lowHpHealPrompted = true;
@@ -1652,9 +1665,21 @@
     var banner = byId('targeting-banner');
     if (banner) {
       if (uiState.targetingDash) {
-        banner.textContent = isMobileViewport()
-          ? '질주 돌격: 2칸 내 타일 탭 (취소: 배너)'
-          : '질주 돌격: 2칸 내 타일 선택 (Esc 취소)';
+        var s = uiState.gameState;
+        var p = getPlayerHero(s);
+        if (s && s.mode === 'CASTLE_NOSFERATU' && p && p.buildName) {
+          var rangeTxt = '';
+          var CT3b = (typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
+          var sp3 = (CT3b && p.buildId) ? CT3b.getBuildTierSpec(p.buildId, p.buildTier || 1) : null;
+          if (sp3 && (sp3.range || sp3.radius)) rangeTxt = ' (' + (sp3.range || sp3.radius) + '칸)';
+          banner.textContent = isMobileViewport()
+            ? (p.buildName + rangeTxt + ': 대상/타일 탭 (취소: 배너)')
+            : (p.buildName + rangeTxt + ': 방향키/타일 클릭 · [F] 최근접 자동 (Esc 취소)');
+        } else {
+          banner.textContent = isMobileViewport()
+            ? '질주 돌격: 2칸 내 타일 탭 (취소: 배너)'
+            : '질주 돌격: 2칸 내 타일 선택 (Esc 취소)';
+        }
         banner.hidden = false;
         banner.classList.remove('hidden');
       } else if (!uiState.targetingPower) {
@@ -1677,10 +1702,37 @@
     stopAutoExplore();
     stopAutoTargetOrder();
 
-    var cd = T.safeInt(player.dashCooldown, 0);
+    var cd = s.mode === 'CASTLE_NOSFERATU' ? T.safeInt(player.actionCooldown !== undefined ? player.actionCooldown : player.dashCooldown, 0) : T.safeInt(player.dashCooldown, 0);
     if (cd > 0) {
       if (Audio) Audio.playError();
-      showToast('질주 대기 (' + cd + '턴 남음)', 'tone-crimson');
+      showToast((s.mode === 'CASTLE_NOSFERATU' && player.buildName ? player.buildName : '질주') + ' 대기 (' + cd + '턴 남음)', 'tone-crimson');
+      return;
+    }
+
+    if (s.mode === 'CASTLE_NOSFERATU') {
+      if (!player.buildId || T.safeInt(player.buildTier, 0) < 1) {
+        if (Array.isArray(s.pendingRelicChoices) && s.pendingRelicChoices.length > 0) openStage3RewardModal();
+        return;
+      }
+      // SURVIVAL shockwave triggers immediately with 1 click/keypress!
+      if (player.buildId === 'survival_shockwave') {
+        setTargetingDashMode(false);
+        dispatchAction({ type: 'USE_ARCHETYPE_ACTION' });
+        return;
+      }
+      // Second press of [F] auto-fires at nearest valid target!
+      if (uiState.targetingDash) {
+        setTargetingDashMode(false);
+        var resAuto = dispatchAction({ type: 'USE_ARCHETYPE_ACTION' });
+        if (!resAuto || resAuto === s) {
+          if (Audio) Audio.playError();
+          showToast('사거리 내 유효한 대상이 없습니다.', 'tone-crimson');
+        }
+        return;
+      }
+      setTargetingDashMode(true);
+      if (Audio) Audio.playUiClick();
+      showToast('⚡ ' + player.buildName + ': 대상/방향 선택 또는 [F] 다시 눌러 최근접 발동', 'tone-blue');
       return;
     }
 
@@ -1689,7 +1741,7 @@
       return;
     }
 
-    if (s.mode === 'ABYSS_DUNGEON' || s.mode === 'CASTLE_NOSFERATU') {
+    if (s.mode === 'ABYSS_DUNGEON') {
       setTargetingDashMode(true);
       if (Audio) Audio.playUiClick();
       showToast('💨 질주 도약: 2~3칸 내 타일 클릭 또는 방향키(WASD)', 'tone-blue');
@@ -2051,7 +2103,7 @@
       setTargetingDashMode(false);
       if (gx === player.x && gy === player.y) return;
       dispatchAction({
-        type: T.ACTIONS.DASH_PURSUIT,
+        type: s.mode === 'CASTLE_NOSFERATU' ? 'USE_ARCHETYPE_ACTION' : T.ACTIONS.DASH_PURSUIT,
         targetX: gx,
         targetY: gy
       });
@@ -2202,7 +2254,7 @@
     if (uiState.targetingDash) {
       setTargetingDashMode(false);
       dispatchAction({
-        type: T.ACTIONS.DASH_PURSUIT,
+        type: s.mode === 'CASTLE_NOSFERATU' ? 'USE_ARCHETYPE_ACTION' : T.ACTIONS.DASH_PURSUIT,
         dx: dx,
         dy: dy
       });
@@ -2338,7 +2390,7 @@
         var openAbyssNum = byId('abyss-modal');
         if (openAbyssNum && !openAbyssNum.classList.contains('hidden') && (key === '1' || key === '2' || key === '3')) {
           var pickIdx = Number(key) - 1;
-          var choiceSelector = abyssUiState.view === 'relic_pick'
+          var choiceSelector = (abyssUiState.view === 'relic_pick' || abyssUiState.view === 'stage3_pick')
             ? '.ab-relic-pick'
             : (abyssUiState.view === 'altar_event' ? '.ab-altar-btn' : (abyssUiState.view === 'merchant_shop' ? '.ab-shop-btn' : ''));
           if (choiceSelector) {
@@ -2819,7 +2871,15 @@
 
     var suzCount = countHeroSuzerainties(state, player.id);
     var goldEl = byId('stat-gold');
-    if (goldEl) goldEl.textContent = '💰 ' + T.safeInt(player.gold, 0) + 'G';
+    if (goldEl) {
+      if (state.mode === 'CASTLE_NOSFERATU') {
+        var archLbl = player.archetypeLabel || '전투';
+        var bLabel = player.buildName ? (player.buildName + ' Lv.' + T.safeInt(player.buildTier, 1)) : (archLbl + ' 미선택');
+        goldEl.textContent = '⚡ ' + bLabel;
+      } else {
+        goldEl.textContent = '💰 ' + T.safeInt(player.gold, 0) + 'G';
+      }
+    }
     var potEl = byId('stat-potions');
     if (potEl) {
       var maxPots = state.mode === 'ABYSS_DUNGEON' ? T.safeInt(player.maxPotions, 5) : (state.mode === 'CASTLE_NOSFERATU' ? T.safeInt(player.maxPotions, 4) : 3);
@@ -2831,6 +2891,15 @@
         notEl.textContent = state.floor === 5 ? '🐉 최종 보스층' : (state.stairsSealed ? '🔒 수호자 생존' : '🔓 계단 개방');
         notEl.classList.toggle('bounty-danger', Boolean(state.stairsSealed && state.floor < 5));
         notEl.classList.remove('muted-zero');
+      } else if (state.mode === 'CASTLE_NOSFERATU') {
+        if (player.archetype === 'SURVIVAL') {
+          notEl.textContent = '🛡️ 에너지 ' + T.safeInt(player.survivalEnergy, 0) + '/100';
+        } else if (T.safeInt(player.rerollTokens, 0) > 0) {
+          notEl.textContent = '🎲 리롤 ' + T.safeInt(player.rerollTokens, 0);
+        } else {
+          notEl.textContent = '🏰 생존 ' + T.safeInt(state.aliveCount, 12) + '/12';
+        }
+        notEl.classList.remove('bounty-danger', 'muted-zero');
       } else {
         var bounty = T.safeInt(player.notoriety, 0);
         notEl.textContent = '💀 현상금 ' + bounty + 'G';
@@ -2844,6 +2913,9 @@
         var abRelCnt = Array.isArray(state.collectedRelics) ? state.collectedRelics.length : 0;
         var abMaxSl = state.maxGimmickSlots || 4;
         suzEl.textContent = '⚡ 기믹 ' + abRelCnt + '/' + abMaxSl;
+      } else if (state.mode === 'CASTLE_NOSFERATU') {
+        var cRelCnt = Array.isArray(player.cursedRelics) ? player.cursedRelics.length : 0;
+        suzEl.textContent = '🔮 유물 ' + cRelCnt + '/3';
       } else {
         suzEl.textContent = '👑 종주 ' + suzCount + '/5';
       }
@@ -2888,6 +2960,10 @@
         var abRelM = Array.isArray(state.collectedRelics) ? state.collectedRelics.length : 0;
         var abMaxM = state.maxGimmickSlots || 4;
         mhhSub.textContent = 'B' + T.safeInt(state.floor, 1) + 'F · 💰' + T.safeInt(player.gold, 0) + 'G · ⚡' + abRelM + '/' + abMaxM + (state.stairsSealed ? ' · 🔒' : ' · 🔓');
+      } else if (state.mode === 'CASTLE_NOSFERATU') {
+        var cRelM = Array.isArray(player.cursedRelics) ? player.cursedRelics.length : 0;
+        var bTxtM = player.buildName ? (player.buildName + ' Lv.' + T.safeInt(player.buildTier, 1)) : '빌드 대기';
+        mhhSub.textContent = 'Lv.' + lvl + ' · ' + bTxtM + ' · 🔮' + cRelM + '/3';
       } else {
         var relCntM = Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0;
         mhhSub.textContent = 'Lv.' + lvl + ' · 💰' + T.safeInt(player.gold, 0) + 'G · 👑' + suzCount + ' · ✨' + relCntM;
@@ -2911,17 +2987,20 @@
         pentBar.innerHTML = '';
       } else if (state.mode === 'CASTLE_NOSFERATU') {
         pentBar.classList.remove('hidden');
-        pentBar.classList.toggle('pentagon-forged', Boolean(player.sovereignOfBlood));
+        pentBar.classList.toggle('pentagon-forged', Boolean(player.sovereignOfBlood || T.safeInt(player.buildTier, 0) >= 5));
         var cRelics = Array.isArray(player.cursedRelics) ? player.cursedRelics : [];
-        var cHtml = player.sovereignOfBlood ? '<span style="color:#fde047;font-weight:800;">👑 진조의 혈관 각성</span> · ' : '';
+        var cHtml = player.sovereignOfBlood ? '<span style="color:#fde047;font-weight:800;">👑 진조의 혈관</span> · ' : '';
+        if (player.buildName) {
+          cHtml += '<span><strong>' + escapeHtml(player.buildName) + ' Lv.' + T.safeInt(player.buildTier, 1) + '/5</strong></span> · ';
+        }
         if (cRelics.length === 0) {
-          cHtml += '<span>저주 성물 슬롯 0/2 (성소·혈족 금고에서 획득)</span>';
+          cHtml += '<span>공용 유물 0/3</span>';
         } else {
           var namesC = [];
           for (var cr3 = 0; cr3 < cRelics.length; cr3++) {
             namesC.push(escapeHtml(cRelics[cr3].name) + ' Lv.' + (cRelics[cr3].level || 1));
           }
-          cHtml += '<span>🔮 저주 성물 (' + cRelics.length + '/2): <strong>' + namesC.join(' · ') + '</strong></span>';
+          cHtml += '<span>🔮 유물 (' + cRelics.length + '/3): <strong>' + namesC.join(' · ') + '</strong></span>';
         }
         pentBar.innerHTML = cHtml;
       } else {
@@ -3029,17 +3108,22 @@
     var dashTitleEl = byId('dash-pursuit-title');
     var dashDescEl = byId('dash-pursuit-desc');
     var dashCdEl = byId('dash-pursuit-cd');
-    var dashCd = T.safeInt(player.dashCooldown, 0);
     var isAbyssAct = s.mode === 'ABYSS_DUNGEON';
     var isCastleAct = s.mode === 'CASTLE_NOSFERATU';
+    var dashCd = isCastleAct ? T.safeInt(player.actionCooldown !== undefined ? player.actionCooldown : player.dashCooldown, 0) : T.safeInt(player.dashCooldown, 0);
     var dashTargets = (s.mode === 'CONTINENT' && Engine && typeof Engine.findDashTargets === 'function' && player.alive && s.status === 'PLAYING')
       ? Engine.findDashTargets(s, player)
       : [];
     var topDashTarget = dashTargets.length > 0 ? dashTargets[0] : null;
     if (dashTitleEl) {
-      if (uiState.targetingDash) {
+      if (isCastleAct) {
+        var bNameBtn = player.buildName || '계열 액션';
+        var bTierBtn = T.safeInt(player.buildTier, 0);
+        var bLvTag = bTierBtn > 0 ? (' Lv.' + bTierBtn) : '';
+        dashTitleEl.textContent = (uiState.targetingDash ? '[조준] ' : '') + bNameBtn + bLvTag + ' [F]';
+      } else if (uiState.targetingDash) {
         dashTitleEl.textContent = '[질주 도약 선택] [F]';
-      } else if (isAbyssAct || isCastleAct) {
+      } else if (isAbyssAct) {
         dashTitleEl.textContent = '질주 도약 [F]';
       } else if (dashCd === 0 && topDashTarget) {
         dashTitleEl.textContent = '추격: ' + topDashTarget.name + ' (' + topDashTarget.dist + '칸) [F]';
@@ -3051,7 +3135,13 @@
       if (isAbyssAct) {
         dashDescEl.textContent = '2칸 도약 · 장판·함정·용암 회피';
       } else if (isCastleAct) {
-        dashDescEl.textContent = '2~3칸 도약 · 회랑 쿨감 · 장판 회피';
+        var CT3a = (typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
+        var spAct = (CT3a && player.buildId) ? CT3a.getBuildTierSpec(player.buildId, player.buildTier || 1) : null;
+        if (player.archetype === 'SURVIVAL') {
+          dashDescEl.textContent = '에너지 ' + T.safeInt(player.survivalEnergy, 0) + '/100 · ' + (spAct ? spAct.target : '에너지 방출');
+        } else {
+          dashDescEl.textContent = spAct ? (spAct.target + ' · [F] 최근접') : '빌드 선택 후 해금';
+        }
       } else if (dashCd === 0 && topDashTarget) {
         dashDescEl.textContent = topDashTarget.reason + ' · 즉시 교전';
       } else {
@@ -3332,21 +3422,37 @@
         if (cCmdTab) cCmdTab.textContent = String(myCursed.length);
         var cSlotHtml = '';
         if (player.sovereignOfBlood) {
-          cSlotHtml += '<div class="aura-warning-strip">👑 진조의 혈관 각성 (공+6 · 체+20 · 성물 +40%)</div>';
+          cSlotHtml += '<div class="aura-warning-strip">👑 진조의 혈관 각성 (공+6 · 체+20 · 유물 +35%)</div>';
+        }
+        if (player.buildId && CT3r && typeof CT3r.getBuildById === 'function') {
+          var bObjPanel = CT3r.getBuildById(player.buildId);
+          var bSpecPanel = CT3r.getBuildTierSpec(player.buildId, player.buildTier || 1);
+          if (bObjPanel && bSpecPanel) {
+            var bArt = getAtlasSpriteStyle(bObjPanel.artAtlas || 'spritesheet_ext_clean', bObjPanel.artFrame || 12, 36);
+            cSlotHtml +=
+              '<div class="relic-item-card">' +
+                '<div class="pixel-sprite relic-sprite" style="' + bArt + '"></div>' +
+                '<div class="relic-item-body">' +
+                  '<div class="relic-item-name">' + escapeHtml(bObjPanel.icon + ' ' + bObjPanel.name) + ' <small>Lv.' + (player.buildTier || 1) + '/5 · ' + escapeHtml(bObjPanel.styleLabel) + '</small></div>' +
+                  '<div class="relic-item-desc">' + escapeHtml(bSpecPanel.desc) + '</div>' +
+                '</div>' +
+              '</div>';
+          }
         }
         if (myCursed.length === 0) {
-          cSlotHtml += '<div class="empty-relic-hint">보유 저주 성물 없음 (0/2 · 제단·혈족 금고·권속 정화)</div>';
+          cSlotHtml += '<div class="empty-relic-hint">보유 공용 유물 없음 (0/3 · 레벨업·제단·약탈·보스 3지선다)</div>';
         } else {
           for (var cr = 0; cr < myCursed.length; cr++) {
             var crel = myCursed[cr];
             var cTpl = CT3r && typeof CT3r.getCursedRelicById === 'function' ? CT3r.getCursedRelicById(crel.id) : null;
+            var cSpec = cTpl && CT3r.getCursedRelicLevelSpec ? CT3r.getCursedRelicLevelSpec(cTpl, crel.level || 1) : null;
             var cArt = getAtlasSpriteStyle((cTpl && cTpl.artAtlas) || crel.artAtlas || 'spritesheet_ext_clean', (cTpl && typeof cTpl.artFrame === 'number') ? cTpl.artFrame : (crel.artFrame || 4), 36);
             cSlotHtml +=
               '<div class="relic-item-card">' +
                 '<div class="pixel-sprite relic-sprite" style="' + cArt + '"></div>' +
                 '<div class="relic-item-body">' +
-                  '<div class="relic-item-name">' + escapeHtml(crel.name) + ' <small>Lv.' + (crel.level || 1) + '/2</small></div>' +
-                  '<div class="relic-item-desc">' + escapeHtml((cTpl && cTpl.desc) || '활성 기믹 성물') + '</div>' +
+                  '<div class="relic-item-name">' + escapeHtml(crel.name) + ' <small>Lv.' + (crel.level || 1) + '/3</small></div>' +
+                  '<div class="relic-item-desc">' + escapeHtml((cSpec && cSpec.desc) || (cTpl && cTpl.desc) || '공용 유물') + '</div>' +
                 '</div>' +
               '</div>';
           }
@@ -4140,6 +4246,7 @@
         var isSel3 = hc.id === uiState.selectedHeroClassId;
         var pStyle3 = getEntityPortraitStyle(hc, 64, hc.spriteFrame);
         var roleName3 = T.COMBAT_ROLE_LABELS[hc.combatRole] || hc.roleLabel;
+        var arch3 = CT.getArchetype ? CT.getArchetype(hc.archetype) : { name: hc.archetypeLabel || '전투', actionName: '공용 액션', icon: '⚔️' };
         html3 +=
           '<button type="button" class="hero-pick-card ' + (isSel3 ? 'selected' : '') + '" data-hero-id="' + escapeHtml(hc.id) + '">' +
             '<div class="hpc-top">' +
@@ -4147,7 +4254,7 @@
               '<div class="hpc-title-box">' +
                 '<div class="hpc-title">' + escapeHtml(hc.title) + (hc.isNewCastleHero ? ' · NEW' : '') + '</div>' +
                 '<div class="hpc-name">' + escapeHtml(hc.name) + '</div>' +
-                '<span class="hpc-role-tag">계통: ' + escapeHtml(roleName3) + '</span> ' +
+                '<span class="hpc-role-tag hpc-arch-tag">' + escapeHtml(arch3.icon + ' ' + arch3.name + '계 · ' + arch3.actionName) + '</span> ' +
                 '<span class="hpc-vic-tag vic-focus-domination">🏰 12인 배틀로얄</span>' +
               '</div>' +
             '</div>' +
@@ -4155,11 +4262,11 @@
               '<span>⚔️ 공 ' + hc.atk + '</span>' +
               '<span>🛡️ 방 ' + hc.maxArmor + '</span>' +
               '<span>❤️ 체 ' + hc.maxHp + '</span>' +
-              '<span>🩸 저주 성물 2슬롯</span>' +
+              '<span>🔮 유물 3슬롯</span>' +
             '</div>' +
             '<div class="hpc-power-box">' +
               '<div class="hpc-power-name">영능: ' + escapeHtml(hc.power.name) + ' <small>(쿨 ' + hc.power.cooldown + '턴)</small></div>' +
-              '<div class="hpc-power-desc">' + escapeHtml(hc.power.desc) + '</div>' +
+              '<div class="hpc-power-desc">' + escapeHtml(hc.power.desc) + (hc.passive && hc.passive.desc ? (' · ' + escapeHtml(hc.passive.desc)) : '') + '</div>' +
             '</div>' +
           '</button>';
       }
@@ -4334,11 +4441,12 @@
     }
 
     var isCastleCity = state.mode === 'CASTLE_NOSFERATU';
-    var donateCost = isCastleCity ? 40 : getDiscountedCost(state, player, T.CITY_STATE_CONFIG.donateGoldCost);
-    var potionCost = isCastleCity ? 30 : getDiscountedCost(state, player, T.PROGRESSION.potions.shopPrice);
-    var gearCost = isCastleCity ? 75 : getDiscountedCost(state, player, T.CITY_STATE_CONFIG.buyGearCost);
+    var donateCost = isCastleCity ? 0 : getDiscountedCost(state, player, T.CITY_STATE_CONFIG.donateGoldCost);
+    var potionCost = isCastleCity ? 0 : getDiscountedCost(state, player, T.PROGRESSION.potions.shopPrice);
+    var gearCost = isCastleCity ? 0 : getDiscountedCost(state, player, T.CITY_STATE_CONFIG.buyGearCost);
     var maxCityPotions = isCastleCity ? T.safeInt(player.maxPotions, 4) : 3;
-    var houseHealCost = (isCastleCity && city.suzerainId === player.id) ? 0 : 25;
+    var houseHealCd = isCastleCity ? T.safeInt(city.healCooldownByHero && city.healCooldownByHero[player.id], 0) : 0;
+    var housePotCd = isCastleCity ? T.safeInt(city.potionCooldownByHero && city.potionCooldownByHero[player.id], 0) : 0;
 
     var quest = city.quest || null;
     var hasActiveQuest = Boolean(quest && !quest.completed);
@@ -4350,11 +4458,11 @@
       questHtml =
         '<div class="city-quest-card">' +
           '<div class="cq-info">' +
-            '<div class="cq-title">혈족 의뢰 (자동 달성): <strong>' + escapeHtml((quest && quest.name) || '야수·권속 토벌') + ' (' + qProg + '/' + qTarget + ')</strong></div>' +
-            '<div class="cq-desc">성관 회복 시 체력과 방어도를 즉시 전부 복구합니다. (종주국 무료)</div>' +
+            '<div class="cq-title">혈족 토벌 의뢰 (자동 누적): <strong>' + escapeHtml((quest && quest.name) || '야수·권속 토벌') + ' (' + qProg + '/' + qTarget + ')</strong></div>' +
+            '<div class="cq-desc">달성 시 우호 +50(종주 패시브 해금) & 경험치 +25. 성관 회복/물약 보급은 쿨타임 무료입니다.</div>' +
           '</div>' +
-          '<button type="button" class="retro-btn btn-emerald cq-inline-btn" data-city-action="REST" ' + (player.gold < houseHealCost ? 'disabled' : '') + '>' +
-            '회복 (' + (houseHealCost === 0 ? '무료' : (houseHealCost + 'G')) + ')' +
+          '<button type="button" class="retro-btn btn-emerald cq-inline-btn" data-city-action="REST" ' + (houseHealCd > 0 ? 'disabled' : '') + '>' +
+            (houseHealCd > 0 ? ('회복 대기 ' + houseHealCd + '턴') : '무료 회복') +
           '</button>' +
         '</div>';
     } else if (hasActiveQuest) {
@@ -4415,7 +4523,7 @@
         '<div class="favor-gauge-box">' +
           '<div class="favor-label-row">' +
             '<span>우호도: <strong>' + myFavor + ' / 100</strong> ' + (isCastleCity ? '(혈맹 종주 50+)' : '(종주 40 · 파츠 50)') + '</span>' +
-            '<span>금화: <strong>' + T.safeInt(player.gold, 0) + 'G</strong></span>' +
+            (isCastleCity ? ('<span>물약: <strong>' + T.safeInt(player.potions, 0) + '/' + maxCityPotions + '</strong></span>') : ('<span>금화: <strong>' + T.safeInt(player.gold, 0) + 'G</strong></span>')) +
           '</div>' +
           '<div class="favor-bar-track">' +
             '<div class="favor-bar-fill" style="width:' + myFavor + '%;"></div>' +
@@ -4447,47 +4555,45 @@
           '<div class="pixel-sprite" style="' + guardPortraitStyle + '"></div>' +
           '<div class="plunder-strip-text">' +
             '<div><strong>수비대장</strong> ⚔' + gCombat.atk + ' · 🛡' + gCombat.armor + ' · ♥' + gCombat.hp + '(보호막) → 1합 후 내 <strong>' + guardClash.attackerAfter.hp + '</strong> vs 적 <strong>' + guardClash.defenderAfter.hp + '</strong></div>' +
-            '<small>' + (isCastleCity ? '처치: +110G · 저주 성물 / 25턴 폐허' : '처치: +150G · 무구 / 현상금 +180G · 25턴 폐허') + '</small>' +
+            '<small>' + (isCastleCity ? '처치: 즉시 3지선다 성장 보상 · +50 XP / 25턴 폐허' : '처치: +150G · 무구 / 현상금 +180G · 25턴 폐허') + '</small>' +
           '</div>' +
         '</div>' +
       '</div>' +
 
       '<footer class="city-fixed-actions">' +
         '<div class="city-actions-grid">' +
-          '<button type="button" class="retro-btn btn-gold" data-city-action="DONATE_GOLD" ' + (player.gold < donateCost ? 'disabled' : '') + '>' +
-            '<strong>' + (isCastleCity ? '혈족 헌납' : '후원') + ' (' + donateCost + 'G)</strong>' +
-            '<small>' + (isCastleCity ? '우호 +35 (50+ 혈맹 종주)' : ('우호 +' + T.CITY_STATE_CONFIG.donateFavorGain + ' · 경험치 +' + T.CITY_STATE_CONFIG.donateXpGain)) + '</small>' +
-          '</button>' +
-          '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_POTION" ' + (player.gold < potionCost || player.potions >= maxCityPotions ? 'disabled' : '') + '>' +
-            '<strong>물약 (' + potionCost + 'G)</strong>' +
-            '<small>+' + (isCastleCity ? 16 : 12) + '♥ (' + player.potions + '/' + maxCityPotions + ')</small>' +
-          '</button>' +
-          (function () {
-            if (isCastleCity) {
-              return '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
-                '<strong>저주 성물 (' + gearCost + 'G)</strong>' +
-                '<small>기믹 성물 획득 · 우호 +25</small>' +
-              '</button>';
-            }
-            var shopGear = city.shopGearId && T.GEAR_BY_ID[city.shopGearId];
-            var statParts = [];
-            if (shopGear) {
-              if (shopGear.atk) statParts.push('공+' + shopGear.atk);
-              if (shopGear.maxArmor) statParts.push('방+' + shopGear.maxArmor);
-              if (shopGear.maxHp) statParts.push('체+' + shopGear.maxHp);
-            }
-            var gearSub = shopGear ? (shopGear.name + ' · ' + statParts.join(' ')) : '누적 무구';
-            return '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
-              '<strong>장비 (' + gearCost + 'G)</strong>' +
-              '<small>' + gearSub + '</small>' +
-            '</button>';
-          })() +
           (isCastleCity
-            ? ('<button type="button" class="retro-btn btn-emerald city-quest-dock-btn" data-city-action="REST" ' + (player.gold < houseHealCost ? 'disabled' : '') + '>' +
-                '<strong>성관 회복 (' + (houseHealCost === 0 ? '무료' : (houseHealCost + 'G')) + ')</strong>' +
-                '<small>HP · 방어 풀회복</small>' +
+            ? ('<button type="button" class="retro-btn btn-emerald city-quest-dock-btn" data-city-action="REST" ' + (houseHealCd > 0 ? 'disabled' : '') + '>' +
+                '<strong>성관 무료 회복' + (houseHealCd > 0 ? (' (' + houseHealCd + '턴)') : '') + '</strong>' +
+                '<small>HP · 방어 풀회복 (종주 쿨 6턴)</small>' +
+              '</button>' +
+              '<button type="button" class="retro-btn btn-blue" data-city-action="SUPPLY_POTION" ' + (housePotCd > 0 || player.potions >= maxCityPotions ? 'disabled' : '') + '>' +
+                '<strong>성관 물약 보급' + (housePotCd > 0 ? (' (' + housePotCd + '턴)') : '') + '</strong>' +
+                '<small>무료 +1 물약 (' + player.potions + '/' + maxCityPotions + ')</small>' +
               '</button>')
-            : ('<button type="button" class="retro-btn btn-emerald city-quest-dock-btn" data-city-action="COMPLETE_QUEST" ' + (!hasActiveQuest ? 'disabled' : '') + '>' +
+            : ('<button type="button" class="retro-btn btn-gold" data-city-action="DONATE_GOLD" ' + (player.gold < donateCost ? 'disabled' : '') + '>' +
+                '<strong>후원 (' + donateCost + 'G)</strong>' +
+                '<small>우호 +' + T.CITY_STATE_CONFIG.donateFavorGain + ' · 경험치 +' + T.CITY_STATE_CONFIG.donateXpGain + '</small>' +
+              '</button>' +
+              '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_POTION" ' + (player.gold < potionCost || player.potions >= maxCityPotions ? 'disabled' : '') + '>' +
+                '<strong>물약 (' + potionCost + 'G)</strong>' +
+                '<small>+12♥ (' + player.potions + '/' + maxCityPotions + ')</small>' +
+              '</button>' +
+              (function () {
+                var shopGear = city.shopGearId && T.GEAR_BY_ID[city.shopGearId];
+                var statParts = [];
+                if (shopGear) {
+                  if (shopGear.atk) statParts.push('공+' + shopGear.atk);
+                  if (shopGear.maxArmor) statParts.push('방+' + shopGear.maxArmor);
+                  if (shopGear.maxHp) statParts.push('체+' + shopGear.maxHp);
+                }
+                var gearSub = shopGear ? (shopGear.name + ' · ' + statParts.join(' ')) : '누적 무구';
+                return '<button type="button" class="retro-btn btn-blue" data-city-action="BUY_GEAR" ' + (player.gold < gearCost ? 'disabled' : '') + '>' +
+                  '<strong>장비 (' + gearCost + 'G)</strong>' +
+                  '<small>' + gearSub + '</small>' +
+                '</button>';
+              })() +
+              '<button type="button" class="retro-btn btn-emerald city-quest-dock-btn" data-city-action="COMPLETE_QUEST" ' + (!hasActiveQuest ? 'disabled' : '') + '>' +
                 '<strong>퀘스트</strong>' +
                 '<small>' + (hasActiveQuest ? (qCost > 0 ? (qCost + 'G') : ('우호+' + T.safeInt(quest.favorGain, 25))) : '완료') + '</small>' +
               '</button>')) +
@@ -4495,7 +4601,7 @@
         '<div class="city-bottom-duo">' +
           '<button type="button" class="retro-btn btn-crimson city-plunder-dock-btn" data-city-action="PLUNDER_CITY">' +
             '<strong>' + (isCastleCity ? '성관 약탈' : '약탈') + '</strong>' +
-            '<small>' + (isCastleCity ? '+110G · 저주 성물 (수비장 교전)' : '+150G · 무구 (현상금+180G)') + '</small>' +
+            '<small>' + (isCastleCity ? '수비장 교전 → 즉시 3지선다 성장 보상' : '+150G · 무구 (현상금+180G)') + '</small>' +
           '</button>' +
           '<button type="button" class="secondary-button city-dismiss-btn" data-close-city-modal="1">닫기</button>' +
         '</div>' +
@@ -4586,17 +4692,20 @@
 
     var affBanner = '';
 
+    var isCastleEnc = state.mode === 'CASTLE_NOSFERATU';
     var choiceMeta = [
       { id: 'SHARE_MAP', icon: '🗺', cls: 'btn-blue', title: '지도 교환', desc: '안개 지도 공유' },
-      { id: 'TRADE', icon: '⚖', cls: 'btn-gold', title: '거래', desc: '물약 · 무구 거래' },
-      { id: 'TRUCE_ALLY', icon: '⚑', cls: 'btn-emerald', title: '임시 동맹 (25턴)', desc: '불가침 · 시야 공유' }
+      isCastleEnc
+        ? { id: 'TRADE', icon: '🧪', cls: 'btn-gold', title: '보급 교환', desc: '물약 +1 또는 체력 +10 · 5턴 휴전' }
+        : { id: 'TRADE', icon: '⚖', cls: 'btn-gold', title: '거래', desc: '물약 · 무구 거래' },
+      { id: 'TRUCE_ALLY', icon: '⚑', cls: 'btn-emerald', title: isCastleEnc ? '임시 혈맹 (12턴)' : '임시 동맹 (25턴)', desc: '불가침 · 시야 공유' }
     ];
     if (player.alive && player.heroPower && T.safeInt(player.powerCooldown, 0) <= 0) {
       var pwrName = player.heroPower.name || '영능';
       choiceMeta.push({ id: 'POWER_DUEL', icon: '✨', cls: 'btn-crimson', title: pwrName + ' 쓰고 결투', desc: '영능 발동 후 즉시 교전' });
     }
     choiceMeta.push(
-      { id: 'DUEL', icon: '⚔', cls: 'btn-crimson', title: '결투', desc: '1합: 나 ' + clash.attackerAfter.hp + ' vs 적 ' + clash.defenderAfter.hp + ' · 무구 ' + rGears + ' · 영물 ' + rRelics + '(50%)' },
+      { id: 'DUEL', icon: '⚔', cls: 'btn-crimson', title: '결투', desc: isCastleEnc ? ('1합: 나 ' + clash.attackerAfter.hp + ' vs 적 ' + clash.defenderAfter.hp + ' · 처치 시 3지선다 보상') : ('1합: 나 ' + clash.attackerAfter.hp + ' vs 적 ' + clash.defenderAfter.hp + ' · 무구 ' + rGears + ' · 영물 ' + rRelics + '(50%)') },
       { id: 'PASS_BY', icon: '→', cls: 'btn-slate', title: '지나가기', desc: '교전 회피' }
     );
 
@@ -4613,7 +4722,6 @@
         '</button>';
     }
 
-    var isCastleEnc = state.mode === 'CASTLE_NOSFERATU';
     var myDragonBadge = isCastleEnc
       ? (player.sovereignOfBlood ? '<div style="margin-top:4px;"><span class="kw-chip kw-dragon-soul">👑 진조의 혈관</span></div>' : '')
       : (T.safeInt(player.dragonSoulTurns, 0) > 0
@@ -4625,10 +4733,10 @@
         ? '<div style="margin-top:4px;"><span class="kw-chip kw-dragon-soul">🔥 용신의 화신 (' + rival.dragonSoulTurns + '턴)</span></div>'
         : '');
     var myLootLine = isCastleEnc
-      ? ('🔮 저주 성물 ' + (Array.isArray(player.cursedRelics) ? player.cursedRelics.length : 0) + '/2')
+      ? ((player.buildName ? (escapeHtml(player.buildName) + ' Lv.' + (player.buildTier || 1) + ' · ') : '') + '🔮 유물 ' + (Array.isArray(player.cursedRelics) ? player.cursedRelics.length : 0) + '/3')
       : ('무구 ' + (Array.isArray(player.equipments) ? player.equipments.length : 0) + '종 · 영물 ' + (Array.isArray(player.spiritRelics) ? player.spiritRelics.length : 0) + '개');
     var rvLootLine = isCastleEnc
-      ? ('🔮 저주 성물 ' + (Array.isArray(rival.cursedRelics) ? rival.cursedRelics.length : 0) + '/2' + (truceLeft > 0 ? ' · 🤝' + truceLeft + '턴' : ''))
+      ? ((rival.buildName ? (escapeHtml(rival.buildName) + ' Lv.' + (rival.buildTier || 1) + ' · ') : '') + '🔮 유물 ' + (Array.isArray(rival.cursedRelics) ? rival.cursedRelics.length : 0) + '/3' + (truceLeft > 0 ? ' · 🤝' + truceLeft + '턴' : ''))
       : ('무구 ' + rGears + '종 · 👑영물 ' + rRelics + '개' + (rival.notoriety > 0 ? ' · 💀' + rival.notoriety + 'G' : '') + (truceLeft > 0 ? ' · 🤝' + truceLeft + '턴' : ''));
 
     body.innerHTML =
@@ -5521,7 +5629,7 @@
     var closeAbyssBtn = byId('btn-close-abyss');
     if (closeAbyssBtn) {
       closeAbyssBtn.addEventListener('click', function () {
-        if (abyssUiState.view === 'relic_pick' || abyssUiState.view === 'altar_event') {
+        if (abyssUiState.view === 'relic_pick' || abyssUiState.view === 'altar_event' || abyssUiState.view === 'stage3_pick') {
           return showToast('먼저 선택을 완료해 주세요.', 'tone-gold');
         }
         if (abyssUiState.view === 'merchant_shop') {
@@ -5967,10 +6075,172 @@
   }
 
   var abyssUiState = {
-    view: 'prologue', // 'prologue' | 'setup' | 'relic_pick' | 'altar_event' | 'merchant_shop'
+    view: 'prologue', // 'prologue' | 'setup' | 'relic_pick' | 'altar_event' | 'merchant_shop' | 'stage3_pick'
     prologueIdx: 0,
     selectedHeroId: 'healer'
   };
+
+  function openStage3RewardModal() {
+    var modal = byId('abyss-modal');
+    var body = byId('abyss-modal-body');
+    var titleEl = byId('abyss-modal-title');
+    var eyebrowEl = byId('abyss-modal-eyebrow');
+    var closeBtn = byId('btn-close-abyss');
+    var s = uiState.gameState;
+    var CT = (typeof window !== 'undefined' && window.OtherHeroesCastleTypes) ? window.OtherHeroesCastleTypes : null;
+    if (!modal || !body || !s || s.mode !== 'CASTLE_NOSFERATU' || !Array.isArray(s.pendingRelicChoices) || s.pendingRelicChoices.length === 0) return;
+
+    abyssUiState.view = 'stage3_pick';
+    if (closeBtn) closeBtn.classList.add('hidden');
+
+    var player = getPlayerHero(s);
+    var choices = s.pendingRelicChoices;
+    var isInitialFork = Boolean(player && !player.buildId);
+    var archObj = (CT && player) ? CT.getArchetype(player.archetype) : null;
+    if (eyebrowEl) {
+      eyebrowEl.textContent = (s.pendingRewardSource || '성장 보상') + (archObj ? (' · ' + archObj.icon + ' ' + archObj.name + '계') : '');
+    }
+    if (titleEl) {
+      titleEl.textContent = isInitialFork ? '전투 빌드 선택 · 1단계 해금' : '성장 보상 · 3지선다';
+    }
+
+    var TIER_ACCENTS = { legendary: '#e0b44b', epic: '#b07ce8', rare: '#4ea8de', common: '#8c98a8' };
+    var KW_LABELS = { LIFESTEAL: '흡혈', PIERCE: '관통', FIRST_STRIKE: '선제타격', DIVINE_SHIELD: '보호막' };
+
+    var buildLvlBar = function (curLv, nextLv, maxLv) {
+      if (maxLv <= 1) return '<div class="abyss-lvl-single">단일 각성</div>';
+      var segs = '';
+      for (var p = 1; p <= maxLv; p++) {
+        var cls = p <= curLv ? 'filled' : (p === nextLv ? 'next' : 'empty');
+        segs += '<span class="abyss-lvl-seg ' + cls + '"></span>';
+      }
+      var lvText = curLv > 0 ? ('Lv.' + curLv + ' → <b>Lv.' + nextLv + '</b>') : ('Lv.<b>1</b>/' + maxLv);
+      return '<div class="abyss-lvl-bar">' + segs + '<span class="abyss-lvl-meta">' + lvText + '</span></div>';
+    };
+
+    var owned = (player && Array.isArray(player.cursedRelics)) ? player.cursedRelics : [];
+    var slotsHtml = '<div class="abyss-slot-bar"><span class="abyss-slot-caption">' +
+      (player && player.buildName ? (escapeHtml(player.buildName) + ' Lv.' + (player.buildTier || 1) + '/5 · ') : '') +
+      '유물 ' + owned.length + '/3</span>';
+    for (var sl = 0; sl < 3; sl++) {
+      var item = owned[sl];
+      if (item) {
+        var meta = CT && CT.getCursedRelicById ? CT.getCursedRelicById(item.id) : null;
+        var sAt = (meta && meta.artAtlas) || item.artAtlas || 'spritesheet_ext_clean';
+        var sFr = (meta && typeof meta.artFrame === 'number') ? meta.artFrame : (item.artFrame || 4);
+        var sTi = (meta && meta.tier) || item.tier || 'rare';
+        slotsHtml += '<span class="abyss-slot-cell is-filled" style="--slot-accent:' + (TIER_ACCENTS[sTi] || '#7d6838') + ';" title="' + escapeHtml(item.name + ' Lv.' + (item.level || 1) + '/3') + '">' +
+          '<span class="pixel-sprite" style="' + getAtlasSpriteStyle(sAt, sFr, 24) + '"></span>' +
+          '<span class="abyss-slot-lv">' + (item.level || 1) + '</span>' +
+        '</span>';
+      } else {
+        slotsHtml += '<span class="abyss-slot-cell is-empty" title="빈 공용 유물 슬롯"></span>';
+      }
+    }
+    slotsHtml += '</div>';
+
+    var rerollTokens = player ? (Number(player.rerollTokens) || 0) : 0;
+    var rerollBtnHtml = (!isInitialFork && rerollTokens > 0)
+      ? ('<button type="button" id="btn-stage3-reroll" class="retro-btn btn-gold s3-reroll-btn">🎲 리롤 (' + rerollTokens + ')</button>')
+      : '';
+
+    var colsCls = choices.length === 1 ? 'sts-cols-1' : (choices.length === 2 ? 'sts-cols-2' : 'sts-cols-3');
+    var cardsHtml = '<div class="sts-card-grid ' + colsCls + '">';
+    for (var i = 0; i < choices.length; i++) {
+      var ch = choices[i];
+      var tierCls = ch.tier || 'epic';
+      var isBuild = ch.kind === 'BUILD';
+      var isUpg = Boolean(ch.isUpgrade);
+      var curLv = Number(ch.currentLevel) || 0;
+      var nextLv = Number(ch.nextLevel) || 1;
+      var maxLv = Number(ch.maxLevel) || 1;
+      var stateTag = ch.isOverflowFallback
+        ? '<span class="abyss-state-tag is-upgrade">초월</span>'
+        : (isBuild && nextLv === 5
+          ? '<span class="abyss-state-tag is-upgrade">★ 5단계 각성</span>'
+          : (isUpg
+            ? '<span class="abyss-state-tag is-upgrade">강화 ' + curLv + '→' + nextLv + '</span>'
+            : '<span class="abyss-state-tag is-new">' + (isBuild ? '빌드 해금' : '신규 유물') + '</span>'));
+
+      var metaChips = [];
+      if (ch.trigger) metaChips.push('<span class="s3-meta-chip">' + escapeHtml(ch.trigger) + '</span>');
+      if (ch.target) metaChips.push('<span class="s3-meta-chip">' + escapeHtml(ch.target) + '</span>');
+      if (ch.cooldown > 0) metaChips.push('<span class="s3-meta-chip">' + (isBuild ? ('쿨 ' + ch.cooldown + '턴') : ('주기 ' + ch.cooldown + '턴')) + '</span>');
+
+      var deltaChips = '';
+      if (ch.atk && player) deltaChips += '<span class="sts-delta-chip delta-atk">공 +' + ch.atk + '</span>';
+      if (ch.maxHp && player) deltaChips += '<span class="sts-delta-chip delta-hp">체 +' + ch.maxHp + '</span>';
+      if (ch.maxArmor && player) deltaChips += '<span class="sts-delta-chip delta-arm">방 +' + ch.maxArmor + '</span>';
+      if (ch.keyword) deltaChips += '<span class="sts-delta-chip delta-kw">' + escapeHtml(KW_LABELS[ch.keyword] || ch.keyword) + '</span>';
+      if (isBuild) deltaChips += '<span class="sts-delta-chip delta-atk">공 +' + (nextLv === 5 ? 3 : 1) + '</span><span class="sts-delta-chip delta-hp">체 +' + (nextLv === 5 ? 9 : 3) + '</span>';
+
+      var ctaTxt = ch.isOverflowFallback ? '초월 선택' : (isBuild ? (curLv === 0 ? '빌드 선택 (Lv.1)' : ('Lv.' + nextLv + ' 강화')) : (isUpg ? ('Lv.' + nextLv + ' 진화') : '유물 장착'));
+
+      cardsHtml +=
+        '<button type="button" class="sts-card tier-' + tierCls + (isUpg ? ' is-upgrade-card' : '') + (isBuild ? ' is-build-card' : '') + ' ab-relic-pick" style="--card-idx:' + i + ';" data-choice-id="' + escapeHtml(ch.id) + '">' +
+          '<div class="abyss-card-top">' +
+            '<span class="abyss-card-top-left">' +
+              '<span class="abyss-keycap">' + (i + 1) + '</span>' +
+              '<span class="abyss-tier-label">' + escapeHtml(ch.badge || (isBuild ? '계열 빌드' : '공용 유물')) + '</span>' +
+            '</span>' +
+            stateTag +
+          '</div>' +
+          '<div class="abyss-card-hero">' +
+            '<div class="abyss-art-frame">' +
+              '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(ch.artAtlas || 'spritesheet_ext_clean', typeof ch.artFrame === 'number' ? ch.artFrame : 4, 64) + '"></div>' +
+            '</div>' +
+            '<div class="sts-card-name">' + escapeHtml((ch.icon ? ch.icon + ' ' : '') + ch.name) + '</div>' +
+            buildLvlBar(curLv, nextLv, maxLv) +
+          '</div>' +
+          '<div class="abyss-card-body">' +
+            (metaChips.length > 0 ? ('<div class="s3-card-meta-row">' + metaChips.join('') + '</div>') : '') +
+            '<div class="sts-card-desc">' + escapeHtml(ch.desc) + '</div>' +
+            (ch.upgradeNote ? ('<div class="abyss-upgrade-diff">' + escapeHtml(ch.upgradeNote) + '</div>') : '') +
+            (deltaChips ? ('<div class="sts-delta-row">' + deltaChips + '</div>') : '') +
+          '</div>' +
+          '<div class="sts-card-cta">' + escapeHtml(ctaTxt) + '</div>' +
+        '</button>';
+    }
+    cardsHtml += '</div>';
+
+    var noteTxt = isInitialFork
+      ? '이번 판에서 <strong>Lv.1→5까지 집중 육성할 계열 빌드 1종</strong>을 선택하세요. (숫자키 1–2)'
+      : '<strong>계열 빌드 강화 또는 공용 유물 1종</strong>을 선택하세요. (숫자키 1–3)';
+
+    body.innerHTML =
+      '<div class="abyss-context-strip ctx-relic">' +
+        '<p class="abyss-context-note">' + noteTxt + '</p>' +
+        '<div class="abyss-context-right">' + slotsHtml + rerollBtnHtml + '</div>' +
+      '</div>' + cardsHtml;
+
+    var locked = false;
+    var pickBtns = body.querySelectorAll('.ab-relic-pick');
+    for (var b = 0; b < pickBtns.length; b++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          if (locked) return;
+          locked = true;
+          for (var d = 0; d < pickBtns.length; d++) pickBtns[d].disabled = true;
+          var cid = btn.getAttribute('data-choice-id');
+          modal.classList.add('hidden');
+          dispatchAction({ type: 'CHOOSE_RELIC', payload: { choiceId: cid } });
+        });
+      })(pickBtns[b]);
+    }
+
+    var rBtn = byId('btn-stage3-reroll');
+    if (rBtn) {
+      rBtn.addEventListener('click', function () {
+        if (locked) return;
+        locked = true;
+        dispatchAction({ type: 'REROLL_RELIC_CHOICES' });
+      });
+    }
+
+    modal.classList.remove('hidden');
+    var Audio = getAudio();
+    if (Audio && typeof Audio.playRelicFound === 'function') Audio.playRelicFound();
+  }
 
   function openAbyssModal(viewKey) {
     var modal = byId('abyss-modal');
