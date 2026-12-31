@@ -949,11 +949,11 @@
     })
   ]);
 
-  // Castle Wild & Den Monster Templates (Zero Gold — Pure XP & Combat Growth)
+  // Castle Wild & Den Monster Templates (Zero Gold — Pure XP & Hack-and-Slash Packs)
   var MONSTER_TEMPLATES = Object.freeze([
-    Object.freeze({ id: 'gargoyle', name: '핏빛 가고일', atk: 6, maxHp: 18, maxArmor: 2, xp: 24, castleFrame: 1, isVampire: true }),
-    Object.freeze({ id: 'night_stalker', name: '야행성 흡혈귀', atk: 8, maxHp: 22, maxArmor: 2, xp: 30, castleFrame: 3, isVampire: true, keywords: Object.freeze(['LIFESTEAL']) }),
-    Object.freeze({ id: 'crimson_knight', name: '혈족 근위기사', atk: 10, maxHp: 30, maxArmor: 4, xp: 42, castleFrame: 2, isVampire: true, keywords: Object.freeze(['PIERCE']) })
+    Object.freeze({ id: 'gargoyle', name: '핏빛 가고일', atk: 5, maxHp: 15, maxArmor: 1, xp: 20, castleFrame: 1, isVampire: true }),
+    Object.freeze({ id: 'night_stalker', name: '야행성 흡혈귀', atk: 7, maxHp: 19, maxArmor: 2, xp: 26, castleFrame: 3, isVampire: true, keywords: Object.freeze(['LIFESTEAL']) }),
+    Object.freeze({ id: 'crimson_knight', name: '혈족 근위기사', atk: 9, maxHp: 26, maxArmor: 3, xp: 36, castleFrame: 2, isVampire: true, keywords: Object.freeze(['PIERCE']) })
   ]);
 
   var DIFFICULTY_CONFIGS = Object.freeze({

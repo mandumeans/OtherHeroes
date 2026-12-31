@@ -93,9 +93,10 @@
   function cloneMarksMap(m) {
     if (!m) return {};
     var out = {};
-    var keys = Object.keys(m);
-    for (var i = 0; i < keys.length; i++) {
-      out[keys[i]] = Object.assign({}, m[keys[i]]);
+    for (var k in m) {
+      if (Object.prototype.hasOwnProperty.call(m, k)) {
+        out[k] = Object.assign({}, m[k]);
+      }
     }
     return out;
   }
@@ -1017,14 +1018,13 @@
       } else {
         return null;
       }
-      // Small tactile stat boost per tier
-      hero.atk += 1;
-      hero.maxHp += 3;
-      hero.hp = Math.min(computeEffectiveStats(state, hero).maxHp, hero.hp + 3);
+      // Keep raw stat inflation restrained so skill evolution drives power (prevents stat-stick snowball)
+      hero.maxHp += 2;
+      hero.hp = Math.min(computeEffectiveStats(state, hero).maxHp, hero.hp + 2);
       if (hero.buildTier === 5) {
-        hero.atk += 2;
-        hero.maxHp += 6;
-        hero.hp = Math.min(computeEffectiveStats(state, hero).maxHp, hero.hp + 6);
+        hero.atk += 1;
+        hero.maxHp += 5;
+        hero.hp = Math.min(computeEffectiveStats(state, hero).maxHp, hero.hp + 5);
         pushBroadcast(state, 'RELIC', '★ [5단계 각성!] ' + hero.fullName + '이(가) 『' + bObj.name + '』 Lv.5를 완성했습니다!');
         if (hero.isPlayer || isCellVisibleToPlayer(state, hero.x, hero.y)) {
           pushFx(state, { kind: 'TIER5_AWAKEN', x: hero.x, y: hero.y, name: bObj.name + ' Lv.5 각성!', color: bObj.auraColor });
@@ -1422,10 +1422,47 @@
       });
     };
 
+    var occupiedMon = {};
+    var spawnMonChecked = function (tpl, x, y, category) {
+      var k = x + ',' + y;
+      if (!inBounds(x, y) || !isPassable(grid, x, y) || occupiedMon[k]) return false;
+      for (var hu2 = 0; hu2 < heroUsed.length; hu2++) {
+        if (heroUsed[hu2].x === x && heroUsed[hu2].y === y) return false;
+      }
+      occupiedMon[k] = true;
+      spawnMon(tpl, x, y, category);
+      return true;
+    };
+
     for (var dn = 0; dn < denPositions.length; dn++) {
+      var dp = denPositions[dn];
       var dtpl = CT.MONSTER_TEMPLATES[dn % CT.MONSTER_TEMPLATES.length];
-      spawnMon(dtpl, denPositions[dn].x, denPositions[dn].y, 'DEN');
+      spawnMonChecked(dtpl, dp.x, dp.y, 'DEN');
+      // Spawn 1-2 pack escorts adjacent to each den for juicy AoE hack-and-slash packs!
+      var escorts = 1 + (dn % 2);
+      var escSpawned = 0;
+      for (var ed = 0; ed < DIRS8.length && escSpawned < escorts; ed++) {
+        var ex = dp.x + DIRS8[ed].dx;
+        var ey = dp.y + DIRS8[ed].dy;
+        if (spawnMonChecked(CT.MONSTER_TEMPLATES[0], ex, ey, 'DEN')) escSpawned += 1;
+      }
     }
+
+    // Guarantee 5 early-game monsters near player's outer ring (dist 3..6) so action starts right away!
+    var pSpawn = heroUsed[0];
+    if (pSpawn) {
+      var nearPlayerSpawned = 0;
+      for (var npAtt = 0; npAtt < 90 && nearPlayerSpawned < 5; npAtt++) {
+        var npx = pSpawn.x + Math.floor(rng() * 13) - 6;
+        var npy = pSpawn.y + Math.floor(rng() * 13) - 6;
+        var dnp = chebyshev(npx, npy, pSpawn.x, pSpawn.y);
+        if (dnp < 3 || dnp > 6 || !inBounds(npx, npy) || grid[npy][npx].cityId) continue;
+        if (spawnMonChecked(CT.MONSTER_TEMPLATES[nearPlayerSpawned % 2], npx, npy, 'WILD')) {
+          nearPlayerSpawned += 1;
+        }
+      }
+    }
+
     var wildCandidates = findOpenTiles(grid, function (x, y, c) {
       if (c.cityId || c.tileId === TT.THRONE_HALL) return false;
       for (var hu = 0; hu < heroUsed.length; hu++) {
@@ -1433,13 +1470,19 @@
       }
       return true;
     });
-    var wildUsed = denPositions.slice();
-    for (var wi = 0; wi < 82; wi++) {
-      var wPos = pickSpacedTile(rng, wildCandidates, wildUsed, 3);
+    // Spawn ~175 wild monsters in packs (1..2 buddies) across 64x64 (~245 total monsters!)
+    var wildPacks = 95;
+    for (var wi = 0; wi < wildPacks && wildCandidates.length > 0; wi++) {
+      var wPos = wildCandidates[Math.floor(rng() * wildCandidates.length)];
       if (!wPos) break;
-      wildUsed.push(wPos);
       var wtpl = CT.MONSTER_TEMPLATES[Math.floor(rng() * (wi % 5 === 0 ? 3 : 2))];
-      spawnMon(wtpl, wPos.x, wPos.y, 'WILD');
+      if (spawnMonChecked(wtpl, wPos.x, wPos.y, 'WILD')) {
+        // 75% chance to spawn a pack mate 1 tile away
+        if (rng() < 0.75) {
+          var bd = DIRS8[Math.floor(rng() * DIRS8.length)];
+          spawnMonChecked(CT.MONSTER_TEMPLATES[Math.floor(rng() * 2)], wPos.x + bd.dx, wPos.y + bd.dy, 'WILD');
+        }
+      }
     }
 
     var phase0 = CT.getBloodMistPhaseForTurn(1);
@@ -2675,7 +2718,9 @@
     if (!hero || !hero.alive || rawXp <= 0) return;
     var diff = CT.DIFFICULTY_CONFIGS[state.difficulty] || CT.DIFFICULTY_CONFIGS.NORMAL;
     var eff = computeEffectiveStats(state, hero);
-    var mult = (hero.isPlayer ? diff.xpMult : 1.0) * (1 + (eff.xpBonusRatio || 0));
+    // AI has broader autonomous action throughput; scale AI XP to 0.78x so player stays competitive!
+    var baseMult = hero.isPlayer ? diff.xpMult : 0.78;
+    var mult = baseMult * (1 + (eff.xpBonusRatio || 0));
     var gain = Math.max(1, Math.round(rawXp * mult));
     hero.xp += gain;
     while (hero.level < 12 && hero.xp >= hero.xpToNext) {
@@ -2695,20 +2740,24 @@
   }
 
   function advanceHouseKillQuests(state, hero) {
+    // Only advance the SINGLE closest Noble House within 22 tiles (prevents 5-house simultaneous snowball!)
+    var closest = null;
+    var bestD = 23;
     for (var i = 0; i < state.cityStates.length; i++) {
       var c = state.cityStates[i];
-      if (c.isRuined || !c.quest) continue;
-      if (c.quest.type === 'SLAY_MONSTERS') {
-        var cur = safeInt(c.quest.progressByHero[hero.id], 0) + 1;
-        c.quest.progressByHero[hero.id] = cur;
-        if (cur >= c.quest.targetCount) {
-          c.quest.progressByHero[hero.id] = 0;
-          c.favorByHero[hero.id] = safeInt(c.favorByHero[hero.id], 0) + 50;
-          hero.questsCompleted += 1;
-          grantXp(state, hero, 25);
-          checkHouseSuzerain(state, c, hero);
-        }
-      }
+      if (c.isRuined || !c.quest || c.quest.type !== 'SLAY_MONSTERS') continue;
+      var d = manhattan(hero.x, hero.y, c.x, c.y);
+      if (d < bestD) { bestD = d; closest = c; }
+    }
+    if (!closest) return;
+    var cur = safeInt(closest.quest.progressByHero[hero.id], 0) + 1;
+    closest.quest.progressByHero[hero.id] = cur;
+    if (cur >= closest.quest.targetCount) {
+      closest.quest.progressByHero[hero.id] = 0;
+      closest.favorByHero[hero.id] = safeInt(closest.favorByHero[hero.id], 0) + 30;
+      hero.questsCompleted += 1;
+      grantXp(state, hero, 16);
+      checkHouseSuzerain(state, closest, hero);
     }
   }
 
@@ -3429,14 +3478,16 @@
   // 10. WORLD SIMULATION: AI RIVALS (WITH ARCHETYPE ACTIONS!), MONSTERS, ZONES
   // ============================================================================
 
-  function stepToward(state, entity, tx, ty, canAttackHero, isMonster) {
+  function stepToward(state, entity, tx, ty, canAttackHero, isMonster, monOcc) {
     var best = null;
     var bestScore = 99999;
     for (var i = 0; i < 4; i++) {
       var nx = entity.x + DIRS4[i].dx;
       var ny = entity.y + DIRS4[i].dy;
       if (!isPassable(state.grid, nx, ny)) continue;
-      if (isMonster && getMonsterAt(state, nx, ny)) continue;
+      if (isMonster) {
+        if (monOcc ? monOcc[(ny << 6) | nx] : getMonsterAt(state, nx, ny)) continue;
+      }
       var dist = manhattan(nx, ny, tx, ty);
       var mistPenalty = chebyshev(nx, ny, CX, CY) > state.bloodMist.safeRadius ? 12 : 0;
       var sc = dist + mistPenalty;
@@ -3582,7 +3633,7 @@
         var sCell = state.grid[st.y][st.x];
         if (!sCell.shrineClaimed && chebyshev(st.x, st.y, CX, CY) <= state.bloodMist.safeRadius) {
           var ds = manhattan(hero.x, hero.y, st.x, st.y);
-          if (ds < bestG && ds <= 14) { bestG = ds; goal = st; }
+          if (ds < bestG && ds <= 6) { bestG = ds; goal = st; }
         }
       }
     }
@@ -3604,7 +3655,7 @@
         if (m.alive === false || m.hp <= 0) continue;
         if (m.category === 'NOSFERATU_BOSS' && hero.level < 4) continue;
         var dm = manhattan(hero.x, hero.y, m.x, m.y);
-        if (dm <= 11 && dm < bestG) { bestG = dm; goal = { x: m.x, y: m.y }; }
+        if (dm <= 6 && dm < bestG) { bestG = dm; goal = { x: m.x, y: m.y }; }
       }
     }
 
@@ -3644,12 +3695,11 @@
 
   function tickMarksOnEntity(state, entity, isHero) {
     if (!entity || !entity.marksByOwner) return;
-    var keys = Object.keys(entity.marksByOwner);
-    for (var i = 0; i < keys.length; i++) {
-      var ownerId = keys[i];
-      var mk = entity.marksByOwner[ownerId];
+    var marks = entity.marksByOwner;
+    for (var ownerId in marks) {
+      if (!Object.prototype.hasOwnProperty.call(marks, ownerId)) continue;
+      var mk = marks[ownerId];
       if (!mk) continue;
-      // Curse Mark DoT (Abyss Witch)
       if (safeInt(mk.curseDot, 0) > 0 && (isHero ? entity.alive : (entity.alive !== false && entity.hp > 0))) {
         var owner = getHeroById(state, ownerId);
         if (owner && owner.alive) {
@@ -3664,7 +3714,7 @@
         }
       }
       mk.turnsLeft -= 1;
-      if (mk.turnsLeft <= 0) delete entity.marksByOwner[ownerId];
+      if (mk.turnsLeft <= 0) delete marks[ownerId];
     }
   }
 
@@ -3694,19 +3744,27 @@
       state.telegraphs = [];
     }
 
-    // 2. Active Monsters, Thralls & Nosferatu
+    // 2. Active Monsters, Thralls & Nosferatu (O(1) spatial occupancy map for 215+ monsters!)
+    var monOcc = new Uint8Array(W * H);
+    for (var om = 0; om < state.monsters.length; om++) {
+      var m0 = state.monsters[om];
+      if (m0 && m0.alive !== false && m0.hp > 0) monOcc[(m0.y << 6) | m0.x] = 1;
+    }
     for (var i = 0; i < state.monsters.length; i++) {
       var m = state.monsters[i];
       if (m.alive === false || m.hp <= 0) continue;
       tickMarksOnEntity(state, m, false);
-      if (m.alive === false || m.hp <= 0) continue;
+      if (m.alive === false || m.hp <= 0) {
+        monOcc[(m.y << 6) | m.x] = 0;
+        continue;
+      }
 
       if (m.weakenedTurns > 0) m.weakenedTurns -= 1;
       if (m.armorShredTurns > 0) m.armorShredTurns -= 1;
       m._shieldBrokenThisTurn = false;
       m.armor = m.maxArmor;
 
-      var chaseR = m.category === 'THRALL' ? 6 : (m.category === 'NOSFERATU_BOSS' ? 5 : 2);
+      var chaseR = m.category === 'THRALL' ? 6 : (m.category === 'NOSFERATU_BOSS' ? 5 : 3);
       var bestH = null;
       var bestD = 999;
       for (var j = 0; j < state.heroes.length; j++) {
@@ -3734,11 +3792,14 @@
 
       if (manhattan(m.x, m.y, bestH.x, bestH.y) === 1) {
         resolveMonsterAttackHero(state, m, bestH);
+        if (m.alive === false || m.hp <= 0) monOcc[(m.y << 6) | m.x] = 0;
       } else {
-        var mv = stepToward(state, m, bestH.x, bestH.y, false, true);
-        if (mv && !getHeroAt(state, mv.x, mv.y, null) && !getMonsterAt(state, mv.x, mv.y)) {
+        var mv = stepToward(state, m, bestH.x, bestH.y, false, true, monOcc);
+        if (mv && !monOcc[(mv.y << 6) | mv.x] && !getHeroAt(state, mv.x, mv.y, null)) {
+          monOcc[(m.y << 6) | m.x] = 0;
           m.x = mv.x;
           m.y = mv.y;
+          monOcc[(m.y << 6) | m.x] = 1;
         }
       }
     }
@@ -3840,8 +3901,8 @@
       pushBroadcast(state, 'HIDDEN_BOSS', '🦇 중앙 알현실에서 『' + nCfg.name + '』이 깨어났습니다.');
     }
 
-    // 7.5 Periodic Wild Monster Respawn inside Safe Zone
-    if (state.turn % 10 === 0) {
+    // 7.5 Periodic Hack-and-Slash Pack Respawn inside Safe Zone (every 5 turns, rich density!)
+    if (state.turn % 5 === 0) {
       var keptMons = [];
       var livingWildCount = 0;
       for (var pm = 0; pm < state.monsters.length; pm++) {
@@ -3854,17 +3915,27 @@
       state.monsters = keptMons;
 
       var safeR = state.bloodMist ? safeInt(state.bloodMist.safeRadius, 32) : 32;
-      var areaRatio = Math.max(0.12, (safeR * safeR) / (32 * 32));
-      var targetWild = clamp(Math.round(95 * areaRatio), 12, 95);
-      var toSpawn = Math.min(10, targetWild - livingWildCount);
+      var areaRatio = Math.max(0.16, (safeR * safeR) / (32 * 32));
+      var targetWild = clamp(Math.round(215 * areaRatio), 28, 215);
+      var toSpawn = Math.min(24, targetWild - livingWildCount);
       if (toSpawn > 0) {
         var diffR = CT.DIFFICULTY_CONFIGS[state.difficulty] || CT.DIFFICULTY_CONFIGS.NORMAL;
         var minC = Math.max(1, CX - safeR), maxC = Math.min(W - 2, CX + safeR);
         var minR = Math.max(1, CY - safeR), maxR = Math.min(H - 2, CY + safeR);
+        var playerR = getPlayer(state);
         var spawned = 0;
-        for (var att = 0; att < toSpawn * 18 && spawned < toSpawn; att++) {
-          var rx = rngInt(state, minC, maxC);
-          var ry = rngInt(state, minR, maxR);
+        for (var att = 0; att < toSpawn * 16 && spawned < toSpawn; att++) {
+          var rx, ry;
+          // 35% of wave spawns in player's outer approach ring (dist 6..10) so packs flow toward player!
+          if (playerR && playerR.alive && att < toSpawn * 5) {
+            rx = clamp(playerR.x + rngInt(state, -10, 10), minC, maxC);
+            ry = clamp(playerR.y + rngInt(state, -10, 10), minR, maxR);
+            var dp = chebyshev(rx, ry, playerR.x, playerR.y);
+            if (dp < 6 || dp > 10) continue;
+          } else {
+            rx = rngInt(state, minC, maxC);
+            ry = rngInt(state, minR, maxR);
+          }
           var rCell = state.grid[ry][rx];
           if (!isPassable(state.grid, rx, ry) || rCell.cityId || rCell.tileId === TT.THRONE_HALL) continue;
           if (getMonsterAt(state, rx, ry) || getHeroAt(state, rx, ry, null)) continue;
@@ -4205,6 +4276,16 @@
 
     var consumedTurn = false;
 
+    if (action.type === 'AUTO_EXPLORE_STEP') {
+      var step = findAutoExploreStep(state, player);
+      if (step.stop) {
+        state.autoExploreStopReason = step.stop;
+        return state;
+      }
+      action = { type: 'MOVE', payload: { dx: step.dx, dy: step.dy } };
+      payload = action.payload;
+    }
+
     if (action.type === 'RESOLVE_ENCOUNTER') {
       consumedTurn = handleResolveEncounter(state, { choice: payload.choice || action.choice });
     } else if (state.activeEncounter) {
@@ -4271,13 +4352,6 @@
         cityId: payload.cityId || action.cityId,
         subAction: payload.subAction || action.subAction
       });
-    } else if (action.type === 'AUTO_EXPLORE_STEP') {
-      var step = findAutoExploreStep(state, player);
-      if (step.stop) {
-        state.autoExploreStopReason = step.stop;
-        return state;
-      }
-      return dispatch(state, { type: 'MOVE', payload: { dx: step.dx, dy: step.dy } });
     }
 
     if (consumedTurn) {

@@ -74,6 +74,10 @@
       gears: Array.isArray(hero.equipments) ? hero.equipments.length : 0,
       relics: Array.isArray(hero.spiritRelics) ? hero.spiritRelics.length : 0,
       cursedRelics: Array.isArray(hero.cursedRelics) ? hero.cursedRelics.map(function (r) { return r.id + ':L' + (r.level || 1); }) : undefined,
+      archetype: hero.archetype || undefined,
+      build: hero.buildId ? (hero.buildId + ':L' + (hero.buildTier || 1)) : undefined,
+      energy: hero.archetype === 'SURVIVAL' ? hero.survivalEnergy : undefined,
+      kills: (hero.monsterKills !== undefined) ? { m: hero.monsterKills, h: hero.heroKills || 0 } : undefined,
       cd: hero.powerCooldown,
       alive: hero.alive
     };
