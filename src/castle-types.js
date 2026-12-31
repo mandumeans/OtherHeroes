@@ -160,37 +160,37 @@
         Object.freeze({
           tier: 1, range: 2, cooldown: 2, width: 0, aftershockDmg: 0, killCdReduce: 0, chainMax: 0,
           monsterMult: 1.0, heroMult: 0.85, flatBonus: 3, dashArmorGain: 2,
-          trigger: '능동 [F] · 방향/타일 지정', target: '경로상 모든 적',
-          desc: '2칸 직선 질주하며 경로상 모든 적 타격 (공 100% +3 · 영웅 85% · 방어 +2 · 쿨 2턴)',
-          upgradeNote: '폭쇄 질주 해금 · 2칸 경로 관통'
+          trigger: '능동 [F]', target: '2칸 경로',
+          desc: '2칸 질주하며 경로상 적 타격',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 3, cooldown: 2, width: 0, aftershockDmg: 0, killCdReduce: 0, chainMax: 0,
           monsterMult: 1.1, heroMult: 0.92, flatBonus: 4, dashArmorGain: 3,
-          trigger: '능동 [F] · 방향/타일 지정', target: '3칸 경로상 모든 적',
-          desc: '3칸 직선 질주하며 경로상 적 강타 (공 110% +4 · 영웅 92% · 방어 +3 · 쿨 2턴)',
-          upgradeNote: '사거리 2→3칸 · 피해 계수 100%→110%'
+          trigger: '능동 [F]', target: '3칸 경로',
+          desc: '3칸 질주하며 경로상 적 타격',
+          upgradeNote: '질주 3칸'
         }),
         Object.freeze({
           tier: 3, range: 3, cooldown: 2, width: 1, aftershockDmg: 0, killCdReduce: 0, chainMax: 0,
           monsterMult: 1.18, heroMult: 0.95, flatBonus: 5, dashArmorGain: 3,
-          trigger: '능동 [F] · 방향/타일 지정', target: '3칸 경로 + 양옆 1칸',
-          desc: '3칸 질주 시 경로 양옆 1칸까지 광역 타격 확장 (공 118% +5 · 영웅 95% · 쿨 2턴)',
-          upgradeNote: '경로 양옆 1칸 광역 타격 확장!'
+          trigger: '능동 [F]', target: '3칸 경로 + 양옆',
+          desc: '질주 경로 양옆 1칸까지 타격 확장',
+          upgradeNote: '양옆 타격 확장'
         }),
         Object.freeze({
           tier: 4, range: 3, cooldown: 2, width: 1, aftershockDmg: 8, killCdReduce: 1, chainMax: 0,
           monsterMult: 1.24, heroMult: 1.0, flatBonus: 6, dashArmorGain: 4,
-          trigger: '능동 [F] · 처치 시 쿨 -1', target: '경로 + 양옆 + 폭발 잔상',
-          desc: '지나간 경로에 폭발 잔상(관통 8) 생성 & 처치 시 쿨타임 -1 (공 124% +6 · 쿨 2턴)',
-          upgradeNote: '폭발 잔상(+8) · 처치 시 쿨 -1'
+          trigger: '능동 [F]', target: '경로 + 폭발 잔상',
+          desc: '질주 경로에 폭발 잔상 · 처치 시 쿨 감소',
+          upgradeNote: '폭발 잔상 · 처치 쿨감'
         }),
         Object.freeze({
           tier: 5, range: 4, cooldown: 2, width: 1, aftershockDmg: 12, killCdReduce: 1, chainMax: 3,
           monsterMult: 1.32, heroMult: 1.05, flatBonus: 8, dashArmorGain: 5,
-          trigger: '능동 [F] · 처치 시 연쇄 질주(최대 3회)', target: '4칸 연쇄 경로 + 전체 연쇄 폭발',
-          desc: '★ 5단계 각성: 4칸 질주 + 경로 전체 연쇄 폭발(관통 12) + 처치 시 다음 적에게 자동 연쇄 질주(턴당 최대 3회)',
-          upgradeNote: '★ 각성: 4칸 연쇄 질주(최대 3연쇄) + 연쇄 폭발 12!'
+          trigger: '능동 [F]', target: '4칸 연쇄 질주',
+          desc: '처치 시 연쇄 질주 · 경로 전체 연쇄 폭발',
+          upgradeNote: '연쇄 질주 · 연쇄 폭발'
         })
       ])
     }),
@@ -211,37 +211,37 @@
         Object.freeze({
           tier: 1, range: 2, cooldown: 2, stackBonus: 0, maxStacks: 0, armorBreakRatio: 0, finisherHits: 1, finisherBonus: 0,
           monsterMult: 1.08, heroMult: 1.16, flatBonus: 4, dashArmorGain: 2,
-          trigger: '능동 [F] · 표적/방향 지정', target: '단일 목표 (사거리 2칸)',
-          desc: '2칸 내 목표에게 질주 접근해 집중 강타 (공 108% +4 · 영웅 116% · 쿨 2턴)',
-          upgradeNote: '맹추격 해금 · 2칸 단일 집중 돌진'
+          trigger: '능동 [F]', target: '2칸 단일',
+          desc: '2칸 내 적에게 질주해 집중 타격',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 3, cooldown: 2, stackBonus: 0, maxStacks: 0, armorBreakRatio: 0, finisherHits: 1, finisherBonus: 0,
           monsterMult: 1.18, heroMult: 1.26, flatBonus: 5, dashArmorGain: 3,
-          trigger: '능동 [F] · 표적/방향 지정', target: '단일 목표 (사거리 3칸)',
-          desc: '추격 사거리 3칸 증가 및 집중 강타 강화 (공 118% +5 · 영웅 126% · 쿨 2턴)',
-          upgradeNote: '추격 거리 2→3칸 · 영웅 계수 116%→126%'
+          trigger: '능동 [F]', target: '3칸 단일',
+          desc: '3칸 내 적에게 질주해 집중 타격',
+          upgradeNote: '추격 3칸'
         }),
         Object.freeze({
           tier: 3, range: 3, cooldown: 2, stackBonus: 0.25, maxStacks: 3, armorBreakRatio: 0, finisherHits: 1, finisherBonus: 0,
           monsterMult: 1.22, heroMult: 1.32, flatBonus: 6, dashArmorGain: 3,
-          trigger: '능동 [F] · 동일 대상 연속 누적', target: '단일 목표 (추격 중첩 최대 3)',
-          desc: '같은 적을 연속 타격 시 추격 중첩마다 피해 +25%(최대 3중첩) 누적 (쿨 2턴)',
-          upgradeNote: '동일 대상 연속 타격 중첩(+25%×3) 해금!'
+          trigger: '능동 [F]', target: '3칸 단일',
+          desc: '같은 적 연속 타격 시 피해 누적',
+          upgradeNote: '연속 타격 누적'
         }),
         Object.freeze({
           tier: 4, range: 4, cooldown: 2, stackBonus: 0.28, maxStacks: 3, armorBreakRatio: 0.55, finisherHits: 1, finisherBonus: 3,
           monsterMult: 1.28, heroMult: 1.4, flatBonus: 7, dashArmorGain: 4,
-          trigger: '능동 [F] · 방어도 파쇄 + 4칸 추격', target: '단일 목표 (사거리 4칸)',
-          desc: '4칸 추격 · 대상 방어도 55% 파쇄(2턴 약화) & 집중 타격 (영웅 140% · 쿨 2턴)',
-          upgradeNote: '4칸 추격 · 방어도 55% 파쇄'
+          trigger: '능동 [F]', target: '4칸 단일',
+          desc: '4칸 추격 · 대상 방어도 약화',
+          upgradeNote: '4칸 추격 · 방어 약화'
         }),
         Object.freeze({
           tier: 5, range: 4, cooldown: 2, stackBonus: 0.3, maxStacks: 3, armorBreakRatio: 0.7, finisherHits: 2, finisherBonus: 11,
           monsterMult: 1.38, heroMult: 1.56, flatBonus: 8, dashArmorGain: 5,
-          trigger: '능동 [F] · 연속 2단 돌진 마무리', target: '단일 목표 (방어 70% 관통 2연격)',
-          desc: '★ 5단계 각성: 4칸 연속 돌진 후 관통 마무리 일격(+11 고정 피해 · 처치 시 방어도 풀충전)',
-          upgradeNote: '★ 각성: 연속 돌진 마무리(+11 고정 · 처치 방어 충전)!'
+          trigger: '능동 [F]', target: '4칸 연속 돌진',
+          desc: '연속 돌진 후 관통 마무리 일격',
+          upgradeNote: '연속 돌진 마무리'
         })
       ])
     }),
@@ -263,37 +263,37 @@
         Object.freeze({
           tier: 1, range: 3, cooldown: 2, pierceAll: false, splashRadius: 0, splashDmg: 0, fanRays: 1,
           monsterMult: 1.0, heroMult: 0.9, flatBonus: 4, armorRestore: 2,
-          trigger: '능동 [F] · 방향/대상 사격', target: '직선 첫 적 (사거리 3칸)',
-          desc: '3칸 직선 투사체 발사 (공 100% +4 · 영웅 90% · 방어 +2 · 쿨 2턴)',
-          upgradeNote: '확산 사격 해금 · 3칸 직선 투사체'
+          trigger: '능동 [F]', target: '3칸 투사체',
+          desc: '직선 투사체 발사',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 4, cooldown: 2, pierceAll: false, splashRadius: 0, splashDmg: 0, fanRays: 1,
           monsterMult: 1.1, heroMult: 0.96, flatBonus: 5, armorRestore: 2,
-          trigger: '능동 [F] · 방향/대상 사격', target: '직선 첫 적 (사거리 4칸)',
-          desc: '사거리 4칸 증가 및 투사체 위력 강화 (공 110% +5 · 영웅 96% · 쿨 2턴)',
-          upgradeNote: '사거리 3→4칸 · 피해 계수 100%→110%'
+          trigger: '능동 [F]', target: '4칸 투사체',
+          desc: '투사체 사거리·위력 증가',
+          upgradeNote: '사거리 4칸'
         }),
         Object.freeze({
           tier: 3, range: 4, cooldown: 2, pierceAll: true, splashRadius: 0, splashDmg: 0, fanRays: 1,
           monsterMult: 1.18, heroMult: 1.02, flatBonus: 6, armorRestore: 3,
-          trigger: '능동 [F] · 경로 관통 사격', target: '4칸 일직선 모든 적 관통',
-          desc: '투사체가 경로상의 모든 적을 관통해 후방까지 타격 (공 118% +6 · 쿨 2턴)',
-          upgradeNote: '경로 완전 관통 해금!'
+          trigger: '능동 [F]', target: '4칸 관통',
+          desc: '경로상 모든 적을 관통',
+          upgradeNote: '경로 관통'
         }),
         Object.freeze({
           tier: 4, range: 5, cooldown: 2, pierceAll: true, splashRadius: 1, splashDmg: 9, fanRays: 1,
           monsterMult: 1.24, heroMult: 1.06, flatBonus: 7, armorRestore: 3,
-          trigger: '능동 [F] · 관통 + 착탄 포격', target: '5칸 관통 + 착탄 3×3 포격',
-          desc: '5칸 관통 사격 + 적중 지점에 3×3 분열 포격(관통 9) 추가 발생 (쿨 2턴)',
-          upgradeNote: '사거리 5칸 · 적중 지점 3×3 분열 포격(+9)!'
+          trigger: '능동 [F]', target: '5칸 관통 · 포격',
+          desc: '관통 사격 · 적중 지점 분열 포격',
+          upgradeNote: '분열 포격'
         }),
         Object.freeze({
           tier: 5, range: 5, cooldown: 2, pierceAll: true, splashRadius: 1, splashDmg: 12, fanRays: 3,
           monsterMult: 1.34, heroMult: 1.12, flatBonus: 8, armorRestore: 4,
-          trigger: '능동 [F] · 3갈래 확산 + 연쇄 포격', target: '부채꼴 3방향 5칸 관통 + 3×3 포격',
-          desc: '★ 5단계 각성: 부채꼴 3갈래 확산 관통 사격 + 각 적중 지점 광역 연쇄 포격(관통 12)',
-          upgradeNote: '★ 각성: 3갈래 확산 관통 + 광역 연쇄 포격(12)!'
+          trigger: '능동 [F]', target: '3갈래 확산 포격',
+          desc: '3갈래 확산 관통 · 연쇄 광역 포격',
+          upgradeNote: '3갈래 확산 · 연쇄 포격'
         })
       ])
     }),
@@ -314,37 +314,37 @@
         Object.freeze({
           tier: 1, range: 3, cooldown: 2, armorPierceRatio: 0.4, focusStackBonus: 0, maxFocusStacks: 0, detonatePerStack: 0,
           monsterMult: 1.12, heroMult: 1.22, flatBonus: 5, armorRestore: 2,
-          trigger: '능동 [F] · 단일 대상 저격', target: '사거리 3칸 단일 목표',
-          desc: '3칸 내 목표에게 정밀 저격탄 발사 (공 112% +5 · 영웅 122% · 쿨 2턴)',
-          upgradeNote: '집중 저격 해금 · 3칸 단일 저격'
+          trigger: '능동 [F]', target: '3칸 단일',
+          desc: '단일 목표 저격 발사',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 4, cooldown: 2, armorPierceRatio: 0.5, focusStackBonus: 0, maxFocusStacks: 0, detonatePerStack: 0,
           monsterMult: 1.22, heroMult: 1.32, flatBonus: 6, armorRestore: 2,
-          trigger: '능동 [F] · 단일 대상 저격', target: '사거리 4칸 단일 목표',
-          desc: '사거리 4칸 증가 및 집중 저격 피해 강화 (공 122% +6 · 영웅 132% · 쿨 2턴)',
-          upgradeNote: '사거리 3→4칸 · 영웅 계수 122%→132%'
+          trigger: '능동 [F]', target: '4칸 단일',
+          desc: '저격 사거리·위력 증가',
+          upgradeNote: '사거리 4칸'
         }),
         Object.freeze({
           tier: 3, range: 5, cooldown: 2, armorPierceRatio: 0.75, focusStackBonus: 0, maxFocusStacks: 0, detonatePerStack: 0,
           monsterMult: 1.28, heroMult: 1.42, flatBonus: 7, armorRestore: 3, pinWeaken: 2,
-          trigger: '능동 [F] · 장거리 방어 관통', target: '사거리 5칸 단일 목표(방어 75% 관통)',
-          desc: '5칸 장거리 저격 · 방어도 75% 관통 + 1턴 적 공격력 -2 제압 (쿨 2턴)',
-          upgradeNote: '5칸 사거리 · 방어도 75% 관통 · 적 제압!'
+          trigger: '능동 [F]', target: '5칸 관통',
+          desc: '방어도를 관통하며 적 제압',
+          upgradeNote: '방어 관통 · 제압'
         }),
         Object.freeze({
           tier: 4, range: 5, cooldown: 2, armorPierceRatio: 0.85, focusStackBonus: 0.3, maxFocusStacks: 3, detonatePerStack: 0,
           monsterMult: 1.36, heroMult: 1.5, flatBonus: 8, armorRestore: 3, pinWeaken: 3,
-          trigger: '능동 [F] · 동일 대상 집중 중첩', target: '사거리 5칸 (중첩당 +30% · 최대 3)',
-          desc: '동일 대상 연속 명중 시 집중 중첩(+30%/스택, 최대 3중첩) + 방어 85% 관통 (쿨 2턴)',
-          upgradeNote: '동일 대상 집중 중첩(+30%×3) 해금!'
+          trigger: '능동 [F]', target: '5칸 집중',
+          desc: '같은 대상 연속 명중 시 집중 중첩',
+          upgradeNote: '집중 중첩'
         }),
         Object.freeze({
           tier: 5, range: 6, cooldown: 2, armorPierceRatio: 1.0, focusStackBonus: 0.35, maxFocusStacks: 3, detonatePerStack: 10,
           monsterMult: 1.46, heroMult: 1.66, flatBonus: 10, armorRestore: 4, pinWeaken: 3,
-          trigger: '능동 [F] · 집중 폭발 초장거리 저격', target: '사거리 6칸 방어 100% 관통 + 중첩 폭발',
-          desc: '★ 5단계 각성: 6칸 방어도 100% 관통 저격 + 누적 집중 중첩 폭발(중첩당 관통 +10 추가 피해)',
-          upgradeNote: '★ 각성: 6칸 방어 완전 관통 + 집중 중첩 대폭발!'
+          trigger: '능동 [F]', target: '6칸 완전 관통',
+          desc: '방어 완전 관통 · 집중 중첩 대폭발',
+          upgradeNote: '완전 관통 · 집중 폭발'
         })
       ])
     }),
@@ -365,33 +365,33 @@
       tiers: Object.freeze([
         Object.freeze({
           tier: 1, radius: 1, cooldown: 2, energyCost: 40, energyGainMult: 1.0, baseDmg: 5, energyScale: 0.14, heroMult: 0.62, killEnergyRefund: 0, autoWaveAtFull: false,
-          trigger: '능동 [F] · 즉시 광역 방출', target: '주변 1칸(3×3) 모든 적',
-          desc: '축적 에너지 방출 → 주변 1칸 모든 적 충격파(관통 5 + 에너지 14% · 영웅 62% · 쿨 2턴)',
-          upgradeNote: '광역 충격파 해금 · 3×3 에너지 방출'
+          trigger: '능동 [F]', target: '주변 1칸',
+          desc: '주변 적에게 에너지 충격파 방출',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, radius: 1, cooldown: 2, energyCost: 40, energyGainMult: 1.25, baseDmg: 7, energyScale: 0.17, heroMult: 0.64, killEnergyRefund: 0, autoWaveAtFull: false,
-          trigger: '능동 [F] · 에너지 효율 +25%', target: '주변 1칸(3×3) 모든 적',
-          desc: '에너지 획득 효율 +25% · 충격파 위력 강화(관통 7 + 에너지 17% · 쿨 2턴)',
-          upgradeNote: '에너지 수급 +25% · 충격파 계수 강화'
+          trigger: '능동 [F]', target: '주변 1칸',
+          desc: '에너지 충전 효율·충격파 강화',
+          upgradeNote: '충전 효율 증가'
         }),
         Object.freeze({
           tier: 3, radius: 2, cooldown: 2, energyCost: 40, energyGainMult: 1.3, baseDmg: 8, energyScale: 0.19, heroMult: 0.66, killEnergyRefund: 0, autoWaveAtFull: false,
-          trigger: '능동 [F] · 5×5 범위 확대', target: '주변 2칸(5×5) 모든 적 + 약화',
-          desc: '충격파 반경 2칸(5×5) 확대 + 적 공격력 1턴 약화(-2) (관통 8 + 에너지 19%)',
-          upgradeNote: '충격파 반경 1→2칸(5×5) 확대 + 적 약화!'
+          trigger: '능동 [F]', target: '주변 2칸',
+          desc: '충격파 범위 확대 · 적 공격력 약화',
+          upgradeNote: '범위 확대 · 약화'
         }),
         Object.freeze({
           tier: 4, radius: 2, cooldown: 2, energyCost: 40, energyGainMult: 1.35, baseDmg: 9, energyScale: 0.21, heroMult: 0.68, killEnergyRefund: 15, autoWaveAtFull: false,
-          trigger: '능동 [F] · 처치당 에너지 +15 반환', target: '주변 2칸(5×5) 모든 적',
-          desc: '충격파로 적 처치 시 에너지 +15 반환(턴당 최대 45) + 피해 강화(관통 9 + 에너지 21%)',
-          upgradeNote: '처치 시 에너지 반환(+15) 해금!'
+          trigger: '능동 [F]', target: '주변 2칸',
+          desc: '처치 시 에너지 반환',
+          upgradeNote: '처치 에너지 반환'
         }),
         Object.freeze({
           tier: 5, radius: 3, cooldown: 2, energyCost: 45, energyGainMult: 1.45, baseDmg: 11, energyScale: 0.24, heroMult: 0.7, killEnergyRefund: 18, autoWaveAtFull: true,
-          trigger: '능동 [F] + 에너지 100 자동 대파동', target: '주변 3칸(7×7) 대규모 충격파',
-          desc: '★ 5단계 각성: 반경 3칸 대규모 2연속 충격파 + 에너지 100 충전 시 턴 종료 자동 대파동 발동',
-          upgradeNote: '★ 각성: 반경 3칸 2연속 파동 + 100% 자동 방출!'
+          trigger: '능동 [F]', target: '주변 3칸',
+          desc: '대규모 2연속 충격파 · 충전 완료 시 자동 방출',
+          upgradeNote: '2연속 파동 · 자동 방출'
         })
       ])
     }),
@@ -411,33 +411,33 @@
       tiers: Object.freeze([
         Object.freeze({
           tier: 1, range: 2, cooldown: 2, energyCost: 35, energyGainMult: 1.0, baseDmg: 7, energyScale: 0.24, heroMult: 1.12, attackerBonusMult: 1.0, takenDamageReturnRatio: 0, dumpAllEnergy: false,
-          trigger: '능동 [F] · 단일 응축 방출', target: '사거리 2칸 단일 대상',
-          desc: '축적 에너지를 1명에게 집중 방출 (관통 7 + 에너지 24% · 영웅 112% · 쿨 2턴)',
-          upgradeNote: '응축 반격 해금 · 단일 에너지 폭발'
+          trigger: '능동 [F]', target: '2칸 단일',
+          desc: '축적 에너지를 한 대상에 집중 방출',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 2, cooldown: 2, energyCost: 35, energyGainMult: 1.3, baseDmg: 9, energyScale: 0.3, heroMult: 1.18, attackerBonusMult: 1.0, takenDamageReturnRatio: 0, dumpAllEnergy: false,
-          trigger: '능동 [F] · 에너지 효율 +30%', target: '사거리 2칸 단일 대상',
-          desc: '에너지 저장/획득 효율 +30% 및 응축 피해 대폭 강화 (관통 9 + 에너지 30%)',
-          upgradeNote: '에너지 효율 +30% · 계수 24%→30%'
+          trigger: '능동 [F]', target: '2칸 단일',
+          desc: '에너지 저장·집중 피해 강화',
+          upgradeNote: '집중 위력 강화'
         }),
         Object.freeze({
           tier: 3, range: 3, cooldown: 2, energyCost: 35, energyGainMult: 1.35, baseDmg: 11, energyScale: 0.34, heroMult: 1.24, attackerBonusMult: 1.35, takenDamageReturnRatio: 0, dumpAllEnergy: false,
-          trigger: '능동 [F] · 최근 공격자 1.35배 반격', target: '사거리 3칸 (공격한 적 강화 반격)',
-          desc: '사거리 3칸 · 자신을 공격한 적에게 1.35배 강화 반격 + 방어도 +3 회복 (쿨 2턴)',
-          upgradeNote: '3칸 사거리 · 공격자 1.35배 강화 반격 + 방어 회복!'
+          trigger: '능동 [F]', target: '3칸 단일',
+          desc: '공격한 적에게 강화 반격 · 방어 회복',
+          upgradeNote: '강화 반격 · 방어 회복'
         }),
         Object.freeze({
           tier: 4, range: 3, cooldown: 2, energyCost: 40, energyGainMult: 1.45, baseDmg: 13, energyScale: 0.38, heroMult: 1.3, attackerBonusMult: 1.4, takenDamageReturnRatio: 0.7, dumpAllEnergy: false,
-          trigger: '능동 [F] · 받은 피해 70% 반사 추가', target: '사거리 3칸 단일 대상',
-          desc: '직전 턴 받은 피해의 70%(최대 +18)를 반격 피해에 가산 + 관통 (쿨 2턴)',
-          upgradeNote: '받은 피해 70% 반격 위력 가산 해금!'
+          trigger: '능동 [F]', target: '3칸 단일',
+          desc: '받은 피해만큼 반격 위력 상승',
+          upgradeNote: '피격 피해 반사'
         }),
         Object.freeze({
           tier: 5, range: 3, cooldown: 2, energyCost: 0, energyGainMult: 1.6, baseDmg: 16, energyScale: 0.48, heroMult: 1.42, attackerBonusMult: 1.45, takenDamageReturnRatio: 0.85, dumpAllEnergy: true,
-          trigger: '능동 [F] · 에너지 전량 응축 폭발', target: '사거리 3칸 단일 대형 폭발 + 보호막',
-          desc: '★ 5단계 각성: 축적 에너지 전량 방출 대형 단일 관통 폭발 + 방어도 풀충전 & 보호막 충전',
-          upgradeNote: '★ 각성: 에너지 전량 단일 대폭발 + 보호막 충전!'
+          trigger: '능동 [F]', target: '3칸 전량 폭발',
+          desc: '에너지 전량 단일 대폭발 · 보호막 충전',
+          upgradeNote: '전량 폭발 · 보호막'
         })
       ])
     }),
@@ -458,33 +458,33 @@
       tiers: Object.freeze([
         Object.freeze({
           tier: 1, range: 3, cooldown: 2, multiTargets: 1, markDuration: 4, castDmg: 4, markBonusDmg: 3, heroMult: 0.74, explodeRadius: 0, explodeDmg: 0, spreadOnExplode: false, chainExplode: false,
-          trigger: '능동 [F] · 표식 새김', target: '사거리 3칸 적 1명',
-          desc: '3칸 내 적에게 표식(4턴 · 즉시 4) 부여 · 표식 대상 공격 시 추가 피해 +3 (쿨 2턴)',
-          upgradeNote: '표식 연쇄 해금 · 3칸 표식 부여'
+          trigger: '능동 [F]', target: '3칸 표식',
+          desc: '적에게 표식 부여 · 추가 피해',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 4, cooldown: 2, multiTargets: 1, markDuration: 4, castDmg: 5, markBonusDmg: 4, heroMult: 0.76, explodeRadius: 0, explodeDmg: 0, spreadOnExplode: false, chainExplode: false,
-          trigger: '능동 [F] · 위치 투시 + 추가 피해', target: '사거리 4칸 적 1명 (안개 투시)',
-          desc: '사거리 4칸 · 표식 대상 위치 영구 투시 및 추가 피해 +4 강화 (즉시 5 · 쿨 2턴)',
-          upgradeNote: '4칸 사거리 · 표식 위치 추적 + 추가 피해 +4'
+          trigger: '능동 [F]', target: '4칸 표식',
+          desc: '표식 대상 위치 추적 · 추가 피해 강화',
+          upgradeNote: '위치 추적'
         }),
         Object.freeze({
           tier: 3, range: 4, cooldown: 2, multiTargets: 3, markDuration: 4, castDmg: 6, markBonusDmg: 5, heroMult: 0.78, explodeRadius: 0, explodeDmg: 0, spreadOnExplode: false, chainExplode: false,
-          trigger: '능동 [F] · 최대 3명 동시 표식', target: '지정 대상 + 주변 최대 3명',
-          desc: '지정 대상과 인근 적 최대 3명에게 동시 표식 부여 (각 즉시 6 · 추가 피해 +5)',
-          upgradeNote: '최대 3명 동시 표식 부여 해금!'
+          trigger: '능동 [F]', target: '최대 3명 표식',
+          desc: '주변 최대 3명 동시 표식',
+          upgradeNote: '3명 동시 표식'
         }),
         Object.freeze({
           tier: 4, range: 5, cooldown: 2, multiTargets: 3, markDuration: 5, castDmg: 7, markBonusDmg: 6, heroMult: 0.8, explodeRadius: 2, explodeDmg: 9, spreadOnExplode: true, chainExplode: false,
-          trigger: '능동 [F] + 처치 시 폭발·전이', target: '표식 처치 시 반경 2칸 폭발(9)',
-          desc: '표식 대상 처치 시 폭발(반경 2칸 관통 9) 및 주변 적에게 표식 자동 전이 (쿨 2턴)',
-          upgradeNote: '표식 처치 폭발(9) & 주변 전이 해금!'
+          trigger: '능동 [F]', target: '5칸 폭발·전이',
+          desc: '표식 처치 시 폭발 및 주변 전이',
+          upgradeNote: '처치 폭발 · 전이'
         }),
         Object.freeze({
           tier: 5, range: 5, cooldown: 2, multiTargets: 3, markDuration: 5, castDmg: 8, markBonusDmg: 8, heroMult: 0.82, explodeRadius: 2, explodeDmg: 12, spreadOnExplode: true, chainExplode: true,
-          trigger: '능동 [F] + 연쇄 폭발 전파', target: '폭발 처치 시 연쇄 폭발(최대 6연쇄)',
-          desc: '★ 5단계 각성: 폭발로 처치된 적도 연쇄 폭발(관통 12) 및 표식 연쇄 전파(최대 6회 · 쿨 2턴)',
-          upgradeNote: '★ 각성: 처치 연쇄 대폭발(12) 전파!'
+          trigger: '능동 [F]', target: '5칸 연쇄 폭발',
+          desc: '폭발 처치 시 연쇄 폭발 전파',
+          upgradeNote: '연쇄 폭발 전파'
         })
       ])
     }),
@@ -504,33 +504,33 @@
       tiers: Object.freeze([
         Object.freeze({
           tier: 1, range: 3, cooldown: 2, maxStacks: 1, markDuration: 4, castDmg: 4, markBonusPerStack: 4, heroMult: 1.0, armorShredPerStack: 0, atkWeakenPerStack: 0, maxStackDetonateDmg: 0,
-          trigger: '능동 [F] · 단일 추적 표식', target: '사거리 3칸 적 1명',
-          desc: '3칸 내 표적에게 추적 표식(4턴 · 즉시 4) · 표식 추가 피해 +4 (쿨 2턴)',
-          upgradeNote: '집요한 추적 해금 · 단일 표식 집중'
+          trigger: '능동 [F]', target: '3칸 단일',
+          desc: '목표 적에게 추적 표식 부여',
+          upgradeNote: ''
         }),
         Object.freeze({
           tier: 2, range: 4, cooldown: 2, maxStacks: 1, markDuration: 5, castDmg: 6, markBonusPerStack: 5, heroMult: 1.08, armorShredPerStack: 0, atkWeakenPerStack: 0, maxStackDetonateDmg: 0,
-          trigger: '능동 [F] · 위치 추적 + 집중 피해', target: '사거리 4칸 (안개 투시)',
-          desc: '4칸 표식 · 대상 위치 영구 추적 및 표식 추가 피해 +5 (즉시 6 · 쿨 2턴)',
-          upgradeNote: '4칸 사거리 · 안개 추적 + 추가 피해 +5'
+          trigger: '능동 [F]', target: '4칸 단일',
+          desc: '대상 위치 추적 · 집중 피해 강화',
+          upgradeNote: '위치 추적'
         }),
         Object.freeze({
           tier: 3, range: 4, cooldown: 2, maxStacks: 3, markDuration: 5, castDmg: 7, markBonusPerStack: 4, heroMult: 1.12, armorShredPerStack: 0, atkWeakenPerStack: 0, maxStackDetonateDmg: 0,
-          trigger: '능동 [F] · 동일 대상 3중첩', target: '단일 표적 (최대 3중첩 · 중첩당 +4)',
-          desc: '동일 대상에게 표식 최대 3중첩 가능(공격 시 중첩당 +4 추가 피해 · 쿨 2턴)',
-          upgradeNote: '표식 최대 3중첩 해금!'
+          trigger: '능동 [F]', target: '4칸 3중첩',
+          desc: '같은 대상 표식 최대 3중첩',
+          upgradeNote: '표식 3중첩'
         }),
         Object.freeze({
           tier: 4, range: 5, cooldown: 2, maxStacks: 3, markDuration: 5, castDmg: 8, markBonusPerStack: 5, heroMult: 1.18, armorShredPerStack: 2, atkWeakenPerStack: 1, maxStackDetonateDmg: 0,
-          trigger: '능동 [F] · 중첩 방어·공격 약화', target: '5칸 단일 표적 (중첩당 방-2 · 공-1)',
-          desc: '5칸 추적 · 표식 중첩당 대상 방어도 -2 & 공격력 -1 약화 (쿨 2턴)',
-          upgradeNote: '5칸 추적 · 중첩당 방어 -2 · 공격 -1 약화!'
+          trigger: '능동 [F]', target: '5칸 약화',
+          desc: '표식 중첩으로 방어·공격 약화',
+          upgradeNote: '방어·공격 약화'
         }),
         Object.freeze({
           tier: 5, range: 5, cooldown: 2, maxStacks: 3, markDuration: 6, castDmg: 9, markBonusPerStack: 6, heroMult: 1.26, armorShredPerStack: 2, atkWeakenPerStack: 2, maxStackDetonateDmg: 17,
-          trigger: '능동 [F] + 3중첩 대폭발', target: '3중첩 도달 시 집중 관통 대폭발(17)',
-          desc: '★ 5단계 각성: 표식 3중첩 도달 시 즉시 집중 관통 대폭발(관통 17 + 방어 파쇄 · 쿨 2턴)',
-          upgradeNote: '★ 각성: 3중첩 집중 관통 대폭발(17)!'
+          trigger: '능동 [F]', target: '5칸 3중첩 폭발',
+          desc: '3중첩 도달 시 집중 관통 대폭발',
+          upgradeNote: '3중첩 대폭발'
         })
       ])
     })
@@ -817,11 +817,11 @@
       heroDamageScale: 0.72, bossDamageScale: 0.85,
       maxLevel: 3, atk: 2, maxHp: 4,
       levels: Object.freeze([
-        Object.freeze({ level: 1, interval: 2, range: 4, damage: 6, targets: 1, atk: 2, maxHp: 4, trigger: '매 2턴 종료', target: '4칸 내 적 1체', desc: '매 2턴 종료 시 4칸 내 적 1체에게 하늘 낙뢰(관통 6) 강타', upgradeNote: '매 2턴 · 4칸 1체 · 관통 6' }),
-        Object.freeze({ level: 2, interval: 2, range: 4, damage: 9, targets: 2, atk: 1, maxHp: 4, trigger: '매 2턴 종료', target: '4칸 내 적 2체', desc: '매 2턴 종료 시 4칸 내 적 2체에게 하늘 낙뢰(관통 9) 강타', upgradeNote: '1체→2체 · 피해 6→9' }),
-        Object.freeze({ level: 3, interval: 1, range: 5, damage: 11, targets: 2, atk: 2, maxHp: 5, trigger: '매 턴 종료', target: '5칸 내 적 2체', desc: '매 턴 종료 시 5칸 내 적 2체에게 천둥 낙뢰(관통 11) 자동 강타', upgradeNote: '매 2턴→매 턴 · 5칸 · 피해 9→11' })
+        Object.freeze({ level: 1, interval: 2, range: 4, damage: 6, targets: 1, atk: 2, maxHp: 4, trigger: '주기', target: '주변 낙뢰', desc: '주변 적에게 하늘 낙뢰 강타', upgradeNote: '' }),
+        Object.freeze({ level: 2, interval: 2, range: 4, damage: 9, targets: 2, atk: 1, maxHp: 4, trigger: '주기', target: '2체 낙뢰', desc: '주변 2체에게 하늘 낙뢰 강타', upgradeNote: '2체 동시 낙뢰' }),
+        Object.freeze({ level: 3, interval: 1, range: 5, damage: 11, targets: 2, atk: 2, maxHp: 5, trigger: '매 턴', target: '매 턴 2체', desc: '매 턴 주변 2체에게 천둥 낙뢰', upgradeNote: '매 턴 발동' })
       ]),
-      desc: '턴 종료마다 주변 적에게 하늘 낙뢰(관통) 자동 강타'
+      desc: '턴 종료마다 주변 적에게 낙뢰 강타'
     }),
     Object.freeze({
       id: 'crel_inferno', name: '용염의 심장', icon: '🔥', tier: 'legendary', gimmick: 'INFERNO',
@@ -829,9 +829,9 @@
       heroDamageScale: 0.7, bossDamageScale: 0.85,
       maxLevel: 3, atk: 2, maxHp: 4,
       levels: Object.freeze([
-        Object.freeze({ level: 1, radius: 1, damage: 5, atk: 2, maxHp: 4, trigger: '공격·계열 타격 시', target: '대상 중심 3×3', desc: '공격 시 대상 주변 3×3 모든 적에게 용염 폭발(관통 5)', upgradeNote: '3×3 폭발 · 관통 5' }),
-        Object.freeze({ level: 2, radius: 1, damage: 8, atk: 2, maxHp: 4, trigger: '공격·계열 타격 시', target: '대상 중심 3×3', desc: '공격 시 대상 주변 3×3 모든 적에게 용염 폭발(관통 8)', upgradeNote: '폭발 피해 5→8' }),
-        Object.freeze({ level: 3, radius: 2, damage: 11, atk: 2, maxHp: 6, trigger: '공격·계열 타격 시', target: '대상 중심 5×5', desc: '공격 시 대상 주변 5×5 광역 용염 대폭발(관통 11)', upgradeNote: '3×3→5×5 · 피해 8→11' })
+        Object.freeze({ level: 1, radius: 1, damage: 5, atk: 2, maxHp: 4, trigger: '공격', target: '주변 폭발', desc: '공격 시 대상 주변 화염 폭발', upgradeNote: '' }),
+        Object.freeze({ level: 2, radius: 1, damage: 8, atk: 2, maxHp: 4, trigger: '공격', target: '주변 폭발', desc: '공격 시 대상 주변 화염 폭발 강화', upgradeNote: '폭발 강화' }),
+        Object.freeze({ level: 3, radius: 2, damage: 11, atk: 2, maxHp: 6, trigger: '공격', target: '광역 대폭발', desc: '공격 시 넓은 범위 용염 대폭발', upgradeNote: '범위 확대' })
       ]),
       desc: '공격 시 대상 중심 광역 화염 폭발'
     }),
@@ -841,11 +841,11 @@
       heroDamageScale: 0.72, bossDamageScale: 0.85,
       maxLevel: 3, atk: 1, maxArmor: 2,
       levels: Object.freeze([
-        Object.freeze({ level: 1, radius: 1, damage: 5, atk: 1, maxArmor: 2, trigger: '매 턴 종료', target: '주변 1칸(3×3) 모든 적', desc: '매 턴 종료 시 주변 1칸 모든 적을 회전 성검으로 참격(관통 5)', upgradeNote: '1칸(3×3) · 관통 5' }),
-        Object.freeze({ level: 2, radius: 2, damage: 7, atk: 1, maxArmor: 1, trigger: '매 턴 종료', target: '주변 2칸(5×5) 모든 적', desc: '매 턴 종료 시 주변 2칸 모든 적을 회전 성검으로 참격(관통 7)', upgradeNote: '1칸→2칸(5×5) · 피해 5→7' }),
-        Object.freeze({ level: 3, radius: 2, damage: 10, atk: 2, maxArmor: 2, trigger: '매 턴 종료', target: '주변 2칸(5×5) 모든 적', desc: '매 턴 종료 시 주변 2칸 황금 성검진 대참격(관통 10)', upgradeNote: '피해 7→10 · 공+2 · 방+2' })
+        Object.freeze({ level: 1, radius: 1, damage: 5, atk: 1, maxArmor: 2, trigger: '매 턴', target: '주변 참격', desc: '턴 종료 시 주변 적 회전 참격', upgradeNote: '' }),
+        Object.freeze({ level: 2, radius: 2, damage: 7, atk: 1, maxArmor: 1, trigger: '매 턴', target: '2칸 참격', desc: '회전 성검 참격 범위 확대', upgradeNote: '범위 확대' }),
+        Object.freeze({ level: 3, radius: 2, damage: 10, atk: 2, maxArmor: 2, trigger: '매 턴', target: '2칸 대참격', desc: '황금 성검진 대참격', upgradeNote: '위력 대폭 강화' })
       ]),
-      desc: '턴 종료마다 주변 적에게 자동 회전 참격'
+      desc: '턴 종료마다 주변 적 회전 참격'
     }),
 
     // --- 영웅 4종 ---
@@ -855,11 +855,11 @@
       heroDamageScale: 0.75, bossDamageScale: 0.85,
       maxLevel: 3, maxHp: 5, keyword: 'LIFESTEAL',
       levels: Object.freeze([
-        Object.freeze({ level: 1, range: 2, targets: 1, damage: 4, heal: 3, maxHp: 5, keyword: 'LIFESTEAL', trigger: '공격·계열 타격 시', target: '2칸 내 1체', desc: '영구 『흡혈』 · 공격 시 2칸 내 적 1체에게 박쥐 타격(관통 4 · HP +3)', upgradeNote: '1체 · 관통 4 · 흡혈 +3' }),
-        Object.freeze({ level: 2, range: 2, targets: 2, damage: 7, heal: 5, maxHp: 5, trigger: '공격·계열 타격 시', target: '2칸 내 2체', desc: '공격 시 2칸 내 적 2체에게 박쥐 습격(관통 7 · HP +5)', upgradeNote: '1체→2체 · 피해 4→7 · 흡혈 +5' }),
-        Object.freeze({ level: 3, range: 3, targets: 3, damage: 10, heal: 7, maxHp: 6, atk: 2, trigger: '공격·계열 타격 시', target: '3칸 내 3체', desc: '공격 시 3칸 내 적 3체에게 진홍 박쥐 폭풍(관통 10 · HP +7)', upgradeNote: '3칸 3체 · 피해 7→10 · 흡혈 +7' })
+        Object.freeze({ level: 1, range: 2, targets: 1, damage: 4, heal: 3, maxHp: 5, keyword: 'LIFESTEAL', trigger: '공격', target: '박쥐 습격', desc: '공격 시 박쥐 떼 추가 타격·흡혈', upgradeNote: '' }),
+        Object.freeze({ level: 2, range: 2, targets: 2, damage: 7, heal: 5, maxHp: 5, trigger: '공격', target: '2체 습격', desc: '공격 시 박쥐 2체 습격·흡혈', upgradeNote: '2체 습격' }),
+        Object.freeze({ level: 3, range: 3, targets: 3, damage: 10, heal: 7, maxHp: 6, atk: 2, trigger: '공격', target: '3체 폭풍', desc: '공격 시 박쥐 3체 폭풍·흡혈', upgradeNote: '3체 폭풍' })
       ]),
-      desc: '공격 시 진홍 박쥐 떼가 추가 타격 및 체력 흡수'
+      desc: '공격 시 박쥐 떼 추가 타격·흡혈'
     }),
     Object.freeze({
       id: 'crel_void_chain', name: '공허 연쇄 창', icon: '🔱', tier: 'epic', gimmick: 'VOID_CHAIN',
@@ -867,11 +867,11 @@
       heroDamageScale: 0.75, bossDamageScale: 0.85,
       maxLevel: 3, atk: 2, keyword: 'PIERCE',
       levels: Object.freeze([
-        Object.freeze({ level: 1, range: 2, targets: 2, damage: 5, soloBonus: 0, atk: 2, keyword: 'PIERCE', trigger: '공격·계열 타격 시', target: '2칸 내 최대 2체 연쇄', desc: '영구 『관통』 · 공격 시 2칸 내 적 2체에게 공허 번개(관통 5) 연쇄', upgradeNote: '2칸 2체 · 관통 5' }),
-        Object.freeze({ level: 2, range: 3, targets: 3, damage: 8, soloBonus: 3, atk: 1, trigger: '공격·계열 타격 시', target: '3칸 내 최대 3체 연쇄', desc: '공격 시 3칸 내 적 3체에게 공허 번개(관통 8 · 단일 +3) 연쇄', upgradeNote: '3칸 3체 · 피해 5→8 · 단일 +3' }),
-        Object.freeze({ level: 3, range: 4, targets: 4, damage: 11, soloBonus: 5, atk: 2, trigger: '공격·계열 타격 시', target: '4칸 내 최대 4체 연쇄', desc: '공격 시 4칸 내 적 4체에게 공허 뇌창 대연쇄(관통 11 · 단일 +5)', upgradeNote: '4칸 4체 · 피해 8→11 · 단일 +5' })
+        Object.freeze({ level: 1, range: 2, targets: 2, damage: 5, soloBonus: 0, atk: 2, keyword: 'PIERCE', trigger: '공격', target: '2체 연쇄', desc: '공격 시 주변 공허 번개 연쇄', upgradeNote: '' }),
+        Object.freeze({ level: 2, range: 3, targets: 3, damage: 8, soloBonus: 3, atk: 1, trigger: '공격', target: '3체 연쇄', desc: '공격 시 3체 공허 번개 연쇄', upgradeNote: '3체 연쇄' }),
+        Object.freeze({ level: 3, range: 4, targets: 4, damage: 11, soloBonus: 5, atk: 2, trigger: '공격', target: '4체 연쇄', desc: '공격 시 4체 공허 뇌창 대연쇄', upgradeNote: '4체 대연쇄' })
       ]),
-      desc: '공격 시 주변 적에게 공허 번개 연쇄 폭발'
+      desc: '공격 시 주변 적 공허 번개 연쇄'
     }),
     Object.freeze({
       id: 'crel_frost_nova', name: '서리 수호 결계', icon: '❄️', tier: 'epic', gimmick: 'FROST_NOVA',
@@ -879,11 +879,11 @@
       heroDamageScale: 0.72, bossDamageScale: 0.85,
       maxLevel: 3, maxArmor: 2, keyword: 'DIVINE_SHIELD',
       levels: Object.freeze([
-        Object.freeze({ level: 1, interval: 2, radius: 2, damage: 5, weaken: 2, armorGain: 1, maxArmor: 2, keyword: 'DIVINE_SHIELD', trigger: '매 2턴 종료', target: '주변 2칸 모든 적', desc: '영구 『보호막』 · 매 2턴 2칸 서리 파동(관통 5 · 공-2 약화 · 방어 +1)', upgradeNote: '매 2턴 · 2칸 · 관통 5 · 공-2' }),
-        Object.freeze({ level: 2, interval: 2, radius: 2, damage: 8, weaken: 3, armorGain: 2, maxArmor: 1, trigger: '매 2턴 종료', target: '주변 2칸 모든 적', desc: '매 2턴 2칸 서리 파동(관통 8 · 공-3 약화 · 방어 +2)', upgradeNote: '피해 5→8 · 약화 -3 · 방어 +2' }),
-        Object.freeze({ level: 3, interval: 1, radius: 3, damage: 10, weaken: 4, armorGain: 2, maxArmor: 2, trigger: '매 턴 종료', target: '주변 3칸 모든 적', desc: '매 턴 3칸 절대영도 폭발(관통 10 · 공-4 약화 · 방어 +2)', upgradeNote: '매 턴 · 3칸 · 피해 8→10 · 공-4' })
+        Object.freeze({ level: 1, interval: 2, radius: 2, damage: 5, weaken: 2, armorGain: 1, maxArmor: 2, keyword: 'DIVINE_SHIELD', trigger: '주기', target: '서리 파동', desc: '주기적 서리 파동 · 적 약화', upgradeNote: '' }),
+        Object.freeze({ level: 2, interval: 2, radius: 2, damage: 8, weaken: 3, armorGain: 2, maxArmor: 1, trigger: '주기', target: '서리 파동', desc: '서리 파동·방어 회복 강화', upgradeNote: '파동·약화 강화' }),
+        Object.freeze({ level: 3, interval: 1, radius: 3, damage: 10, weaken: 4, armorGain: 2, maxArmor: 2, trigger: '매 턴', target: '광역 빙결', desc: '매 턴 넓은 범위 절대영도 폭발', upgradeNote: '매 턴 · 범위 확대' })
       ]),
-      desc: '주기적 서리 파동으로 적 약화 및 방어도 회복'
+      desc: '주기적 서리 파동 · 적 약화 · 방어 회복'
     }),
     Object.freeze({
       id: 'crel_shadow_blades', name: '그림자 분신 검무', icon: '💨', tier: 'epic', gimmick: 'SHADOW_BLADES',
@@ -891,25 +891,25 @@
       heroDamageScale: 0.72, bossDamageScale: 0.85,
       maxLevel: 3, atk: 1, keyword: 'FIRST_STRIKE',
       levels: Object.freeze([
-        Object.freeze({ level: 1, radius: 1, damage: 4, atk: 1, keyword: 'FIRST_STRIKE', trigger: '매 턴 행동 시', target: '주변 1칸 모든 적', desc: '영구 『선제타격』 · 이동·공격 시 1칸 내 적에게 분신 참격(관통 4)', upgradeNote: '1칸 · 관통 4' }),
-        Object.freeze({ level: 2, radius: 2, damage: 7, atk: 2, trigger: '매 턴 행동 시', target: '주변 2칸 모든 적', desc: '매 턴 행동 시 2칸 내 적에게 분신 쌍검 난무(관통 7)', upgradeNote: '1칸→2칸 · 피해 4→7' }),
-        Object.freeze({ level: 3, radius: 2, damage: 10, atk: 2, trigger: '매 턴 행동 시', target: '주변 2칸 모든 적', desc: '매 턴 행동 시 2칸 내 적에게 그림자 폭풍 연참(관통 10)', upgradeNote: '피해 7→10 · 공+2' })
+        Object.freeze({ level: 1, radius: 1, damage: 4, atk: 1, keyword: 'FIRST_STRIKE', trigger: '행동', target: '주변 참격', desc: '행동 시 주변 그림자 분신 참격', upgradeNote: '' }),
+        Object.freeze({ level: 2, radius: 2, damage: 7, atk: 2, trigger: '행동', target: '2칸 난무', desc: '분신 참격 범위 확대', upgradeNote: '범위 확대' }),
+        Object.freeze({ level: 3, radius: 2, damage: 10, atk: 2, trigger: '행동', target: '2칸 연참', desc: '그림자 폭풍 연참', upgradeNote: '위력 강화' })
       ]),
-      desc: '매 턴 행동 시 주변 적에게 그림자 분신 참격'
+      desc: '매 턴 행동 시 주변 분신 참격'
     }),
 
-    // --- 희귀 4종 (Stage 2 4종 전면 이식: 성배 · 포격기 · 회오리 · 유성우) ---
+    // --- 희귀 4종 ---
     Object.freeze({
       id: 'crel_holy_grail', name: '성광의 심판 성배', icon: '🏆', tier: 'rare', gimmick: 'HOLY_GRAIL',
       artAtlas: 'spritesheet_ext_clean', artFrame: 5, auraColor: 0x34d399,
       heroDamageScale: 0.72, bossDamageScale: 0.85,
       maxLevel: 3, maxHp: 4,
       levels: Object.freeze([
-        Object.freeze({ level: 1, interval: 3, radius: 2, damage: 5, heal: 4, armorGain: 1, maxHp: 4, trigger: '매 3턴 종료', target: '주변 2칸 + 자신 회복', desc: '매 3턴 2칸 성광 심판(관통 5) + HP +4 · 방어 +1 회복', upgradeNote: '매 3턴 · 2칸 · 관통 5 · +4♥' }),
-        Object.freeze({ level: 2, interval: 2, radius: 2, damage: 8, heal: 6, armorGain: 2, maxHp: 5, trigger: '매 2턴 종료', target: '주변 2칸 + 자신 회복', desc: '매 2턴 2칸 성광 심판(관통 8) + HP +6 · 방어 +2 회복', upgradeNote: '매 2턴 · 피해 5→8 · +6♥ +2🛡' }),
-        Object.freeze({ level: 3, interval: 2, radius: 3, damage: 11, heal: 8, armorGain: 3, maxHp: 6, trigger: '매 2턴 종료', target: '주변 3칸 + 자신 회복', desc: '매 2턴 3칸 대성광 심판(관통 11) + HP +8 · 방어 +3 회복', upgradeNote: '3칸 · 피해 8→11 · +8♥ +3🛡' })
+        Object.freeze({ level: 1, interval: 3, radius: 2, damage: 5, heal: 4, armorGain: 1, maxHp: 4, trigger: '주기', target: '성광 심판', desc: '주기적 성광 파동 · 체력 회복', upgradeNote: '' }),
+        Object.freeze({ level: 2, interval: 2, radius: 2, damage: 8, heal: 6, armorGain: 2, maxHp: 5, trigger: '주기', target: '성광 심판', desc: '성광 심판 주기 단축 · 회복 증가', upgradeNote: '주기 단축' }),
+        Object.freeze({ level: 3, interval: 2, radius: 3, damage: 11, heal: 8, armorGain: 3, maxHp: 6, trigger: '주기', target: '대성광 심판', desc: '넓은 범위 대성광 심판 · 대량 회복', upgradeNote: '범위 확대' })
       ]),
-      desc: '주기적 광역 성광 심판과 HP·방어도 회복 (생존 에너지 연계)'
+      desc: '주기적 광역 성광 심판 · 회복'
     }),
     Object.freeze({
       id: 'crel_abyss_bombard', name: '심연 연쇄 포격기', icon: '💣', tier: 'rare', gimmick: 'ABYSS_BOMBARD',
@@ -917,11 +917,11 @@
       heroDamageScale: 0.68, bossDamageScale: 0.85,
       maxLevel: 3, atk: 1,
       levels: Object.freeze([
-        Object.freeze({ level: 1, interval: 2, range: 4, volleys: 1, splashRadius: 1, damage: 6, atk: 1, trigger: '매 2턴 종료', target: '4칸 내 3×3 포격 1발', desc: '매 2턴 4칸 내 적에게 3×3 광역 포격 1발 투하(관통 6)', upgradeNote: '매 2턴 · 1발 · 3×3 관통 6' }),
-        Object.freeze({ level: 2, interval: 2, range: 4, volleys: 2, splashRadius: 1, damage: 8, atk: 1, trigger: '매 2턴 종료', target: '4칸 내 3×3 포격 2연발', desc: '매 2턴 4칸 내 적에게 3×3 광역 포격 2연발(각 관통 8)', upgradeNote: '1발→2연발 · 피해 6→8' }),
-        Object.freeze({ level: 3, interval: 1, range: 5, volleys: 2, splashRadius: 1, damage: 10, atk: 2, trigger: '매 턴 종료', target: '5칸 내 3×3 융단 포격 2연발', desc: '매 턴 5칸 내 적에게 3×3 융단 포격 2연발(각 관통 10)', upgradeNote: '매 턴 · 5칸 2연발 · 피해 8→10' })
+        Object.freeze({ level: 1, interval: 2, range: 4, volleys: 1, splashRadius: 1, damage: 6, atk: 1, trigger: '주기', target: '광역 포격', desc: '주기적 자동 광역 포격', upgradeNote: '' }),
+        Object.freeze({ level: 2, interval: 2, range: 4, volleys: 2, splashRadius: 1, damage: 8, atk: 1, trigger: '주기', target: '2연발 포격', desc: '자동 광역 포격 2연발', upgradeNote: '2연발 포격' }),
+        Object.freeze({ level: 3, interval: 1, range: 5, volleys: 2, splashRadius: 1, damage: 10, atk: 2, trigger: '매 턴', target: '융단 포격', desc: '매 턴 광역 융단 포격 2연발', upgradeNote: '매 턴 융단 포격' })
       ]),
-      desc: '자동 광역 포격 투하, 성장 시 다연발 융단 포격'
+      desc: '자동 광역 포격 · 성장 시 연발'
     }),
     Object.freeze({
       id: 'crel_gale_cyclone', name: '질풍 회오리 칼날', icon: '🌪️', tier: 'rare', gimmick: 'GALE_CYCLONE',
@@ -929,11 +929,11 @@
       heroDamageScale: 0.7, bossDamageScale: 0.85,
       maxLevel: 3, atk: 1,
       levels: Object.freeze([
-        Object.freeze({ level: 1, interval: 2, range: 3, dirs: 4, damage: 6, armorBreak: false, atk: 1, trigger: '매 2턴 종료', target: '십자 4방향 3칸 직선 관통', desc: '매 2턴 십자 4방향 3칸 직선 관통 검기 발사(관통 6)', upgradeNote: '매 2턴 · 4방향 3칸 · 관통 6' }),
-        Object.freeze({ level: 2, interval: 2, range: 4, dirs: 8, damage: 8, armorBreak: false, atk: 1, trigger: '매 2턴 종료', target: '전방위 8방향 4칸 직선 관통', desc: '매 2턴 8방향(십자+대각) 4칸 폭풍 검기 발사(관통 8)', upgradeNote: '4방향→8방향(4칸) · 피해 6→8' }),
-        Object.freeze({ level: 3, interval: 1, range: 4, dirs: 8, damage: 10, armorBreak: true, atk: 2, trigger: '매 턴 종료', target: '8방향 4칸 관통 + 방어 파쇄', desc: '매 턴 8방향 4칸 태풍 대검기 발사(관통 10 · 적 방어 50% 파쇄)', upgradeNote: '매 턴 · 피해 8→10 · 방어 파쇄!' })
+        Object.freeze({ level: 1, interval: 2, range: 3, dirs: 4, damage: 6, armorBreak: false, atk: 1, trigger: '주기', target: '4방향 검기', desc: '십자 방향 관통 검기 발사', upgradeNote: '' }),
+        Object.freeze({ level: 2, interval: 2, range: 4, dirs: 8, damage: 8, armorBreak: false, atk: 1, trigger: '주기', target: '8방향 검기', desc: '8방향 전방위 폭풍 검기 발사', upgradeNote: '8방향 확장' }),
+        Object.freeze({ level: 3, interval: 1, range: 4, dirs: 8, damage: 10, armorBreak: true, atk: 2, trigger: '매 턴', target: '8방향 대검기', desc: '매 턴 8방향 태풍 검기 · 방어 파쇄', upgradeNote: '매 턴 · 방어 파쇄' })
       ]),
-      desc: '여러 방향 직선 관통 검기로 사방 적 일소'
+      desc: '다방향 직선 관통 검기 발사'
     }),
     Object.freeze({
       id: 'crel_starfall_prism', name: '유성우 프리즘', icon: '☄️', tier: 'rare', gimmick: 'STARFALL_PRISM',
@@ -941,11 +941,11 @@
       heroDamageScale: 0.7, bossDamageScale: 0.85,
       maxLevel: 3, atk: 1,
       levels: Object.freeze([
-        Object.freeze({ level: 1, range: 3, meteors: 1, damage: 5, splash: 0, atk: 1, trigger: '공격·계열 타격 시', target: '3칸 내 유성 1발 낙하', desc: '공격 시 대상 위로 별빛 유성 1발 낙하(관통 5)', upgradeNote: '유성 1발 · 관통 5' }),
-        Object.freeze({ level: 2, range: 3, meteors: 2, damage: 7, splash: 4, atk: 1, maxHp: 4, trigger: '공격·계열 타격 시', target: '3칸 내 유성 2발 + 3×3 파편', desc: '공격 시 3칸 내 유성 2발(관통 7) + 착탄 3×3 파편(4)', upgradeNote: '1→2발 · 3×3 파편(4) 해금' }),
-        Object.freeze({ level: 3, range: 4, meteors: 3, damage: 9, splash: 5, atk: 2, maxHp: 4, trigger: '공격·계열 타격 시', target: '4칸 내 유성 3발 + 3×3 파편', desc: '공격 시 4칸 내 대유성우 3발(관통 9) + 착탄 3×3 파편(5)', upgradeNote: '4칸 3발 · 피해 7→9 · 파편 5' })
+        Object.freeze({ level: 1, range: 3, meteors: 1, damage: 5, splash: 0, atk: 1, trigger: '공격', target: '유성 낙하', desc: '공격 시 하늘에서 유성 낙하', upgradeNote: '' }),
+        Object.freeze({ level: 2, range: 3, meteors: 2, damage: 7, splash: 4, atk: 1, maxHp: 4, trigger: '공격', target: '유성 2발', desc: '공격 시 유성 2발 · 착탄 파편', upgradeNote: '2발 · 착탄 파편' }),
+        Object.freeze({ level: 3, range: 4, meteors: 3, damage: 9, splash: 5, atk: 2, maxHp: 4, trigger: '공격', target: '대유성우', desc: '공격 시 대유성우 3발 · 착탄 파편', upgradeNote: '3발 대유성우' })
       ]),
-      desc: '공격 연계 유성 낙하 및 착탄 3×3 별빛 파편'
+      desc: '공격 연계 유성 낙하 · 착탄 파편'
     })
   ]);
 
