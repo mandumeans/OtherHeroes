@@ -4098,9 +4098,9 @@
   // ============================================================================
 
   var DIFFICULTY_META = {
-    EASY: { label: '쉬움', desc: '첫 플레이 추천 · 적 대폭 약화 + 영웅 스탯·포션·경험치 보너스' },
-    NORMAL: { label: '보통', desc: '표준 대륙 밸런스' },
-    HARD: { label: '어려움', desc: '강화된 라이벌과 몬스터' }
+    EASY: { label: '쉬움' },
+    NORMAL: { label: '보통' },
+    HARD: { label: '어려움' }
   };
 
   function isDifficultyUnlocked(diffId) {
@@ -4172,7 +4172,6 @@
 
   function renderDifficultySelector() {
     var row = byId('difficulty-select-row');
-    var descEl = byId('difficulty-desc');
     if (!row) return;
     var rec = getRecommendedDifficulty();
     if (!uiState.selectedDifficulty || !isDifficultyUnlocked(uiState.selectedDifficulty)) {
@@ -4185,17 +4184,12 @@
       var d = b.getAttribute('data-difficulty');
       var meta = DIFFICULTY_META[d] || DIFFICULTY_META.EASY;
       var unlocked = isDifficultyUnlocked(d);
-      var isRec = unlocked && d === rec;
       var isSel = unlocked && d === cur;
       b.classList.toggle('active', isSel);
       b.classList.toggle('locked', !unlocked);
       b.setAttribute('aria-checked', isSel ? 'true' : 'false');
       b.setAttribute('aria-disabled', unlocked ? 'false' : 'true');
-      b.innerHTML = (unlocked ? '' : '🔒 ') + escapeHtml(meta.label) + (isRec ? '<span class="diff-rec-tag">추천</span>' : '');
-    }
-    if (descEl) {
-      var curMeta = DIFFICULTY_META[cur] || DIFFICULTY_META.EASY;
-      descEl.textContent = curMeta.desc;
+      b.innerHTML = (unlocked ? '' : '🔒 ') + escapeHtml(meta.label);
     }
   }
 
@@ -6104,46 +6098,51 @@
     var isInitialFork = Boolean(player && !player.buildId);
     var archObj = (CT && player) ? CT.getArchetype(player.archetype) : null;
     if (eyebrowEl) {
-      eyebrowEl.textContent = (s.pendingRewardSource || '성장 보상') + (archObj ? (' · ' + archObj.icon + ' ' + archObj.name + '계') : '');
+      eyebrowEl.textContent = isInitialFork
+        ? (archObj ? (archObj.name + '계 · ' + archObj.actionName) : '빌드')
+        : (s.pendingRewardSource || '보상');
     }
     if (titleEl) {
-      titleEl.textContent = isInitialFork ? '전투 빌드 선택 · 1단계 해금' : '성장 보상 · 3지선다';
+      titleEl.textContent = isInitialFork ? '빌드 선택' : '보상 선택';
     }
 
     var TIER_ACCENTS = { legendary: '#e0b44b', epic: '#b07ce8', rare: '#4ea8de', common: '#8c98a8' };
     var KW_LABELS = { LIFESTEAL: '흡혈', PIERCE: '관통', FIRST_STRIKE: '선제타격', DIVINE_SHIELD: '보호막' };
 
     var buildLvlBar = function (curLv, nextLv, maxLv) {
-      if (maxLv <= 1) return '<div class="abyss-lvl-single">단일 각성</div>';
+      if (maxLv <= 1) return '';
       var segs = '';
       for (var p = 1; p <= maxLv; p++) {
         var cls = p <= curLv ? 'filled' : (p === nextLv ? 'next' : 'empty');
         segs += '<span class="abyss-lvl-seg ' + cls + '"></span>';
       }
-      var lvText = curLv > 0 ? ('Lv.' + curLv + ' → <b>Lv.' + nextLv + '</b>') : ('Lv.<b>1</b>/' + maxLv);
+      var lvText = curLv > 0 ? ('Lv.' + curLv + ' → <b>' + nextLv + '</b>') : ('Lv.<b>1</b>/' + maxLv);
       return '<div class="abyss-lvl-bar">' + segs + '<span class="abyss-lvl-meta">' + lvText + '</span></div>';
     };
 
     var owned = (player && Array.isArray(player.cursedRelics)) ? player.cursedRelics : [];
-    var slotsHtml = '<div class="abyss-slot-bar"><span class="abyss-slot-caption">' +
-      (player && player.buildName ? (escapeHtml(player.buildName) + ' Lv.' + (player.buildTier || 1) + '/5 · ') : '') +
-      '유물 ' + owned.length + '/3</span>';
-    for (var sl = 0; sl < 3; sl++) {
-      var item = owned[sl];
-      if (item) {
-        var meta = CT && CT.getCursedRelicById ? CT.getCursedRelicById(item.id) : null;
-        var sAt = (meta && meta.artAtlas) || item.artAtlas || 'spritesheet_ext_clean';
-        var sFr = (meta && typeof meta.artFrame === 'number') ? meta.artFrame : (item.artFrame || 4);
-        var sTi = (meta && meta.tier) || item.tier || 'rare';
-        slotsHtml += '<span class="abyss-slot-cell is-filled" style="--slot-accent:' + (TIER_ACCENTS[sTi] || '#7d6838') + ';" title="' + escapeHtml(item.name + ' Lv.' + (item.level || 1) + '/3') + '">' +
-          '<span class="pixel-sprite" style="' + getAtlasSpriteStyle(sAt, sFr, 24) + '"></span>' +
-          '<span class="abyss-slot-lv">' + (item.level || 1) + '</span>' +
-        '</span>';
-      } else {
-        slotsHtml += '<span class="abyss-slot-cell is-empty" title="빈 공용 유물 슬롯"></span>';
+    var slotsHtml = '';
+    if (!isInitialFork) {
+      slotsHtml = '<div class="abyss-slot-bar"><span class="abyss-slot-caption">' +
+        (player && player.buildName ? (escapeHtml(player.buildName) + ' Lv.' + (player.buildTier || 1) + ' · ') : '') +
+        '유물 ' + owned.length + '/3</span>';
+      for (var sl = 0; sl < 3; sl++) {
+        var item = owned[sl];
+        if (item) {
+          var meta = CT && CT.getCursedRelicById ? CT.getCursedRelicById(item.id) : null;
+          var sAt = (meta && meta.artAtlas) || item.artAtlas || 'spritesheet_ext_clean';
+          var sFr = (meta && typeof meta.artFrame === 'number') ? meta.artFrame : (item.artFrame || 4);
+          var sTi = (meta && meta.tier) || item.tier || 'rare';
+          slotsHtml += '<span class="abyss-slot-cell is-filled" style="--slot-accent:' + (TIER_ACCENTS[sTi] || '#7d6838') + ';" title="' + escapeHtml(item.name + ' Lv.' + (item.level || 1) + '/3') + '">' +
+            '<span class="pixel-sprite" style="' + getAtlasSpriteStyle(sAt, sFr, 24) + '"></span>' +
+            '<span class="abyss-slot-lv">' + (item.level || 1) + '</span>' +
+          '</span>';
+        } else {
+          slotsHtml += '<span class="abyss-slot-cell is-empty"></span>';
+        }
       }
+      slotsHtml += '</div>';
     }
-    slotsHtml += '</div>';
 
     var rerollTokens = player ? (Number(player.rerollTokens) || 0) : 0;
     var rerollBtnHtml = (!isInitialFork && rerollTokens > 0)
@@ -6160,34 +6159,35 @@
       var curLv = Number(ch.currentLevel) || 0;
       var nextLv = Number(ch.nextLevel) || 1;
       var maxLv = Number(ch.maxLevel) || 1;
+
+      var topLabel = isBuild ? (ch.styleLabel || '빌드') : (ch.badge || '유물');
       var stateTag = ch.isOverflowFallback
         ? '<span class="abyss-state-tag is-upgrade">초월</span>'
         : (isBuild && nextLv === 5
-          ? '<span class="abyss-state-tag is-upgrade">★ 5단계 각성</span>'
+          ? '<span class="abyss-state-tag is-upgrade">★ 각성</span>'
           : (isUpg
-            ? '<span class="abyss-state-tag is-upgrade">강화 ' + curLv + '→' + nextLv + '</span>'
-            : '<span class="abyss-state-tag is-new">' + (isBuild ? '빌드 해금' : '신규 유물') + '</span>'));
+            ? '<span class="abyss-state-tag is-upgrade">Lv.' + curLv + '→' + nextLv + '</span>'
+            : (!isInitialFork ? '<span class="abyss-state-tag is-new">신규</span>' : '')));
 
-      var metaChips = [];
-      if (ch.trigger) metaChips.push('<span class="s3-meta-chip">' + escapeHtml(ch.trigger) + '</span>');
-      if (ch.target) metaChips.push('<span class="s3-meta-chip">' + escapeHtml(ch.target) + '</span>');
-      if (ch.cooldown > 0) metaChips.push('<span class="s3-meta-chip">' + (isBuild ? ('쿨 ' + ch.cooldown + '턴') : ('주기 ' + ch.cooldown + '턴')) + '</span>');
+      var cleanDesc = String(ch.desc || '')
+        .replace(/^★\s*5단계\s*각성:\s*/, '')
+        .replace(/^영구\s*『[^』]+』\s*·\s*/, '')
+        .trim();
 
       var deltaChips = '';
       if (ch.atk && player) deltaChips += '<span class="sts-delta-chip delta-atk">공 +' + ch.atk + '</span>';
       if (ch.maxHp && player) deltaChips += '<span class="sts-delta-chip delta-hp">체 +' + ch.maxHp + '</span>';
       if (ch.maxArmor && player) deltaChips += '<span class="sts-delta-chip delta-arm">방 +' + ch.maxArmor + '</span>';
       if (ch.keyword) deltaChips += '<span class="sts-delta-chip delta-kw">' + escapeHtml(KW_LABELS[ch.keyword] || ch.keyword) + '</span>';
-      if (isBuild) deltaChips += '<span class="sts-delta-chip delta-atk">공 +' + (nextLv === 5 ? 3 : 1) + '</span><span class="sts-delta-chip delta-hp">체 +' + (nextLv === 5 ? 9 : 3) + '</span>';
 
-      var ctaTxt = ch.isOverflowFallback ? '초월 선택' : (isBuild ? (curLv === 0 ? '빌드 선택 (Lv.1)' : ('Lv.' + nextLv + ' 강화')) : (isUpg ? ('Lv.' + nextLv + ' 진화') : '유물 장착'));
+      var ctaTxt = ch.isOverflowFallback ? '선택' : (isUpg ? ('Lv.' + nextLv + ' 강화') : '선택');
 
       cardsHtml +=
         '<button type="button" class="sts-card tier-' + tierCls + (isUpg ? ' is-upgrade-card' : '') + (isBuild ? ' is-build-card' : '') + ' ab-relic-pick" style="--card-idx:' + i + ';" data-choice-id="' + escapeHtml(ch.id) + '">' +
           '<div class="abyss-card-top">' +
             '<span class="abyss-card-top-left">' +
               '<span class="abyss-keycap">' + (i + 1) + '</span>' +
-              '<span class="abyss-tier-label">' + escapeHtml(ch.badge || (isBuild ? '계열 빌드' : '공용 유물')) + '</span>' +
+              '<span class="abyss-tier-label">' + escapeHtml(topLabel) + '</span>' +
             '</span>' +
             stateTag +
           '</div>' +
@@ -6195,13 +6195,12 @@
             '<div class="abyss-art-frame">' +
               '<div class="pixel-sprite sts-card-art" style="' + getAtlasSpriteStyle(ch.artAtlas || 'spritesheet_ext_clean', typeof ch.artFrame === 'number' ? ch.artFrame : 4, 64) + '"></div>' +
             '</div>' +
-            '<div class="sts-card-name">' + escapeHtml((ch.icon ? ch.icon + ' ' : '') + ch.name) + '</div>' +
+            '<div class="sts-card-name">' + escapeHtml(ch.name) + '</div>' +
             buildLvlBar(curLv, nextLv, maxLv) +
           '</div>' +
           '<div class="abyss-card-body">' +
-            (metaChips.length > 0 ? ('<div class="s3-card-meta-row">' + metaChips.join('') + '</div>') : '') +
-            '<div class="sts-card-desc">' + escapeHtml(ch.desc) + '</div>' +
-            (ch.upgradeNote ? ('<div class="abyss-upgrade-diff">' + escapeHtml(ch.upgradeNote) + '</div>') : '') +
+            '<div class="sts-card-desc">' + escapeHtml(cleanDesc) + '</div>' +
+            (isUpg && ch.upgradeNote ? ('<div class="abyss-upgrade-diff">' + escapeHtml(ch.upgradeNote) + '</div>') : '') +
             (deltaChips ? ('<div class="sts-delta-row">' + deltaChips + '</div>') : '') +
           '</div>' +
           '<div class="sts-card-cta">' + escapeHtml(ctaTxt) + '</div>' +
@@ -6209,15 +6208,13 @@
     }
     cardsHtml += '</div>';
 
-    var noteTxt = isInitialFork
-      ? '이번 판에서 <strong>Lv.1→5까지 집중 육성할 계열 빌드 1종</strong>을 선택하세요. (숫자키 1–2)'
-      : '<strong>계열 빌드 강화 또는 공용 유물 1종</strong>을 선택하세요. (숫자키 1–3)';
+    var topStripHtml = (!isInitialFork && (slotsHtml || rerollBtnHtml))
+      ? ('<div class="abyss-context-strip ctx-relic s3-compact-strip">' +
+          '<div class="abyss-context-right">' + slotsHtml + rerollBtnHtml + '</div>' +
+        '</div>')
+      : '';
 
-    body.innerHTML =
-      '<div class="abyss-context-strip ctx-relic">' +
-        '<p class="abyss-context-note">' + noteTxt + '</p>' +
-        '<div class="abyss-context-right">' + slotsHtml + rerollBtnHtml + '</div>' +
-      '</div>' + cardsHtml;
+    body.innerHTML = topStripHtml + cardsHtml;
 
     var locked = false;
     var pickBtns = body.querySelectorAll('.ab-relic-pick');
