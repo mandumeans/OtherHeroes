@@ -763,14 +763,32 @@
     var sceneApi = getSceneApi();
     var worldScene = sceneApi ? sceneApi.getWorldScene() : null;
     if (worldScene) {
+      var heroPowerFxPayload = null;
       if (nextState.mode !== 'ABYSS_DUNGEON' && action.type === T.ACTIONS.USE_HERO_POWER && prevPlayer) {
-        var pName = prevPlayer.heroPower ? prevPlayer.heroPower.name : '영웅 능력';
-        worldScene.playHeroPowerVfx(prevPlayer.x, prevPlayer.y, pName, action.targetX, action.targetY);
+        // Prevent double VFX in Stage 3 when engine already emitted a ranged power FX (`VOID_CHAIN` / `MARK_CAST`)
+        var castleEmittedRangedPower = Boolean(
+          nextState.mode === 'CASTLE_NOSFERATU' &&
+          Array.isArray(nextState.lastCastleFx) &&
+          nextState.lastCastleFx.some(function (f) { return f && (f.kind === 'VOID_CHAIN' || f.kind === 'MARK_CAST'); })
+        );
+        if (!castleEmittedRangedPower) {
+          var pName = (prevPlayer.heroPower && prevPlayer.heroPower.name) || (prevPlayer.power && prevPlayer.power.name) || '영웅 능력';
+          heroPowerFxPayload = {
+            gx: nextPlayer ? nextPlayer.x : prevPlayer.x,
+            gy: nextPlayer ? nextPlayer.y : prevPlayer.y,
+            label: pName,
+            targetX: action.targetX,
+            targetY: action.targetY,
+            heroClassId: prevPlayer.classId || prevPlayer.id
+          };
+        }
       }
       var floorChanged = Boolean(nextState.mode === 'ABYSS_DUNGEON' && prevState && nextState.floor !== prevState.floor);
       worldScene.syncState(nextState, {
         forceCenter: floorChanged,
         panToPlayer: !options.keepCamera,
+        isDashAction: Boolean(nextState.mode === 'CONTINENT' && action.type === T.ACTIONS.DASH_PURSUIT),
+        heroPowerFx: heroPowerFxPayload,
         terminalCombat: terminalCombat,
         onTerminalComplete: terminalCombat ? function () { completeTerminalCinematic(true); } : null
       });
@@ -1173,6 +1191,10 @@
       } else if (nextSuz > meta.prevSuz) {
         if (Audio) Audio.playCityAlly();
         showToast('종주국 획득 (' + nextSuz + '/5)', 'tone-emerald');
+      } else if (action.type === 'USE_ARCHETYPE_ACTION') {
+        if (Audio && (!Array.isArray(nextState.lastCastleFx) || nextState.lastCastleFx.length === 0)) {
+          Audio.playHeroPower(nextPlayer.classId || nextPlayer.id);
+        }
       } else if (action.type === T.ACTIONS.DASH_PURSUIT) {
         if (Audio) Audio.playHeroPower(nextPlayer.classId || nextPlayer.id);
         showToast('질주 돌격', 'tone-gold');

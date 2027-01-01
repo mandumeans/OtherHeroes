@@ -679,6 +679,12 @@
         this.powerRangeMarkers = [];
         this.currentState = null;
         this.prevEntityPositions = {};
+        this.prevEntitySnapshots = {};
+        this.lastSyncedTurn = -1;
+        this.skillFxTimers = [];
+        this.pendingGhostTargets = {};
+        this.activeChoreoNodes = [];
+        this.skipHopHeroIds = {};
         this.lastAnimatedCombatKey = null;
         this.lastAnimatedBahamutSlainTurn = -1;
         this.lastAnimatedHiddenBossSpawnTurn = -1;
@@ -1371,10 +1377,42 @@
         if (opts.forceCenter) {
           this.initialFogSynced = false;
           this.prevEntityPositions = {};
+          this.prevEntitySnapshots = {};
           this.lastAnimatedAbyssFxKey = null;
+          this.lastAnimatedCastleFxKey = null;
+          this.lastSyncedTurn = -1;
+          this.flushSkillChoreography();
+        } else if (this.lastSyncedTurn !== -1 && state.turn !== this.lastSyncedTurn) {
+          this.flushSkillChoreography();
         }
         var prevPositions = this.prevEntityPositions || {};
+        var prevSnapshots = this.prevEntitySnapshots || {};
         this.currentState = state;
+
+        // Detect dash-driven heroes on this turn so syncUnits doesn't hop/teleport them before the dash slide plays
+        this.skipHopHeroIds = {};
+        var pDashCheck = getPlayerHero(state);
+        if (!opts.skipCombatAnim && pDashCheck && pDashCheck.alive) {
+          if (opts.isDashAction) {
+            this.skipHopHeroIds[pDashCheck.id] = true;
+          } else if (state.mode === 'CASTLE_NOSFERATU' && Array.isArray(state.lastCastleFx)) {
+            for (var dfi = 0; dfi < state.lastCastleFx.length; dfi++) {
+              var dfx = state.lastCastleFx[dfi];
+              if (dfx && (dfx.kind === 'STRIKE_CLEAVE' || dfx.kind === 'STRIKE_PURSUIT') && dfx.toX === pDashCheck.x && dfx.toY === pDashCheck.y) {
+                this.skipHopHeroIds[pDashCheck.id] = true;
+                break;
+              }
+            }
+          } else if (state.mode === 'ABYSS_DUNGEON' && Array.isArray(state.lastAbyssFx)) {
+            for (var afi = 0; afi < state.lastAbyssFx.length; afi++) {
+              var afx = state.lastAbyssFx[afi];
+              if (afx && afx.type === 'HERO_DASH') {
+                this.skipHopHeroIds[pDashCheck.id] = true;
+                break;
+              }
+            }
+          }
+        }
 
         // Keep active map dimensions & camera bounds synchronized across 24x24 Abyss, 36x36 Continent, and 64x64 Castle!
         var nextW = T.safeInt(state.width, 36);
@@ -1587,24 +1625,50 @@
           }
         }
 
+        // Stage 1 Dash Pursuit high-speed slide + afterimages
+        if (opts.isDashAction && !opts.skipCombatAnim && player && player.alive && prevPositions[player.id]) {
+          var prevPD = prevPositions[player.id];
+          if (prevPD.x !== player.x || prevPD.y !== player.y) {
+            var pDashView = this.unitViewMap['hero_' + player.id];
+            if (pDashView) {
+              this.playDashSlideWithAfterimages(pDashView, prevPD.x, prevPD.y, player.x, player.y, 0xf97316);
+            }
+          }
+        }
+
+        // Stage 1 / Stage 3 Self-Buff Hero Power VFX (unified after syncUnits so ghost targets & caster motions align)
+        if (opts.heroPowerFx && !opts.skipCombatAnim) {
+          var hpf = opts.heroPowerFx;
+          if (typeof hpf.targetX === 'number' && typeof hpf.targetY === 'number' && (hpf.targetX !== hpf.gx || hpf.targetY !== hpf.gy)) {
+            this.prepareGhostTargetsForFx(state, prevSnapshots, [{ toX: hpf.targetX, toY: hpf.targetY }]);
+          }
+          this.playHeroPowerVfx(hpf.gx, hpf.gy, hpf.label, hpf.targetX, hpf.targetY, {
+            heroClassId: hpf.heroClassId,
+            color: hpf.color
+          });
+        }
+
         // Stage 2 Companion Bolts, Heal Waves, Synergy Bursts, Stairs Unseal & Trap VFX
         if (state.mode === 'ABYSS_DUNGEON' && Array.isArray(state.lastAbyssFx) && state.lastAbyssFx.length > 0 && !opts.skipCombatAnim) {
           var fxSig = state.turn + ':' + state.floor + ':' + state.lastAbyssFx.length + ':' + state.lastAbyssFx.map(function (f) { return f.type + (f.x || f.fromX || 0); }).join(',');
           if (fxSig !== this.lastAnimatedAbyssFxKey) {
             this.lastAnimatedAbyssFxKey = fxSig;
+            this.prepareGhostTargetsForFx(state, prevSnapshots, state.lastAbyssFx);
             this.playAbyssFx(state.lastAbyssFx, state, T);
           }
         }
-        // Stage 3 Cursed Relic Active Gimmick VFX (Player & Visible AI Rivals!)
+        // Stage 3 Archetype & Cursed Relic Active Gimmick VFX (Beat Sequencer + Ghost Impact!)
         if (state.mode === 'CASTLE_NOSFERATU' && Array.isArray(state.lastCastleFx) && state.lastCastleFx.length > 0 && !opts.skipCombatAnim) {
           var cFxSig = state.turn + ':' + state.lastCastleFx.length + ':' + state.lastCastleFx.map(function (f) { return f.kind + (f.x || f.fromX || 0); }).join(',');
           if (cFxSig !== this.lastAnimatedCastleFxKey) {
             this.lastAnimatedCastleFxKey = cFxSig;
-            this.playCastleFx(state.lastCastleFx);
+            this.prepareGhostTargetsForFx(state, prevSnapshots, state.lastCastleFx);
+            this.playCastleFx(state.lastCastleFx, state, T);
           }
         }
 
-        // Snapshot positions for next turn's bump animation
+        // Snapshot positions & visual frames for next turn's bump & Ghost Impact choreography
+        this.lastSyncedTurn = state.turn;
         this.snapshotEntityPositions(state);
         this.renderPowerRangeOverlay();
       }
@@ -2371,7 +2435,15 @@
 
           var hWorldX = hero.x * TILE_SIZE + TILE_SIZE * 0.5;
           var hWorldY = hero.y * TILE_SIZE + TILE_SIZE * 0.5;
-          this.moveUnitWithHop(hView, prevPos[hero.id], hero.x, hero.y, hWorldX, hWorldY);
+          if (this.skipHopHeroIds && this.skipHopHeroIds[hero.id]) {
+            if (this.tweens) this.tweens.killTweensOf(hView.container);
+            hView.isHopping = false;
+            hView.sprite.y = -2;
+            hView.container.setPosition(hWorldX, hWorldY);
+            hView.container.setAlpha(1);
+          } else {
+            this.moveUnitWithHop(hView, prevPos[hero.id], hero.x, hero.y, hWorldX, hWorldY);
+          }
           hView.container.setDepth(isMe ? 25 : 23);
           hView.container.setVisible(true);
           hView.isBreathingUnit = true;
@@ -2478,20 +2550,576 @@
       }
 
       snapshotEntityPositions(state) {
+        var T = getTypes();
         var map = {};
+        var snaps = {};
         if (state && Array.isArray(state.heroes)) {
           for (var i = 0; i < state.heroes.length; i++) {
             var h = state.heroes[i];
-            if (h) map[h.id] = { x: h.x, y: h.y, key: 'hero_' + h.id };
+            if (!h) continue;
+            map[h.id] = { x: h.x, y: h.y, key: 'hero_' + h.id };
+            if (h.alive) {
+              var hv = this.unitViewMap['hero_' + h.id];
+              var hTex = (hv && hv.sprite && hv.sprite.texture) ? hv.sprite.texture.key : (typeof h.castleFrame === 'number' ? 'castle_sprites' : (typeof h.abyssFrame === 'number' ? 'abyss_sprites' : 'spritesheet_clean'));
+              var hFrm = (hv && hv.sprite && hv.sprite.frame) ? Number(hv.sprite.frame.name) : (typeof h.castleFrame === 'number' ? h.castleFrame : (typeof h.abyssFrame === 'number' ? h.abyssFrame : (h.spriteFrame || 0)));
+              snaps[h.id] = {
+                id: h.id,
+                key: 'hero_' + h.id,
+                x: h.x,
+                y: h.y,
+                isHero: true,
+                isBoss: false,
+                visible: Boolean(hv && hv.container && hv.container.visible),
+                texture: hTex,
+                frame: Number.isFinite(hFrm) ? hFrm : 0,
+                sizePx: h.isPlayer ? 56 : 54,
+                flipX: Boolean(hv && hv.sprite && hv.sprite.flipX)
+              };
+            }
           }
         }
         if (state && Array.isArray(state.monsters)) {
           for (var m = 0; m < state.monsters.length; m++) {
             var mon = state.monsters[m];
-            if (mon && mon.id) map[mon.id] = { x: mon.x, y: mon.y, key: 'mon_' + mon.id };
+            if (!mon || !mon.id) continue;
+            map[mon.id] = { x: mon.x, y: mon.y, key: 'mon_' + mon.id };
+            if (mon.alive !== false && (typeof mon.hp !== 'number' || mon.hp > 0)) {
+              var mv = this.unitViewMap['mon_' + mon.id];
+              var resolvedM = T ? this.resolveEntityTexture(mon, T, T.SPRITE_FRAMES.MONSTER_GOBLIN) : { texture: 'spritesheet_clean', frame: mon.spriteFrame || 8 };
+              var isBossM = Boolean(mon.isBoss || mon.isGatekeeper || mon.category === 'WORLD_BOSS' || mon.category === 'NOSFERATU_BOSS' || mon.category === 'HIDDEN_BOSS' || mon.category === 'CENTRAL_RAID');
+              snaps[mon.id] = {
+                id: mon.id,
+                key: 'mon_' + mon.id,
+                x: mon.x,
+                y: mon.y,
+                isHero: false,
+                isBoss: isBossM,
+                visible: Boolean(mv && mv.container && mv.container.visible),
+                texture: (mv && mv.sprite && mv.sprite.texture) ? mv.sprite.texture.key : resolvedM.texture,
+                frame: (mv && mv.sprite && mv.sprite.frame && Number.isFinite(Number(mv.sprite.frame.name))) ? Number(mv.sprite.frame.name) : resolvedM.frame,
+                sizePx: isBossM ? 64 : 50,
+                flipX: Boolean(mv && mv.sprite && mv.sprite.flipX)
+              };
+            }
           }
         }
         this.prevEntityPositions = map;
+        this.prevEntitySnapshots = snaps;
+      }
+
+      // ============================================================================
+      // PLAN A: SKILL CHOREOGRAPHY (GHOST IMPACT, CASTER MOTION, HITSTOP, BEAT QUEUE)
+      // ============================================================================
+
+      flushSkillChoreography() {
+        if (Array.isArray(this.skillFxTimers)) {
+          for (var ti = 0; ti < this.skillFxTimers.length; ti++) {
+            var ev = this.skillFxTimers[ti];
+            if (ev && typeof ev.remove === 'function') ev.remove(false);
+          }
+          this.skillFxTimers = [];
+        }
+        if (this.pendingGhostTargets) {
+          var gKeys = Object.keys(this.pendingGhostTargets);
+          for (var gk = 0; gk < gKeys.length; gk++) {
+            var arr = this.pendingGhostTargets[gKeys[gk]];
+            if (!Array.isArray(arr)) continue;
+            for (var gi = 0; gi < arr.length; gi++) {
+              var gItem = arr[gi];
+              if (gItem && gItem.container && gItem.container.scene) gItem.container.destroy();
+            }
+          }
+          this.pendingGhostTargets = {};
+        }
+        if (Array.isArray(this.activeChoreoNodes)) {
+          for (var ni = 0; ni < this.activeChoreoNodes.length; ni++) {
+            var nd = this.activeChoreoNodes[ni];
+            if (nd && nd.scene && typeof nd.destroy === 'function') nd.destroy();
+          }
+          this.activeChoreoNodes = [];
+        }
+      }
+
+      scheduleSkillFx(delayMs, fn) {
+        if (typeof fn !== 'function') return;
+        if (!delayMs || delayMs <= 0 || !this.time) {
+          fn();
+          return;
+        }
+        var self = this;
+        var timer = this.time.delayedCall(delayMs, function () {
+          if (!self || !self.scene || !self.scene.isActive()) return;
+          fn();
+        });
+        this.skillFxTimers.push(timer);
+      }
+
+      prepareGhostTargetsForFx(state, prevSnapshots, fxList) {
+        if (!state || !prevSnapshots || !Array.isArray(fxList) || !this.add || !this.textures) return;
+        var aliveIds = {};
+        if (Array.isArray(state.heroes)) {
+          for (var hi = 0; hi < state.heroes.length; hi++) {
+            if (state.heroes[hi] && state.heroes[hi].alive) aliveIds[state.heroes[hi].id] = true;
+          }
+        }
+        if (Array.isArray(state.monsters)) {
+          for (var mi = 0; mi < state.monsters.length; mi++) {
+            var m = state.monsters[mi];
+            if (m && m.alive !== false && (typeof m.hp !== 'number' || m.hp > 0)) aliveIds[m.id] = true;
+          }
+        }
+
+        // Gather all tile coordinates involved in this turn's FX
+        var touchedCoords = {};
+        var markCoord = function (x, y) {
+          if (typeof x === 'number' && typeof y === 'number') touchedCoords[x + ',' + y] = true;
+        };
+        for (var i = 0; i < fxList.length; i++) {
+          var fx = fxList[i];
+          if (!fx) continue;
+          markCoord(fx.x, fx.y);
+          markCoord(fx.toX, fx.toY);
+          if (Array.isArray(fx.targets)) {
+            for (var t = 0; t < fx.targets.length; t++) {
+              if (fx.targets[t]) markCoord(fx.targets[t].x, fx.targets[t].y);
+            }
+          }
+          if (Array.isArray(fx.path)) {
+            for (var p = 0; p < fx.path.length; p++) {
+              if (fx.path[p]) markCoord(fx.path[p].x, fx.path[p].y);
+            }
+          }
+          if (Array.isArray(fx.rayEnds)) {
+            for (var r = 0; r < fx.rayEnds.length; r++) {
+              if (fx.rayEnds[r]) markCoord(fx.rayEnds[r].x, fx.rayEnds[r].y);
+            }
+          }
+        }
+
+        var self = this;
+        var sIds = Object.keys(prevSnapshots);
+        for (var k = 0; k < sIds.length; k++) {
+          var snap = prevSnapshots[sIds[k]];
+          if (!snap || !snap.visible || aliveIds[snap.id]) continue;
+          if (snap.id === state.playerId) continue;
+          var coordKey = snap.x + ',' + snap.y;
+          if (!touchedCoords[coordKey]) continue;
+          if (!this.textures.exists(snap.texture)) continue;
+
+          var wx = snap.x * TILE_SIZE + TILE_SIZE * 0.5;
+          var wy = snap.y * TILE_SIZE + TILE_SIZE * 0.5;
+          var container = this.add.container(wx, wy).setDepth(24);
+          var shadow = this.add.ellipse(0, 22, 32, 10, 0x05030a, 0.45);
+          var spr = this.add.sprite(0, -2, snap.texture, snap.frame);
+          spr.setDisplaySize(snap.sizePx || 50, snap.sizePx || 50);
+          if (snap.flipX) spr.setFlipX(true);
+          container.add([shadow, spr]);
+
+          var ghostObj = {
+            id: snap.id,
+            x: snap.x,
+            y: snap.y,
+            container: container,
+            sprite: spr,
+            baseScaleX: spr.scaleX,
+            baseScaleY: spr.scaleY,
+            isHero: snap.isHero,
+            isBoss: snap.isBoss,
+            claimed: false
+          };
+          if (!this.pendingGhostTargets[coordKey]) this.pendingGhostTargets[coordKey] = [];
+          this.pendingGhostTargets[coordKey].push(ghostObj);
+          this.activeChoreoNodes.push(container);
+
+          // Failsafe dissolve so no ghost can ever linger if unhit
+          (function (gRef) {
+            self.scheduleSkillFx(460, function () {
+              if (gRef && !gRef.claimed) {
+                self.shatterGhostNode(gRef, 0, -1, 0xfde047);
+              }
+            });
+          })(ghostObj);
+        }
+      }
+
+      shatterGhostNode(ghostObj, dirX, dirY, tintHex) {
+        if (!ghostObj || ghostObj.claimed) return;
+        ghostObj.claimed = true;
+        var container = ghostObj.container;
+        var spr = ghostObj.sprite;
+        if (!container || !container.scene || !spr || !spr.scene) return;
+        var self = this;
+        var wx = container.x;
+        var wy = container.y;
+        var col = typeof tintHex === 'number' ? tintHex : 0xfde047;
+
+        // 55ms Hitstop freeze: bright white impact flash + squash
+        spr.setTintFill(0xffffff);
+        spr.setScale(ghostObj.baseScaleX * 1.24, ghostObj.baseScaleY * 0.78);
+
+        this.scheduleSkillFx(55, function () {
+          if (!container || !container.scene || !spr || !spr.scene) return;
+          spr.setTint(col);
+          // Pixel shard shatter burst
+          var shardCount = ghostObj.isHero || ghostObj.isBoss ? 12 : 8;
+          for (var si = 0; si < shardCount; si++) {
+            var ang = (Math.PI * 2 * si) / shardCount + ((si % 3) - 1) * 0.16;
+            var speed = (ghostObj.isHero || ghostObj.isBoss ? 44 : 32) + ((si * 17) % 18);
+            var sz = (si % 2 === 0) ? 5 : 4;
+            var shard = self.add.rectangle(wx, wy, sz, sz, si % 3 === 0 ? 0xffffff : col, 0.98).setDepth(42);
+            self.tweens.add({
+              targets: shard,
+              x: wx + Math.cos(ang) * speed + dirX * 14,
+              y: wy + Math.sin(ang) * speed + dirY * 14 - 8,
+              alpha: 0,
+              scale: 0.25,
+              duration: 240 + (si % 3) * 40,
+              ease: 'Cubic.easeOut',
+              onComplete: function () { shard.destroy(); }
+            });
+          }
+          self.tweens.add({
+            targets: container,
+            x: wx + dirX * 14,
+            y: wy + dirY * 14 - 6,
+            alpha: 0,
+            scaleX: 0.75,
+            scaleY: 1.22,
+            duration: 165,
+            ease: 'Cubic.easeOut',
+            onComplete: function () {
+              if (container && container.scene) container.destroy();
+            }
+          });
+        });
+      }
+
+      playDirectionalCameraKick(fromWx, fromWy, toWx, toWy, strengthPx) {
+        if (!this.cameras || !this.cameras.main || !this.tweens) return;
+        var cam = this.cameras.main;
+        var dx = toWx - fromWx;
+        var dy = toWy - fromWy;
+        var len = Math.hypot(dx, dy);
+        var nx = len > 0.001 ? dx / len : 0;
+        var ny = len > 0.001 ? dy / len : 1;
+        var px = Math.min(8, Math.max(2, Number(strengthPx) || 4));
+        var kickX = nx * px;
+        var kickY = ny * px;
+        // Quick directional nudge + Back.Out spring back (keeps follow/pan intact)
+        var baseX = cam.scrollX;
+        var baseY = cam.scrollY;
+        if (this.camKickTween && typeof this.camKickTween.stop === 'function') {
+          this.camKickTween.stop();
+        }
+        cam.scrollX = baseX + kickX;
+        cam.scrollY = baseY + kickY;
+        this.camKickTween = this.tweens.add({
+          targets: cam,
+          scrollX: baseX,
+          scrollY: baseY,
+          duration: 115,
+          ease: 'Back.Out'
+        });
+      }
+
+      playDashSlideWithAfterimages(view, fromGx, fromGy, toGx, toGy, tintHex) {
+        if (!view || !view.container || !view.sprite || !this.tweens) return;
+        var sx = fromGx * TILE_SIZE + TILE_SIZE * 0.5;
+        var sy = fromGy * TILE_SIZE + TILE_SIZE * 0.5;
+        var ex = toGx * TILE_SIZE + TILE_SIZE * 0.5;
+        var ey = toGy * TILE_SIZE + TILE_SIZE * 0.5;
+        if (ex < sx) view.sprite.setFlipX(true);
+        else if (ex > sx) view.sprite.setFlipX(false);
+
+        var col = typeof tintHex === 'number' ? tintHex : 0xf97316;
+        var self = this;
+        var baseSX = view.baseScaleX || view.sprite.scaleX;
+        var baseSY = view.baseScaleY || view.sprite.scaleY;
+
+        this.tweens.killTweensOf(view.container);
+        this.tweens.killTweensOf(view.sprite);
+        view.isHopping = true;
+        view.container.setPosition(sx, sy);
+        view.sprite.setPosition(0, -2);
+        view.sprite.setScale(baseSX * 1.18, baseSY * 0.86);
+
+        // Spawn 4 crisp sprite afterimages along the dash trajectory
+        var texKey = view.sprite.texture ? view.sprite.texture.key : null;
+        var frmName = view.sprite.frame ? view.sprite.frame.name : 0;
+        var ghosts = 4;
+        if (texKey && this.textures && this.textures.exists(texKey)) {
+          for (var gi = 0; gi < ghosts; gi++) {
+            (function (idx) {
+              var frac = idx / ghosts;
+              var gx = sx + (ex - sx) * frac;
+              var gy = sy + (ey - sy) * frac - 2;
+              self.scheduleSkillFx(idx * 20, function () {
+                if (!self.add || !self.tweens) return;
+                var img = self.add.sprite(gx, gy, texKey, frmName);
+                img.setDisplaySize(view.sprite.displayWidth, view.sprite.displayHeight);
+                img.setFlipX(view.sprite.flipX);
+                img.setTint(col);
+                img.setAlpha(0.58 - idx * 0.08);
+                img.setDepth(23);
+                self.activeChoreoNodes.push(img);
+                self.tweens.add({
+                  targets: img,
+                  alpha: 0,
+                  scaleX: img.scaleX * 0.92,
+                  scaleY: img.scaleY * 0.92,
+                  duration: 210,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { if (img && img.scene) img.destroy(); }
+                });
+              });
+            })(gi);
+          }
+        }
+
+        // Fast linear-out slide + landing squash settle
+        this.tweens.add({
+          targets: view.container,
+          x: ex,
+          y: ey,
+          duration: 95,
+          ease: 'Cubic.easeOut',
+          onComplete: function () {
+            if (!view || !view.sprite || !view.sprite.scene) return;
+            view.sprite.setScale(baseSX * 1.14, baseSY * 0.88);
+            self.tweens.add({
+              targets: view.sprite,
+              scaleX: baseSX,
+              scaleY: baseSY,
+              duration: 95,
+              ease: 'Back.Out',
+              onComplete: function () {
+                if (view) view.isHopping = false;
+              }
+            });
+          }
+        });
+      }
+
+      findLiveUnitViewAt(gx, gy, excludeHeroId) {
+        if (!this.currentState) return null;
+        if (Array.isArray(this.currentState.monsters)) {
+          for (var m = 0; m < this.currentState.monsters.length; m++) {
+            var mon = this.currentState.monsters[m];
+            if (!mon || mon.alive === false || (typeof mon.hp === 'number' && mon.hp <= 0)) continue;
+            if (mon.x === gx && mon.y === gy) {
+              var mv = this.unitViewMap['mon_' + (mon.id || (mon.x + '_' + mon.y))];
+              if (mv && mv.container && mv.container.visible) return mv;
+            }
+          }
+        }
+        if (Array.isArray(this.currentState.heroes)) {
+          for (var h = 0; h < this.currentState.heroes.length; h++) {
+            var hr = this.currentState.heroes[h];
+            if (!hr || !hr.alive || (excludeHeroId && hr.id === excludeHeroId)) continue;
+            if (hr.x === gx && hr.y === gy) {
+              var hv = this.unitViewMap['hero_' + hr.id];
+              if (hv && hv.container && hv.container.visible) return hv;
+            }
+          }
+        }
+        return null;
+      }
+
+      playCasterActionMotion(casterGx, casterGy, style, targetGx, targetGy, tintHex) {
+        if (!this.currentState || !this.tweens) return;
+        var casterView = null;
+        var player = getPlayerHero(this.currentState);
+        if (player && player.alive && player.x === casterGx && player.y === casterGy) {
+          casterView = this.unitViewMap['hero_' + player.id];
+        } else if (Array.isArray(this.currentState.heroes)) {
+          for (var i = 0; i < this.currentState.heroes.length; i++) {
+            var hr = this.currentState.heroes[i];
+            if (hr && hr.alive && hr.x === casterGx && hr.y === casterGy) {
+              casterView = this.unitViewMap['hero_' + hr.id];
+              break;
+            }
+          }
+        }
+        if (!casterView || !casterView.container || !casterView.container.visible || !casterView.sprite) return;
+        if (casterView.isHopping) return;
+
+        var spr = casterView.sprite;
+        var baseSX = casterView.baseScaleX || spr.scaleX;
+        var baseSY = casterView.baseScaleY || spr.scaleY;
+        var self = this;
+
+        if (typeof targetGx === 'number' && targetGx !== casterGx) {
+          spr.setFlipX(targetGx < casterGx);
+        }
+
+        if (style === 'RECOIL') {
+          var dx = (typeof targetGx === 'number' ? targetGx : casterGx) - casterGx;
+          var dy = (typeof targetGy === 'number' ? targetGy : casterGy) - casterGy;
+          var len = Math.hypot(dx, dy) || 1;
+          var nx = dx / len;
+          var ny = dy / len;
+          var originX = casterView.container.x;
+          var originY = casterView.container.y;
+
+          // Muzzle flash pixel cross in front of caster
+          var mx = originX + nx * 18;
+          var my = originY + ny * 18 - 4;
+          var flashCol = typeof tintHex === 'number' ? tintHex : 0x7dd3fc;
+          var mH = this.add.rectangle(mx, my, 18, 4, 0xffffff, 0.96).setStrokeStyle(1, flashCol, 0.95).setDepth(42);
+          var mV = this.add.rectangle(mx, my, 4, 18, 0xffffff, 0.96).setStrokeStyle(1, flashCol, 0.95).setDepth(42);
+          this.tweens.add({
+            targets: [mH, mV],
+            scale: 1.55,
+            alpha: 0,
+            duration: 120,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { mH.destroy(); mV.destroy(); }
+          });
+
+          // Snap forward -> kick back recoil -> spring settle
+          this.tweens.killTweensOf(casterView.container);
+          this.tweens.add({
+            targets: casterView.container,
+            x: originX - nx * 7,
+            y: originY - ny * 7,
+            duration: 55,
+            ease: 'Quad.easeOut',
+            onComplete: function () {
+              if (!casterView || !casterView.container || !casterView.container.scene) return;
+              self.tweens.add({
+                targets: casterView.container,
+                x: originX,
+                y: originY,
+                duration: 115,
+                ease: 'Back.Out'
+              });
+            }
+          });
+          spr.setScale(baseSX * 1.12, baseSY * 0.90);
+          this.tweens.add({
+            targets: spr,
+            scaleX: baseSX,
+            scaleY: baseSY,
+            duration: 130,
+            ease: 'Back.Out'
+          });
+        } else {
+          // CAST_PULSE: crouch squash -> stretch burst + tint flash -> settle
+          var col = typeof tintHex === 'number' ? tintHex : 0xfef08a;
+          spr.setTintFill(col);
+          this.scheduleSkillFx(65, function () {
+            if (spr && spr.scene) spr.clearTint();
+          });
+          this.tweens.killTweensOf(spr);
+          spr.setScale(baseSX * 1.18, baseSY * 0.80);
+          spr.y = 2;
+          this.tweens.add({
+            targets: spr,
+            scaleX: baseSX * 0.90,
+            scaleY: baseSY * 1.16,
+            y: -9,
+            duration: 75,
+            ease: 'Quad.easeOut',
+            onComplete: function () {
+              if (!spr || !spr.scene) return;
+              self.tweens.add({
+                targets: spr,
+                scaleX: baseSX,
+                scaleY: baseSY,
+                y: -2,
+                duration: 115,
+                ease: 'Back.Out'
+              });
+            }
+          });
+        }
+      }
+
+      triggerTargetImpact(gx, gy, fromGx, fromGy, opts) {
+        if (typeof gx !== 'number' || typeof gy !== 'number') return;
+        var o = opts || {};
+        var col = typeof o.color === 'number' ? o.color : 0xfde047;
+        var fx = (typeof fromGx === 'number' ? fromGx : gx);
+        var fy = (typeof fromGy === 'number' ? fromGy : gy);
+        var dx = gx - fx;
+        var dy = gy - fy;
+        var len = Math.hypot(dx, dy);
+        var nx = len > 0.001 ? dx / len : 0;
+        var ny = len > 0.001 ? dy / len : -1;
+        var wx = gx * TILE_SIZE + TILE_SIZE * 0.5;
+        var wy = gy * TILE_SIZE + TILE_SIZE * 0.5;
+        var fwx = fx * TILE_SIZE + TILE_SIZE * 0.5;
+        var fwy = fy * TILE_SIZE + TILE_SIZE * 0.5;
+        var self = this;
+
+        // 1. Check Ghost Target (unit slain by this skill!)
+        var coordKey = gx + ',' + gy;
+        var ghostArr = this.pendingGhostTargets && this.pendingGhostTargets[coordKey];
+        if (Array.isArray(ghostArr) && ghostArr.length > 0) {
+          var hitGhost = false;
+          for (var gi = 0; gi < ghostArr.length; gi++) {
+            if (ghostArr[gi] && !ghostArr[gi].claimed) {
+              this.shatterGhostNode(ghostArr[gi], nx, ny, col);
+              hitGhost = true;
+            }
+          }
+          if (hitGhost) {
+            if (o.cameraKick !== false) {
+              this.playDirectionalCameraKick(fwx, fwy, wx, wy, o.heavy ? 6.5 : 4.5);
+            }
+            return;
+          }
+        }
+
+        // 2. Living Unit Hit Flash + 40ms Impact Squash + Directional Knockback Recoil
+        var liveView = this.findLiveUnitViewAt(gx, gy, o.excludeHeroId);
+        if (!liveView || !liveView.container || !liveView.sprite) return;
+        var spr = liveView.sprite;
+        var baseSX = liveView.baseScaleX || spr.scaleX;
+        var baseSY = liveView.baseScaleY || spr.scaleY;
+        var origX = liveView.container.x;
+        var origY = liveView.container.y;
+
+        spr.setTintFill(0xffffff);
+        spr.setScale(baseSX * 1.16, baseSY * 0.85);
+
+        this.scheduleSkillFx(42, function () {
+          if (!liveView || !liveView.container || !liveView.container.scene || !spr || !spr.scene) return;
+          spr.setTint(0xff6b6b);
+          self.tweens.killTweensOf(liveView.container);
+          self.tweens.add({
+            targets: liveView.container,
+            x: origX + nx * (o.heavy ? 9 : 6.5),
+            y: origY + ny * (o.heavy ? 9 : 6.5),
+            duration: 48,
+            ease: 'Quad.easeOut',
+            onComplete: function () {
+              if (!liveView || !liveView.container || !liveView.container.scene) return;
+              self.tweens.add({
+                targets: liveView.container,
+                x: origX,
+                y: origY,
+                duration: 140,
+                ease: 'Back.Out'
+              });
+            }
+          });
+          self.tweens.add({
+            targets: spr,
+            scaleX: baseSX,
+            scaleY: baseSY,
+            duration: 135,
+            ease: 'Back.Out'
+          });
+        });
+
+        this.scheduleSkillFx(115, function () {
+          if (spr && spr.scene) spr.clearTint();
+        });
+
+        if (o.heavy && o.cameraKick !== false) {
+          this.playDirectionalCameraKick(fwx, fwy, wx, wy, 3.8);
+        }
       }
 
       playTerminalCombatSequence(info, onComplete, T, prevPositions) {
@@ -3618,10 +4246,12 @@
         }
       }
 
-      playCastleFx(fxList) {
+      playCastleFx(fxList, state, TArg) {
         if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
         var self = this;
-        var T = getTypes();
+        var T = TArg || getTypes();
+        var Audio = getAudio();
+        var player = state ? getPlayerHero(state) : null;
         var ADD_BLEND = (typeof Phaser !== 'undefined' && Phaser.BlendModes) ? Phaser.BlendModes.ADD : 0;
         var fxDensity = fxList.length > 10 ? 0.45 : (fxList.length > 5 ? 0.72 : 1.0);
 
@@ -3855,17 +4485,71 @@
           });
         };
 
-        for (var i = 0; i < fxList.length; i++) {
-          var fx = fxList[i];
-          if (!fx) continue;
+        var PRIMARY_KINDS = {
+          STRIKE_CLEAVE: true,
+          STRIKE_PURSUIT: true,
+          RANGED_SPREAD: true,
+          RANGED_SNIPE: true,
+          SURVIVAL_SHOCKWAVE: true,
+          SURVIVAL_COUNTER: true,
+          MARK_CAST: true,
+          TIER5_AWAKEN: true
+        };
+
+        var primaryList = [];
+        var secondaryList = [];
+        for (var fi = 0; fi < fxList.length; fi++) {
+          var itemFx = fxList[fi];
+          if (!itemFx) continue;
+          if (PRIMARY_KINDS[itemFx.kind]) primaryList.push(itemFx);
+          else secondaryList.push(itemFx);
+        }
+
+        var playBeatAudio = function (kind, tierVal, isPrimary) {
+          if (!Audio) return;
+          if (kind === 'TIER5_AWAKEN') {
+            if (Audio.playPentagonForge) Audio.playPentagonForge();
+          } else if (kind === 'STRIKE_CLEAVE' || kind === 'STRIKE_PURSUIT') {
+            if (tierVal >= 4 && Audio.playDragonCharge) Audio.playDragonCharge();
+            else if (Audio.playCriticalHit) Audio.playCriticalHit();
+          } else if (kind === 'RANGED_SPREAD' || kind === 'RANGED_SNIPE') {
+            if (Audio.playHeroPower) Audio.playHeroPower(kind === 'RANGED_SNIPE' ? 'ranger' : 'archmage');
+          } else if (kind === 'SURVIVAL_SHOCKWAVE' || kind === 'SURVIVAL_COUNTER') {
+            if (Audio.playDragonCharge) Audio.playDragonCharge();
+            else if (Audio.playCriticalHit) Audio.playCriticalHit();
+          } else if (kind === 'MARK_CAST') {
+            if (Audio.playHeroPower) Audio.playHeroPower('rogue');
+          } else if (kind === 'MARK_CHAIN' || kind === 'MARK_DETONATE') {
+            if (Audio.playCriticalHit) Audio.playCriticalHit();
+          } else if (kind === 'INFERNO' || kind === 'ABYSS_BOMBARD') {
+            if (Audio.playDragonBreath) Audio.playDragonBreath();
+            else if (Audio.playBumpHit) Audio.playBumpHit();
+          } else if (kind === 'HOLY_GRAIL') {
+            if (Audio.playHeal) Audio.playHeal();
+          } else if (kind === 'BLOOD_MIST') {
+            if (Audio.playError) Audio.playError();
+          } else if (isPrimary || secondaryList.length <= 4) {
+            if (Audio.playBumpHit) Audio.playBumpHit();
+          }
+        };
+
+        var runSingleCastleFx = function (fx, isPrimaryBeat) {
+          if (!fx || !self.scene || !self.scene.isActive()) return;
           var col = typeof fx.color === 'number' ? fx.color : 0xe11d48;
           var targets = Array.isArray(fx.targets) ? fx.targets : [];
           var tier = fx.tier || fx.level || 1;
+          var originGx = typeof fx.fromX === 'number' ? fx.fromX : (typeof fx.x === 'number' ? fx.x : (player ? player.x : 0));
+          var originGy = typeof fx.fromY === 'number' ? fx.fromY : (typeof fx.y === 'number' ? fx.y : (player ? player.y : 0));
+          var impactDelayMs = 30;
+          var heavyHit = tier >= 3 || fx.kind === 'TIER5_AWAKEN' || fx.kind === 'SURVIVAL_SHOCKWAVE' || fx.kind === 'SURVIVAL_COUNTER' || fx.kind === 'INFERNO' || fx.kind === 'MARK_DETONATE';
+
+          playBeatAudio(fx.kind, tier, isPrimaryBeat);
 
           if (fx.kind === 'TIER5_AWAKEN') {
             var ax = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var ay = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            if (self.cameras && self.cameras.main) self.cameras.main.shake(200, 0.0055);
+            self.playCasterActionMotion(fx.x, fx.y, 'CAST_PULSE', fx.x, fx.y, col);
+            self.playDirectionalCameraKick(ax, ay - 30, ax, ay + 30, 6.5);
             spawnPillarBeam(ax, ay, 48, 200, col, 0xfef08a, 680);
             spawnRunePoly(ax, ay, 54, 8, col, 0xfef08a, 620, 120, true, 0);
             spawnRunePoly(ax, ay, 38, 6, 0xfef08a, 0xffffff, 520, -90, false, 60);
@@ -3879,22 +4563,30 @@
               color: '#fef08a', stroke: '#09070f', strokeThickness: 5, backgroundColor: '#1e1026'
             }).setOrigin(0.5, 0.5).setPadding(8, 3, 8, 3).setDepth(44);
             self.tweens.add({ targets: banner, y: ay - 92, alpha: 0, duration: 1350, ease: 'Cubic.easeOut', onComplete: function () { banner.destroy(); } });
-            continue;
+            return;
           }
 
           if (fx.kind === 'STRIKE_CLEAVE') {
+            impactDelayMs = 75;
             var sx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var sy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var ex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var ey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
             var sAng = Math.atan2(ey - sy, ex - sx);
-            spawnJaggedBeam(sx, sy, ex, ey, col, 0xfef08a, 6.5 + tier * 1.3, 320, 0, 0);
-            spawnCrescentSlash(ex, ey, 34 + tier * 6, sAng - 1.35, 2.7, col, 0xfef08a, 320, 70, 0);
-            spawnCrescentSlash(ex, ey, 24 + tier * 4, sAng + 0.5, 2.1, 0xfb923c, 0xffffff, 280, -85, 45);
-            spawnSparks(ex, ey, col, 0xfef08a, 9 + tier, 52 + tier * 6, 320, 'shard', 20);
-            if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
-              self.spawnCombatPixelVfx(ex, ey, T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH, 84 + tier * 8, col);
+            if (player && player.x === fx.toX && player.y === fx.toY) {
+              var cleaveView = self.unitViewMap['hero_' + player.id];
+              if (cleaveView) self.playDashSlideWithAfterimages(cleaveView, fx.fromX, fx.fromY, fx.toX, fx.toY, col);
             }
+            spawnJaggedBeam(sx, sy, ex, ey, col, 0xfef08a, 6.5 + tier * 1.3, 320, 0, 0);
+            self.scheduleSkillFx(70, function () {
+              spawnCrescentSlash(ex, ey, 34 + tier * 6, sAng - 1.35, 2.7, col, 0xfef08a, 320, 70, 0);
+              spawnCrescentSlash(ex, ey, 24 + tier * 4, sAng + 0.5, 2.1, 0xfb923c, 0xffffff, 280, -85, 45);
+              spawnSparks(ex, ey, col, 0xfef08a, 9 + tier, 52 + tier * 6, 320, 'shard', 0);
+              self.playDirectionalCameraKick(sx, sy, ex, ey, tier >= 4 ? 6.0 : 4.0);
+              if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                self.spawnCombatPixelVfx(ex, ey, T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH, 84 + tier * 8, col);
+              }
+            });
             if (Array.isArray(fx.path)) {
               for (var p = 0; p < fx.path.length; p++) {
                 (function (pt, idx) {
@@ -3903,41 +4595,50 @@
                   var pCell = setAdd(self.add.rectangle(px, py, TILE_SIZE - 8, TILE_SIZE - 8, col, 0.24));
                   pCell.setStrokeStyle(1.6, 0xfef08a, 0.72);
                   pCell.setDepth(35);
-                  self.tweens.add({ targets: pCell, scale: 1.08, alpha: 0, delay: idx * 32, duration: 280, ease: 'Cubic.easeOut', onComplete: function () { pCell.destroy(); } });
+                  self.tweens.add({ targets: pCell, scale: 1.08, alpha: 0, delay: idx * 28, duration: 280, ease: 'Cubic.easeOut', onComplete: function () { pCell.destroy(); } });
                   if (fx.aftershock) {
-                    spawnShockRing(px, py, 12, 2.15 + tier * 0.14, 0xf97316, 0xfef08a, 0.28, 320, idx * 45 + 60);
-                    spawnSparks(px, py, 0xf97316, 0xfef08a, 5, 36, 280, 'ember', idx * 45 + 60);
+                    spawnShockRing(px, py, 12, 2.15 + tier * 0.14, 0xf97316, 0xfef08a, 0.28, 320, idx * 40 + 95);
+                    spawnSparks(px, py, 0xf97316, 0xfef08a, 5, 36, 280, 'ember', idx * 40 + 95);
                   }
                 })(fx.path[p], p);
               }
             }
-            if (tier >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(110, 0.0038);
           } else if (fx.kind === 'STRIKE_PURSUIT') {
+            impactDelayMs = 85;
             var psx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var psy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var pex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var pey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
             var pAng = Math.atan2(pey - psy, pex - psx);
-            spawnJaggedBeam(psx, psy, pex, pey, col, 0xffffff, 5 + tier, 280, 0, 0);
-            spawnCrescentSlash(pex, pey, 32 + tier * 4, pAng - 1.1, 2.2, col, 0xffffff, 270, 95, 20);
-            spawnCrescentSlash(pex, pey, 28 + tier * 3, pAng + 1.9, 2.2, 0xfda4af, 0xffffff, 270, -95, 35);
-            spawnSparks(pex, pey, col, 0xfef08a, 8, 46, 280, 'shard', 20);
-            if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
-              self.spawnCombatPixelVfx(pex, pey, T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH, 84, col);
+            if (player && player.x === fx.toX && player.y === fx.toY) {
+              var pursueView = self.unitViewMap['hero_' + player.id];
+              if (pursueView) self.playDashSlideWithAfterimages(pursueView, fx.fromX, fx.fromY, fx.toX, fx.toY, col);
             }
-            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
+            spawnJaggedBeam(psx, psy, pex, pey, col, 0xffffff, 5 + tier, 280, 0, 0);
+            self.scheduleSkillFx(80, function () {
+              spawnCrescentSlash(pex, pey, 32 + tier * 4, pAng - 1.1, 2.2, col, 0xffffff, 270, 95, 0);
+              spawnCrescentSlash(pex, pey, 28 + tier * 3, pAng + 1.9, 2.2, 0xfda4af, 0xffffff, 270, -95, 25);
+              spawnSparks(pex, pey, col, 0xfef08a, 8, 46, 280, 'shard', 0);
+              self.playDirectionalCameraKick(psx, psy, pex, pey, tier >= 5 ? 6.5 : 4.5);
+              if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                self.spawnCombatPixelVfx(pex, pey, T.SPRITE_EXT_FRAMES.VFX_PIXEL_SLASH, 84, col);
+              }
+            });
           } else if (fx.kind === 'RANGED_SPREAD') {
+            impactDelayMs = 145;
             var rsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var rsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-            spawnShockRing(rsx, rsy, 10, 1.8, col, 0xffffff, 0.32, 200, 0);
             var ends = Array.isArray(fx.rayEnds) ? fx.rayEnds : [];
+            var aimEnd = ends[0] || targets[0] || { x: fx.fromX + 1, y: fx.fromY };
+            self.playCasterActionMotion(fx.fromX, fx.fromY, 'RECOIL', aimEnd.x, aimEnd.y, col);
+            spawnShockRing(rsx, rsy, 10, 1.8, col, 0xffffff, 0.32, 200, 0);
             for (var re = 0; re < ends.length; re++) {
               (function (endPt, rIdx) {
                 var rex = endPt.x * TILE_SIZE + TILE_SIZE * 0.5;
                 var rey = endPt.y * TILE_SIZE + TILE_SIZE * 0.5;
                 var rAng = Math.atan2(rey - rsy, rex - rsx);
                 spawnJaggedBeam(rsx, rsy, rex, rey, col, 0xe0f2fe, 3.2 + tier * 0.65, 280, 0, rIdx * 24);
-                var bolt = setAdd(self.add.rectangle(rsx, rsy, 20, 4.5, 0xffffff, 0.98));
+                var bolt = setAdd(self.add.rectangle(rsx, rsy, 22, 4.8, 0xffffff, 0.98));
                 bolt.setStrokeStyle(1.8, col, 0.98);
                 bolt.setRotation(rAng);
                 bolt.setDepth(41);
@@ -3946,7 +4647,7 @@
                   x: rex,
                   y: rey,
                   delay: rIdx * 24,
-                  duration: 150,
+                  duration: 140,
                   ease: 'Cubic.easeOut',
                   onComplete: function () {
                     bolt.destroy();
@@ -3962,20 +4663,40 @@
               })(ends[re], re);
             }
           } else if (fx.kind === 'RANGED_SNIPE') {
+            impactDelayMs = 115;
             var nsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var nsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var nex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var ney = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            spawnJaggedBeam(nsx, nsy, nex, ney, col, 0xffffff, 5 + tier * 1.1, 360, 0, 0);
-            spawnRunePoly(nex, ney, 34, 4, col, 0xfef08a, 340, 45, false, 0);
-            spawnShockRing(nex, ney, 14, 2.6, col, 0xffffff, 0.26, 310, 0);
-            spawnSparks(nex, ney, col, 0xfef08a, 10, 56, 300, 'shard', 0);
-            if (tier >= 5 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
+            var snAng = Math.atan2(ney - nsy, nex - nsx);
+            self.playCasterActionMotion(fx.fromX, fx.fromY, 'RECOIL', fx.toX, fx.toY, col);
+            var snBolt = setAdd(self.add.rectangle(nsx, nsy, 28, 5, 0xffffff, 0.98));
+            snBolt.setStrokeStyle(2, col, 0.98);
+            snBolt.setRotation(snAng);
+            snBolt.setDepth(42);
+            spawnJaggedBeam(nsx, nsy, nex, ney, col, 0xffffff, 4.5 + tier * 1.0, 320, 0, 0);
+            self.tweens.add({
+              targets: snBolt,
+              x: nex,
+              y: ney,
+              duration: 110,
+              ease: 'Cubic.easeIn',
+              onComplete: function () {
+                snBolt.destroy();
+                spawnRunePoly(nex, ney, 34, 4, col, 0xfef08a, 340, 45, false, 0);
+                spawnShockRing(nex, ney, 14, 2.6, col, 0xffffff, 0.26, 310, 0);
+                spawnSparks(nex, ney, col, 0xfef08a, 10, 56, 300, 'shard', 0);
+                self.playDirectionalCameraKick(nsx, nsy, nex, ney, tier >= 5 ? 6.5 : 4.2);
+              }
+            });
           } else if (fx.kind === 'SURVIVAL_SHOCKWAVE') {
+            impactDelayMs = 45;
             var swx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var swy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var swRad = fx.radius || 1;
             var wCount = fx.waves || 1;
+            self.playCasterActionMotion(fx.x, fx.y, 'CAST_PULSE', fx.x, fx.y, col);
+            self.playDirectionalCameraKick(swx, swy - 24, swx, swy + 24, tier >= 4 ? 6.0 : 4.2);
             spawnTileFootprint(fx.x, fx.y, swRad, col, 0xa7f3d0, 0.24, 380, 0);
             for (var ww = 0; ww < wCount; ww++) {
               var wDelay = ww * 115;
@@ -3984,19 +4705,26 @@
               spawnRunePoly(swx, swy, (swRad + 0.5) * TILE_SIZE * 0.78, 8, col, 0xa7f3d0, 390, ww % 2 === 0 ? 55 : -55, false, wDelay);
               spawnSparks(swx, swy, col, 0xa7f3d0, 10 + swRad * 2, (swRad + 0.4) * TILE_SIZE * 0.9, 340, 'shard', wDelay);
             }
-            if (tier >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(120, 0.004);
           } else if (fx.kind === 'SURVIVAL_COUNTER') {
+            impactDelayMs = 95;
             var csx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var csy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             var cex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
             var cey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+            self.playCasterActionMotion(fx.fromX, fx.fromY, 'CAST_PULSE', fx.toX, fx.toY, col);
             spawnRunePoly(csx, csy, 32, 6, col, 0xfef08a, 280, -60, false, 0);
-            spawnJaggedBeam(csx, csy, cex, cey, col, 0xfef08a, 6 + tier, 340, 4, 0);
-            spawnShockRing(cex, cey, 16, 2.7, col, 0xfef08a, 0.3, 320, 0);
-            spawnSparks(cex, cey, col, 0xfef08a, 10, 52, 300, 'spark', 0);
+            self.scheduleSkillFx(75, function () {
+              spawnJaggedBeam(csx, csy, cex, cey, col, 0xfef08a, 6 + tier, 340, 4, 0);
+              spawnShockRing(cex, cey, 16, 2.7, col, 0xfef08a, 0.3, 320, 0);
+              spawnSparks(cex, cey, col, 0xfef08a, 10, 52, 300, 'spark', 0);
+              self.playDirectionalCameraKick(csx, csy, cex, cey, 5.5);
+            });
           } else if (fx.kind === 'MARK_CAST') {
+            impactDelayMs = 65;
             var mfx = (fx.fromX !== undefined ? fx.fromX : fx.x) * TILE_SIZE + TILE_SIZE * 0.5;
             var mfy = (fx.fromY !== undefined ? fx.fromY : fx.y) * TILE_SIZE + TILE_SIZE * 0.5;
+            var firstMarkT = targets[0] || { x: originGx, y: originGy };
+            self.playCasterActionMotion(originGx, originGy, 'RECOIL', firstMarkT.x, firstMarkT.y, col);
             if (!isNaN(mfx) && !isNaN(mfy)) {
               spawnRunePoly(mfx, mfy, 28, 4, col, 0xf5d0fe, 280, 90, false, 0);
             }
@@ -4009,10 +4737,12 @@
               spawnRunePoly(mcx, mcy, 26, 4, col, 0xfef08a, 380, 90, true, mc * 25);
             }
           } else if (fx.kind === 'MARK_CHAIN' || fx.kind === 'MARK_DETONATE') {
+            impactDelayMs = 45;
             if (fx.x !== undefined && fx.y !== undefined) {
               var mx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
               var my = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
               var mRad = fx.radius || 1;
+              self.playDirectionalCameraKick(mx, my - 20, mx, my + 20, 4.5);
               spawnTileFootprint(fx.x, fx.y, mRad, col, 0xf5d0fe, 0.24, 340, 0);
               spawnRunePoly(mx, my, (mRad + 0.5) * TILE_SIZE * 0.72, 6, col, 0xf5d0fe, 400, 95, true, 0);
               spawnShockRing(mx, my, 18, 1.9 + mRad * 1.35, col, 0xf5d0fe, 0.28, 360, 0);
@@ -4026,6 +4756,7 @@
               }
             }
           } else if (fx.kind === 'LIGHTNING') {
+            impactDelayMs = 45;
             for (var lt = 0; lt < targets.length; lt++) {
               var ltx = targets[lt].x * TILE_SIZE + TILE_SIZE * 0.5;
               var lty = targets[lt].y * TILE_SIZE + TILE_SIZE * 0.5;
@@ -4034,6 +4765,7 @@
               spawnSparks(ltx, lty, 0x38bdf8, 0xfef9c3, 8, 42, 280, 'shard', lt * 35);
             }
           } else if (fx.kind === 'GALE_CYCLONE') {
+            impactDelayMs = 50;
             var gcx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var gcy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var gcDirs = (fx.dirs || 4) >= 8
@@ -4053,6 +4785,7 @@
             }
             spawnSparks(gcx, gcy, 0x2dd4bf, 0xccfbf1, 10, gcPx * 0.65, 340, 'shard', 0);
           } else if (fx.kind === 'ABYSS_BOMBARD') {
+            impactDelayMs = 185;
             var bfx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var bfy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             for (var ab = 0; ab < targets.length; ab++) {
@@ -4062,7 +4795,7 @@
                 var sh = setAdd(self.add.circle(bfx, bfy, 7.5, 0xf97316, 0.96));
                 sh.setStrokeStyle(2, 0xfef08a, 1);
                 sh.setDepth(41);
-                var durB = 180 + (tg.volley || abIdx) * 45;
+                var durB = 175 + (tg.volley || abIdx) * 40;
                 var midX = (bfx + btx) * 0.5;
                 var midY = Math.min(bfy, bty) - 48;
                 self.tweens.add({
@@ -4085,6 +4818,7 @@
                         spawnTileFootprint(tg.x, tg.y, 1, 0xf97316, 0xfef08a, 0.28, 320, 0);
                         spawnShockRing(btx, bty, 16, 2.7, 0xf97316, 0xfef08a, 0.34, 320, 0);
                         spawnSparks(btx, bty, 0xf97316, 0xfef08a, 9, 48, 300, 'ember', 0);
+                        self.triggerTargetImpact(tg.x, tg.y, fx.fromX, fx.fromY, { color: 0xf97316, heavy: true });
                         if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
                           self.spawnCombatPixelVfx(btx, bty, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 84, null);
                         }
@@ -4095,11 +4829,12 @@
               })(targets[ab], ab);
             }
           } else if (fx.kind === 'STARFALL_PRISM') {
+            impactDelayMs = 165;
             for (var sf = 0; sf < targets.length; sf++) {
               (function (tg, sfIdx) {
                 var stx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
                 var sty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
-                var delayS = (tg.index !== undefined ? tg.index : sfIdx) * 55;
+                var delayS = (tg.index !== undefined ? tg.index : sfIdx) * 50;
                 spawnJaggedBeam(stx + 48, sty - 128, stx, sty, 0x60a5fa, 0xfef08a, 3.5, 240, 0, delayS);
                 var met = setAdd(self.add.rectangle(stx + 48, sty - 128, 12, 12, 0xfef08a, 0.98));
                 met.setStrokeStyle(2, 0x60a5fa, 1);
@@ -4111,18 +4846,23 @@
                   y: sty,
                   angle: 225,
                   delay: delayS,
-                  duration: 165,
+                  duration: 160,
                   ease: 'Cubic.easeIn',
                   onComplete: function () {
                     met.destroy();
                     spawnRunePoly(stx, sty, 34, 4, 0x60a5fa, 0xfef08a, 340, 90, true, 0);
                     spawnShockRing(stx, sty, 14, 2.5, 0x60a5fa, 0xfef08a, 0.3, 300, 0);
                     spawnSparks(stx, sty, 0x60a5fa, 0xfef08a, 8, 44, 290, 'spark', 0);
+                    self.triggerTargetImpact(tg.x, tg.y, tg.x + 1, tg.y - 2, { color: 0x60a5fa, heavy: true });
                   }
                 });
               })(targets[sf], sf);
             }
           } else if (fx.kind === 'VOID_CHAIN' && fx.fromX !== undefined) {
+            impactDelayMs = 45;
+            if (isPrimaryBeat && targets.length > 0) {
+              self.playCasterActionMotion(fx.fromX, fx.fromY, 'RECOIL', targets[0].x, targets[0].y, col);
+            }
             var prevX = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var prevY = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             for (var vc = 0; vc < targets.length; vc++) {
@@ -4134,6 +4874,7 @@
               prevY = vfy2;
             }
           } else if (fx.kind === 'VAMP_BATS' && fx.fromX !== undefined) {
+            impactDelayMs = 55;
             var vcx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
             var vcy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
             for (var vb = 0; vb < targets.length; vb++) {
@@ -4157,6 +4898,7 @@
               })(targets[vb]);
             }
           } else if (fx.kind === 'INFERNO' && fx.x !== undefined && fx.y !== undefined) {
+            impactDelayMs = 35;
             var ifx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var ify = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var ifRad = fx.radius || 1;
@@ -4168,6 +4910,7 @@
               self.spawnCombatPixelVfx(ifx, ify, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 94 + ifRad * 26, null);
             }
           } else if (fx.kind === 'FROST_NOVA' && fx.x !== undefined && fx.y !== undefined) {
+            impactDelayMs = 40;
             var fnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var fny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var fnRad = fx.radius || 1;
@@ -4177,6 +4920,7 @@
             spawnShockRing(fnx, fny, 18, 1.9 + fnRad * 1.4, 0x38bdf8, 0xe0f2fe, 0.22, 360, 0);
             spawnSparks(fnx, fny, 0x38bdf8, 0xe0f2fe, 10, (fnRad + 0.4) * TILE_SIZE * 0.9, 340, 'shard', 0);
           } else if ((fx.kind === 'ORBIT_BLADES' || fx.kind === 'SHADOW_BLADES') && fx.x !== undefined && fx.y !== undefined) {
+            impactDelayMs = 40;
             var obx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var oby = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var obRad = fx.radius || 1;
@@ -4187,6 +4931,7 @@
             spawnCrescentSlash(obx, oby, obPx * 0.82, Math.PI, Math.PI * 1.05, col, 0xffffff, 310, 165, 35);
             spawnSparks(obx, oby, col, obCore, 8, obPx * 1.05, 290, 'shard', 0);
           } else if (fx.kind === 'HOLY_GRAIL' && fx.x !== undefined && fx.y !== undefined) {
+            impactDelayMs = 40;
             var hgx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var hgy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             var hgRad = fx.radius || 1;
@@ -4195,451 +4940,495 @@
             spawnRunePoly(hgx, hgy, (hgRad + 0.5) * TILE_SIZE * 0.78, 8, 0x34d399, 0xfef08a, 440, 70, true, 0);
             spawnSparks(hgx, hgy, 0x34d399, 0xfef08a, 10, 48, 420, 'mote', 0);
           } else if (fx.kind === 'BLOOD_MIST' && fx.x !== undefined && fx.y !== undefined) {
+            impactDelayMs = 20;
             var bmx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
             var bmy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
             spawnShockRing(bmx, bmy, 16, 2.2, 0x84cc16, 0xd9f99d, 0.24, 340, 0);
             spawnSparks(bmx, bmy, 0x84cc16, 0xd9f99d, 6, 34, 340, 'mote', 0);
           }
 
+          var impactAlreadyHandled = fx.kind === 'ABYSS_BOMBARD' || fx.kind === 'STARFALL_PRISM';
           for (var t = 0; t < targets.length; t++) {
-            (function (tg, color, fxKind) {
-              var tx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
-              var ty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
-              if (fxKind === 'VAMP_BATS' && T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
-                self.spawnCombatPixelVfx(tx, ty, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 82, null);
-              }
-              var burst = setAdd(self.add.circle(tx, ty, 10, color, 0.44));
-              burst.setStrokeStyle(2, 0xffffff, 0.9);
-              burst.setDepth(39);
-              self.tweens.add({ targets: burst, scale: 2.05, alpha: 0, duration: 240, ease: 'Cubic.easeOut', onComplete: function () { burst.destroy(); } });
-              if (targets.length <= 6) {
-                spawnSparks(tx, ty, color, 0xffffff, 4, 24, 210, 'spark', 0);
-              }
-              if (tg.label || tg.dmg) {
-                self.spawnFloatingText(tx, ty - 16, tg.label || ('-' + tg.dmg), tg.label ? '#fde68a' : '#fde047', 0);
-              }
-            })(targets[t], col, fx.kind);
+            (function (tg, tIdx, color, fxKind) {
+              var extraStagger = (fxKind === 'VOID_CHAIN' || fxKind === 'LIGHTNING' || fxKind === 'MARK_CAST') ? (tIdx * 35) : 0;
+              var tDelay = impactDelayMs + extraStagger;
+              self.scheduleSkillFx(tDelay, function () {
+                if (!self.scene || !self.scene.isActive()) return;
+                var tx = tg.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var ty = tg.y * TILE_SIZE + TILE_SIZE * 0.5;
+                if (!impactAlreadyHandled) {
+                  self.triggerTargetImpact(tg.x, tg.y, originGx, originGy, {
+                    color: color,
+                    heavy: heavyHit,
+                    cameraKick: tIdx === 0
+                  });
+                }
+                if (fxKind === 'VAMP_BATS' && T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                  self.spawnCombatPixelVfx(tx, ty, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 82, null);
+                }
+                var burst = setAdd(self.add.circle(tx, ty, 10, color, 0.44));
+                burst.setStrokeStyle(2, 0xffffff, 0.9);
+                burst.setDepth(39);
+                self.tweens.add({ targets: burst, scale: 2.05, alpha: 0, duration: 240, ease: 'Cubic.easeOut', onComplete: function () { burst.destroy(); } });
+                if (targets.length <= 6) {
+                  spawnSparks(tx, ty, color, 0xffffff, 4, 24, 210, 'spark', 0);
+                }
+                if (tg.label || tg.dmg) {
+                  self.spawnFloatingText(tx, ty - 16, tg.label || ('-' + tg.dmg), tg.label ? '#fde68a' : '#fde047', 0);
+                }
+              });
+            })(targets[t], t, col, fx.kind);
           }
+        };
+
+        // Beat 0: Primary Player Skill(s)
+        for (var pIdx = 0; pIdx < primaryList.length; pIdx++) {
+          (function (fxObj, idx) {
+            self.scheduleSkillFx(idx * 95, function () { runSingleCastleFx(fxObj, true); });
+          })(primaryList[pIdx], pIdx);
+        }
+
+        // Beat 1+: Secondary Relic Procs & Chain Explosions staggered cleanly so each hit reads!
+        var secBaseDelay = primaryList.length > 0 ? Math.min(180, 115 + (primaryList.length - 1) * 55) : 0;
+        for (var sIdx = 0; sIdx < secondaryList.length; sIdx++) {
+          (function (fxObj, idx) {
+            var beatDelay = Math.min(340, secBaseDelay + idx * 72);
+            self.scheduleSkillFx(beatDelay, function () { runSingleCastleFx(fxObj, false); });
+          })(secondaryList[sIdx], sIdx);
         }
       }
 
       playAbyssFx(fxList, state, T) {
         if (!Array.isArray(fxList) || !this.add || !this.tweens) return;
         var self = this;
+        var pHeroAb = getPlayerHero(state);
+        var AB_PRIMARY = { HERO_BOLT: true, HERO_DASH: true, POWER_BURST: true, HEAL_WAVE: true, RELIC_AWAKEN: true, STAIRS_UNSEAL: true, TELEGRAPH_BLAST: true, TRAP_TRIGGER: true, TRAP_DISARM: true };
+        var abPrimaryCount = 0;
+        var abSecondaryIdx = 0;
+        for (var pc = 0; pc < fxList.length; pc++) {
+          if (fxList[pc] && AB_PRIMARY[fxList[pc].type]) abPrimaryCount++;
+        }
 
         for (var i = 0; i < fxList.length; i++) {
-          var fx = fxList[i];
-          if (!fx) continue;
-
-          if (fx.type === 'HERO_BOLT') {
-            (function (ev) {
-              var sx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-              var sy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-              var ex = ev.toX * TILE_SIZE + TILE_SIZE * 0.5;
-              var ey = ev.toY * TILE_SIZE + TILE_SIZE * 0.5;
-              var col = typeof ev.color === 'number' ? ev.color : 0x60a5fa;
-              var orb = self.add.circle(sx, sy, 8, col, 0.96);
-              orb.setStrokeStyle(2, 0xffffff, 0.98);
-              orb.setDepth(38);
-              self.tweens.add({
-                targets: orb,
-                x: ex,
-                y: ey,
-                scale: 1.3,
-                duration: 210,
-                ease: 'Cubic.easeIn',
-                onComplete: function () {
-                  orb.destroy();
-                  var burst = self.add.circle(ex, ey, 16, col, 0.45);
-                  burst.setStrokeStyle(2.5, 0xffffff, 0.95);
-                  burst.setDepth(38);
+          var rawFx = fxList[i];
+          if (!rawFx) continue;
+          var beatDelay = AB_PRIMARY[rawFx.type] ? 0 : Math.min(320, (abPrimaryCount > 0 ? 110 : 0) + (abSecondaryIdx++) * 68);
+          (function (fx) {
+            self.scheduleSkillFx(beatDelay, function () {
+              if (!self.scene || !self.scene.isActive()) return;
+              if (fx.type === 'HERO_BOLT') {
+                (function (ev) {
+                  var sx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+                  var sy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+                  var ex = ev.toX * TILE_SIZE + TILE_SIZE * 0.5;
+                  var ey = ev.toY * TILE_SIZE + TILE_SIZE * 0.5;
+                  var col = typeof ev.color === 'number' ? ev.color : 0x60a5fa;
+                  var ang = Math.atan2(ey - sy, ex - sx);
+                  self.playCasterActionMotion(ev.fromX, ev.fromY, 'RECOIL', ev.toX, ev.toY, col);
+                  var orb = self.add.rectangle(sx, sy, 22, 6, 0xffffff, 0.98);
+                  orb.setStrokeStyle(2, col, 0.98);
+                  orb.setRotation(ang);
+                  orb.setDepth(38);
                   self.tweens.add({
-                    targets: burst,
-                    scale: 2.3,
-                    alpha: 0,
-                    duration: 240,
-                    ease: 'Quad.easeOut',
-                    onComplete: function () { burst.destroy(); }
+                    targets: orb,
+                    x: ex,
+                    y: ey,
+                    duration: 155,
+                    ease: 'Cubic.easeIn',
+                    onComplete: function () {
+                      orb.destroy();
+                      self.triggerTargetImpact(ev.toX, ev.toY, ev.fromX, ev.fromY, { color: col, heavy: true });
+                      var burst = self.add.circle(ex, ey, 16, col, 0.45);
+                      burst.setStrokeStyle(2.5, 0xffffff, 0.95);
+                      burst.setDepth(38);
+                      self.tweens.add({
+                        targets: burst,
+                        scale: 2.3,
+                        alpha: 0,
+                        duration: 240,
+                        ease: 'Quad.easeOut',
+                        onComplete: function () { burst.destroy(); }
+                      });
+                      if (ev.damage) {
+                        self.spawnFloatingText(ex, ey - 18, '-' + ev.damage + ' ✨', '#93c5fd', 0);
+                      }
+                    }
                   });
-                  if (ev.damage) {
-                    self.spawnFloatingText(ex, ey - 18, '-' + ev.damage + ' ✨', '#93c5fd', 0);
+                })(fx);
+              } else if (fx.type === 'HERO_DASH') {
+                var dsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+                var dsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+                var dex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+                var dey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+                if (pHeroAb) {
+                  var abDashView = self.unitViewMap['hero_' + pHeroAb.id];
+                  if (abDashView) self.playDashSlideWithAfterimages(abDashView, fx.fromX, fx.fromY, fx.toX, fx.toY, 0x38bdf8);
+                }
+                self.playDirectionalCameraKick(dsx, dsy, dex, dey, 3.5);
+                self.spawnFloatingText(dex, dey - 24, '💨 질주!', '#7dd3fc', 0);
+              } else if (fx.type === 'TELEGRAPH_BLAST' && Array.isArray(fx.tiles)) {
+                if (self.cameras && self.cameras.main) self.cameras.main.shake(fx.hitPlayer ? 240 : 120, fx.hitPlayer ? 0.008 : 0.004);
+                for (var tb = 0; tb < fx.tiles.length; tb++) {
+                  var bTile = fx.tiles[tb];
+                  var bx = bTile.x * TILE_SIZE + TILE_SIZE * 0.5;
+                  var by = bTile.y * TILE_SIZE + TILE_SIZE * 0.5;
+                  var blast = self.add.rectangle(bx, by, TILE_SIZE - 4, TILE_SIZE - 4, fx.hitPlayer ? 0xdc2626 : 0xf97316, 0.72);
+                  blast.setStrokeStyle(2, 0xfef08a, 0.95);
+                  blast.setDepth(36);
+                  self.tweens.add({
+                    targets: blast,
+                    scale: 1.15,
+                    alpha: 0,
+                    duration: 420,
+                    ease: 'Cubic.easeOut',
+                    onComplete: function () { blast.destroy(); }
+                  });
+                }
+                if (pHeroAb) {
+                  var pwx = pHeroAb.x * TILE_SIZE + TILE_SIZE * 0.5;
+                  var pwy = pHeroAb.y * TILE_SIZE + TILE_SIZE * 0.5;
+                  if (fx.hitPlayer) {
+                    if (!fx.blocked) self.triggerTargetImpact(pHeroAb.x, pHeroAb.y, pHeroAb.x, pHeroAb.y - 1, { color: 0xef4444, heavy: true });
+                    self.spawnFloatingText(pwx, pwy - 28, fx.blocked ? '🛡️ 장판 방어!' : ('🔥 -' + (fx.damage || 15)), fx.blocked ? '#fde047' : '#ff6b7a', 0);
+                  } else {
+                    self.spawnFloatingText(pwx, pwy - 28, '⚡ 회피 성공! 보스 빈틈!', '#6ee7b7', 0);
                   }
                 }
-              });
-            })(fx);
-          } else if (fx.type === 'HERO_DASH') {
-            var dsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-            var dsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-            var dex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
-            var dey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            var trail = this.add.circle(dsx, dsy, 16, 0x38bdf8, 0.45);
-            trail.setDepth(34);
-            this.tweens.add({
-              targets: trail,
-              x: dex,
-              y: dey,
-              scale: 0.4,
-              alpha: 0,
-              duration: 260,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { trail.destroy(); }
-            });
-            this.spawnFloatingText(dex, dey - 24, '💨 질주!', '#7dd3fc', 0);
-          } else if (fx.type === 'TELEGRAPH_BLAST' && Array.isArray(fx.tiles)) {
-            if (this.cameras && this.cameras.main) this.cameras.main.shake(fx.hitPlayer ? 240 : 120, fx.hitPlayer ? 0.008 : 0.004);
-            for (var tb = 0; tb < fx.tiles.length; tb++) {
-              var bTile = fx.tiles[tb];
-              var bx = bTile.x * TILE_SIZE + TILE_SIZE * 0.5;
-              var by = bTile.y * TILE_SIZE + TILE_SIZE * 0.5;
-              var blast = this.add.rectangle(bx, by, TILE_SIZE - 4, TILE_SIZE - 4, fx.hitPlayer ? 0xdc2626 : 0xf97316, 0.72);
-              blast.setStrokeStyle(2, 0xfef08a, 0.95);
-              blast.setDepth(36);
-              this.tweens.add({
-                targets: blast,
-                scale: 1.15,
-                alpha: 0,
-                duration: 420,
-                ease: 'Cubic.easeOut',
-                onComplete: function () { blast.destroy(); }
-              });
-            }
-            var pHero = getPlayerHero(state);
-            if (pHero) {
-              var pwx = pHero.x * TILE_SIZE + TILE_SIZE * 0.5;
-              var pwy = pHero.y * TILE_SIZE + TILE_SIZE * 0.5;
-              if (fx.hitPlayer) {
-                this.spawnFloatingText(pwx, pwy - 28, fx.blocked ? '🛡️ 장판 방어!' : ('🔥 -' + (fx.damage || 15)), fx.blocked ? '#fde047' : '#ff6b7a', 0);
-              } else {
-                this.spawnFloatingText(pwx, pwy - 28, '⚡ 회피 성공! 보스 빈틈!', '#6ee7b7', 0);
+              } else if (fx.type === 'POWER_BURST') {
+                var sx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var sy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var pCol = typeof fx.color === 'number' ? fx.color : 0xfde047;
+                self.playCasterActionMotion(fx.x, fx.y, 'CAST_PULSE', fx.x, fx.y, pCol);
+                var rOuter = self.add.circle(sx0, sy0, 18);
+                rOuter.setStrokeStyle(3.5, pCol, 0.95);
+                rOuter.isFilled = false;
+                rOuter.setDepth(38);
+                self.tweens.add({
+                  targets: rOuter,
+                  scale: 3.4,
+                  alpha: 0,
+                  duration: 460,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { rOuter.destroy(); }
+                });
+                if (fx.name) {
+                  self.spawnFloatingText(sx0, sy0 - 30, '✨ ' + fx.name, '#fef08a', 0);
+                }
+              } else if (fx.type === 'HEAL_WAVE') {
+                var hx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+                var hy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+                self.playCasterActionMotion(fx.toX, fx.toY, 'CAST_PULSE', fx.toX, fx.toY, 0x34d399);
+                var hRing = self.add.circle(hx2, hy2, 16, 0x34d399, 0.25);
+                hRing.setStrokeStyle(2.6, 0xfde047, 0.95);
+                hRing.setDepth(35);
+                self.tweens.add({
+                  targets: hRing,
+                  scale: 2.3,
+                  alpha: 0,
+                  duration: 480,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { hRing.destroy(); }
+                });
+                self.spawnFloatingText(hx2, hy2 - 26, '+' + (fx.amount >= 99 ? '전회복' : fx.amount + '♥') + (fx.armorGain && fx.armorGain < 99 ? ' +' + fx.armorGain + '🛡' : ''), '#6ee7b7', 0);
+              } else if (fx.type === 'STAIRS_UNSEAL') {
+                var ux = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var uy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var pillar = self.add.rectangle(ux, uy - 48, 28, 128, 0xfde047, 0.52);
+                pillar.setDepth(36);
+                self.tweens.add({
+                  targets: pillar,
+                  scaleX: 2.2,
+                  alpha: 0,
+                  duration: 950,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { pillar.destroy(); }
+                });
+                self.spawnFloatingText(ux, uy - 40, '🔓 계단 봉인 해제!', '#6ee7b7', 0);
+              } else if (fx.type === 'TRAP_TRIGGER') {
+                var tx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var ty0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                self.triggerTargetImpact(fx.x, fx.y, fx.x, fx.y - 1, { color: 0xef4444, heavy: true });
+                var tRing = self.add.circle(tx0, ty0, 16, 0xef4444, 0.42);
+                tRing.setStrokeStyle(2.6, 0xfca5a5, 0.96);
+                tRing.setDepth(37);
+                self.tweens.add({
+                  targets: tRing,
+                  scale: 2.5,
+                  alpha: 0,
+                  duration: 420,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { tRing.destroy(); }
+                });
+                self.spawnFloatingText(tx0, ty0 - 28, (fx.trapType === 'LAVA' ? '🔥 용암! -' : '⚠ 함정! -') + (fx.damage || 6), '#fecaca', 0);
+              } else if (fx.type === 'TRAP_DISARM') {
+                var dx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var dy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var dRing = self.add.circle(dx0, dy0, 14);
+                dRing.setStrokeStyle(2.4, 0x34d399, 0.95);
+                dRing.isFilled = false;
+                dRing.setDepth(36);
+                self.tweens.add({
+                  targets: dRing,
+                  scale: 2.2,
+                  alpha: 0,
+                  duration: 420,
+                  ease: 'Quad.easeOut',
+                  onComplete: function () { dRing.destroy(); }
+                });
+                self.spawnFloatingText(dx0, dy0 - 26, '🔧 함정 해체! +' + (fx.gold || 15) + 'G', '#6ee7b7', 0);
+              } else if (fx.type === 'RELIC_AWAKEN') {
+                var awx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var awy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var awCol = typeof fx.color === 'number' ? fx.color : 0xfacc15;
+                var isLeg = fx.tier === 'legendary';
+                self.playCasterActionMotion(fx.x, fx.y, 'CAST_PULSE', fx.x, fx.y, awCol);
+                self.playDirectionalCameraKick(awx, awy - 24, awx, awy + 24, isLeg ? 6.0 : 3.8);
+                var awBeam = self.add.rectangle(awx, awy - 60, isLeg ? 46 : 32, 180, awCol, 0.56);
+                awBeam.setDepth(39);
+                self.tweens.add({
+                  targets: awBeam,
+                  scaleX: 2.5,
+                  alpha: 0,
+                  duration: 950,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { awBeam.destroy(); }
+                });
+                for (var awr = 0; awr < 2; awr++) {
+                  var awRing = self.add.circle(awx, awy, 18 + awr * 10);
+                  awRing.setStrokeStyle(isLeg ? 4 : 3, awCol, 0.98);
+                  awRing.isFilled = false;
+                  awRing.setDepth(40);
+                  self.tweens.add({
+                    targets: awRing,
+                    scale: 3.8 + awr * 0.9,
+                    alpha: 0,
+                    duration: 620 + awr * 160,
+                    ease: 'Cubic.easeOut',
+                    onComplete: function () { awRing.destroy(); }
+                  });
+                }
+                var awBanner = self.add.text(awx, awy - 46, (isLeg ? '★ ' : '✨ ') + (fx.name || '유물 각성!'), {
+                  fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
+                  fontSize: isLeg ? '16px' : '14px',
+                  fontStyle: 'bold',
+                  color: isLeg ? '#fef08a' : '#f3e8ff',
+                  stroke: '#09070f',
+                  strokeThickness: 5,
+                  backgroundColor: '#1a1226'
+                }).setOrigin(0.5, 0.5).setPadding(10, 4, 10, 4).setDepth(44);
+                self.tweens.add({
+                  targets: awBanner,
+                  y: awy - 92,
+                  alpha: 0,
+                  duration: 1550,
+                  ease: 'Cubic.easeOut',
+                  onComplete: function () { awBanner.destroy(); }
+                });
+              } else if (fx.type === 'LIGHTNING_STRIKE') {
+                var lx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var ly = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                self.triggerTargetImpact(fx.x, fx.y, fx.x, fx.y - 2, { color: 0xfacc15, heavy: true });
+                var gBolt = self.add.graphics().setDepth(41);
+                gBolt.lineStyle(5, 0x38bdf8, 0.95);
+                gBolt.beginPath();
+                gBolt.moveTo(lx - 8, ly - 170);
+                gBolt.lineTo(lx + 14, ly - 115);
+                gBolt.lineTo(lx - 12, ly - 65);
+                gBolt.lineTo(lx + 8, ly - 24);
+                gBolt.lineTo(lx, ly);
+                gBolt.strokePath();
+                gBolt.lineStyle(2.5, 0xfef9c3, 1);
+                gBolt.strokePath();
+                self.tweens.add({ targets: gBolt, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { gBolt.destroy(); } });
+                var lFlash = self.add.circle(lx, ly, 24, 0xfacc15, 0.6);
+                lFlash.setDepth(40);
+                self.tweens.add({ targets: lFlash, scale: 2.2, alpha: 0, duration: 320, onComplete: function () { lFlash.destroy(); } });
+                self.spawnFloatingText(lx, ly - 26, '⚡ -' + (fx.damage || 10), '#fef08a', 0);
+              } else if (fx.type === 'FLAME_NOVA') {
+                var fnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var fny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                self.triggerTargetImpact(fx.x, fx.y, pHeroAb ? pHeroAb.x : fx.x, pHeroAb ? pHeroAb.y : fx.y, { color: 0xf97316, heavy: true });
+                var fRing = self.add.circle(fnx, fny, 24, 0xf97316, 0.36);
+                fRing.setStrokeStyle(3.5, 0xfef08a, 0.95);
+                fRing.setDepth(38);
+                self.tweens.add({ targets: fRing, scale: 3.1, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { fRing.destroy(); } });
+                if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                  self.spawnCombatPixelVfx(fnx, fny, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 108, null);
+                }
+                self.spawnFloatingText(fnx, fny - 26, '🔥 용염 -' + (fx.damage || 7), '#fb923c', 40);
+              } else if (fx.type === 'ORBIT_SLASH') {
+                var osx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var osy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var osRad = fx.radius || 2;
+                var osRing = self.add.circle(osx, osy, 26);
+                osRing.setStrokeStyle(5, 0xfde047, 0.98);
+                osRing.isFilled = false;
+                osRing.setDepth(39);
+                self.tweens.add({ targets: osRing, scale: 1.9 + osRad * 1.1, alpha: 0, duration: 400, ease: 'Cubic.easeOut', onComplete: function () { osRing.destroy(); } });
+                self.spawnFloatingText(osx, osy - 28, '⚔️ 성검진 -' + (fx.damage || 9), '#fef08a', 0);
+              } else if (fx.type === 'BAT_SWARM') {
+                var bsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+                var bsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+                var bex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+                var bey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+                var batLvFx = fx.level || 1;
+                self.triggerTargetImpact(fx.toX, fx.toY, fx.fromX, fx.fromY, { color: 0xe11d48, heavy: false });
+                if (T && T.SPRITE_EXT_FRAMES && typeof self.spawnCombatPixelVfx === 'function') {
+                  self.spawnCombatPixelVfx(bex, bey, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 78 + batLvFx * 16, null);
+                }
+                var drainOrb = self.add.circle(bex, bey, 5 + batLvFx * 1.5, 0xe11d48, 0.95);
+                drainOrb.setStrokeStyle(1.8, 0xfecdd3, 1);
+                drainOrb.setDepth(39);
+                self.tweens.add({ targets: drainOrb, x: bsx, y: bsy, duration: 280, ease: 'Quad.easeIn', onComplete: function () { drainOrb.destroy(); } });
+                if (fx.heal) self.spawnFloatingText(bsx, bsy - 26, '🩸 +' + fx.heal + '♥', '#fb7185', 60);
+              } else if (fx.type === 'VOID_CHAIN') {
+                var vfx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+                var vfy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+                var vfx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
+                var vfy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
+                var vcLvFx = fx.level || 1;
+                self.triggerTargetImpact(fx.toX, fx.toY, fx.fromX, fx.fromY, { color: 0xc084fc, heavy: vcLvFx >= 2 });
+                var gChain = self.add.graphics().setDepth(41);
+                gChain.lineStyle(3.5 + vcLvFx * 1.5, 0xc084fc, 0.96);
+                gChain.beginPath();
+                gChain.moveTo(vfx1, vfy1);
+                gChain.lineTo((vfx1 + vfx2) * 0.5 + 10, (vfy1 + vfy2) * 0.5 - 12);
+                gChain.lineTo(vfx2, vfy2);
+                gChain.strokePath();
+                gChain.lineStyle(2, 0xf5d0fe, 1);
+                gChain.strokePath();
+                self.tweens.add({ targets: gChain, alpha: 0, duration: 400, onComplete: function () { gChain.destroy(); } });
+                self.spawnFloatingText(vfx2, vfy2 - 22, '🔱 연쇄 -' + (fx.damage || 10), '#e879f9', 0);
+              } else if (fx.type === 'FROST_NOVA') {
+                var frx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var fry = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var frRadFx = fx.radius || 2;
+                var frLvFx = fx.level || 1;
+                if (frLvFx >= 3) self.playDirectionalCameraKick(frx, fry - 20, frx, fry + 20, 4.2);
+                var frRing = self.add.circle(frx, fry, 22, 0x38bdf8, 0.28 + frLvFx * 0.06);
+                frRing.setStrokeStyle(3 + frLvFx, 0xbae6fd, 0.98);
+                frRing.setDepth(39);
+                self.tweens.add({ targets: frRing, scale: 1.8 + frRadFx * 1.45, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: function () { frRing.destroy(); } });
+                self.spawnFloatingText(frx, fry - 28, '❄️ 서리 폭발 -' + (fx.damage || 6), '#7dd3fc', 0);
+              } else if (fx.type === 'SHADOW_BURST') {
+                var shx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var shy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var shRadFx = fx.radius || 1;
+                var shLvFx = fx.level || 1;
+                var shRing = self.add.circle(shx, shy, 20, 0x7e22ce, 0.34 + shLvFx * 0.06);
+                shRing.setStrokeStyle(3 + shLvFx, 0xe879f9, 0.96);
+                shRing.setDepth(39);
+                self.tweens.add({ targets: shRing, scale: 1.7 + shRadFx * 1.35, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { shRing.destroy(); } });
+                self.spawnFloatingText(shx, shy - 28, '💨 분신 참격 -' + (fx.damage || 6), '#e9d5ff', 0);
+              } else if (fx.type === 'HOLY_NOVA') {
+                var hnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var hny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var hnRad = fx.radius || 2;
+                var hnLv = fx.level || 1;
+                if (hnLv >= 4) self.playDirectionalCameraKick(hnx, hny - 20, hnx, hny + 20, 4.2);
+                var hnRing = self.add.circle(hnx, hny, 22, 0x34d399, 0.25 + hnLv * 0.04);
+                hnRing.setStrokeStyle(3 + hnLv * 0.7, 0xfde047, 0.98);
+                hnRing.setDepth(39);
+                self.tweens.add({ targets: hnRing, scale: 1.6 + hnRad * 1.4, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: function () { hnRing.destroy(); } });
+                var hnLabel = (fx.hits > 0 ? ('🏆 성광 -' + fx.damage + ' · ') : '🏆 ') + '+' + (fx.heal || 4) + '♥';
+                self.spawnFloatingText(hnx, hny - 28, hnLabel, '#a7f3d0', 0);
+              } else if (fx.type === 'BOMBARD') {
+                (function (ev) {
+                  var bfx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
+                  var bfy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
+                  var btx = ev.x * TILE_SIZE + TILE_SIZE * 0.5;
+                  var bty = ev.y * TILE_SIZE + TILE_SIZE * 0.5;
+                  var bLv = ev.level || 1;
+                  var shell = self.add.circle(bfx, bfy, 6 + bLv * 0.8, 0xf97316, 0.96);
+                  shell.setStrokeStyle(2, 0xfef08a, 1);
+                  shell.setDepth(41);
+                  self.tweens.add({
+                    targets: shell,
+                    x: btx,
+                    y: bty,
+                    scale: 1.4,
+                    duration: 175 + (ev.volley || 0) * 55,
+                    ease: 'Cubic.easeIn',
+                    onComplete: function () {
+                      shell.destroy();
+                      self.triggerTargetImpact(ev.x, ev.y, ev.fromX, ev.fromY, { color: 0xf97316, heavy: bLv >= 3 });
+                      var exp = self.add.circle(btx, bty, ev.splashRadius > 0 ? 28 : 16, 0xf97316, 0.5);
+                      exp.setStrokeStyle(3 + bLv * 0.6, 0xfef08a, 0.98);
+                      exp.setDepth(40);
+                      self.tweens.add({
+                        targets: exp,
+                        scale: ev.splashRadius > 0 ? (2.6 + bLv * 0.25) : 1.9,
+                        alpha: 0,
+                        duration: 380,
+                        ease: 'Cubic.easeOut',
+                        onComplete: function () { exp.destroy(); }
+                      });
+                      self.spawnFloatingText(btx, bty - 24, '💣 -' + (ev.damage || 6), '#fdba74', (ev.volley || 0) * 50);
+                    }
+                  });
+                })(fx);
+              } else if (fx.type === 'GALE_CYCLONE') {
+                var gcx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
+                var gcy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
+                var gcDirs = (fx.dirs || 4) >= 8
+                  ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+                  : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                var gcRngPx = (fx.range || 2) * TILE_SIZE;
+                var gcLvFx = fx.level || 1;
+                var gGale = self.add.graphics().setDepth(41);
+                gGale.lineStyle(3 + gcLvFx * 0.9, 0x2dd4bf, 0.95);
+                for (var gd = 0; gd < gcDirs.length; gd++) {
+                  gGale.beginPath();
+                  gGale.moveTo(gcx, gcy);
+                  gGale.lineTo(gcx + gcDirs[gd][0] * gcRngPx, gcy + gcDirs[gd][1] * gcRngPx);
+                  gGale.strokePath();
+                }
+                gGale.lineStyle(1.8, 0xccfbf1, 1);
+                for (var gd2 = 0; gd2 < gcDirs.length; gd2++) {
+                  gGale.beginPath();
+                  gGale.moveTo(gcx, gcy);
+                  gGale.lineTo(gcx + gcDirs[gd2][0] * gcRngPx, gcy + gcDirs[gd2][1] * gcRngPx);
+                  gGale.strokePath();
+                }
+                self.tweens.add({ targets: gGale, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { gGale.destroy(); } });
+                self.spawnFloatingText(gcx, gcy - 30, '🌪️ 질풍 검기 -' + (fx.damage || 6), '#5eead4', 0);
+              } else if (fx.type === 'STARFALL') {
+                (function (ev) {
+                  var stx = ev.x * TILE_SIZE + TILE_SIZE * 0.5;
+                  var sty = ev.y * TILE_SIZE + TILE_SIZE * 0.5;
+                  var sLv = ev.level || 1;
+                  var delay = (ev.index || 0) * 60;
+                  var meteor = self.add.circle(stx + 48, sty - 130, 7 + sLv * 0.9, 0x60a5fa, 0.96);
+                  meteor.setStrokeStyle(2.2, 0xfef08a, 1);
+                  meteor.setDepth(42);
+                  self.tweens.add({
+                    targets: meteor,
+                    x: stx,
+                    y: sty,
+                    delay: delay,
+                    duration: 185,
+                    ease: 'Cubic.easeIn',
+                    onComplete: function () {
+                      meteor.destroy();
+                      self.triggerTargetImpact(ev.x, ev.y, ev.x + 1, ev.y - 2, { color: 0x60a5fa, heavy: sLv >= 3 });
+                      var starRing = self.add.circle(stx, sty, ev.splash > 0 ? 22 : 14, 0x60a5fa, 0.44);
+                      starRing.setStrokeStyle(2.8 + sLv * 0.5, 0xfef08a, 0.98);
+                      starRing.setDepth(41);
+                      self.tweens.add({
+                        targets: starRing,
+                        scale: ev.splash > 0 ? (2.5 + sLv * 0.25) : 1.9,
+                        alpha: 0,
+                        duration: 380,
+                        ease: 'Cubic.easeOut',
+                        onComplete: function () { starRing.destroy(); }
+                      });
+                      self.spawnFloatingText(stx, sty - 22 - (ev.index || 0) * 14, '☄️ -' + (ev.damage || 4), '#93c5fd', 0);
+                    }
+                  });
+                })(fx);
               }
-            }
-          } else if (fx.type === 'POWER_BURST') {
-            var sx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var sy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var pCol = typeof fx.color === 'number' ? fx.color : 0xfde047;
-            var rOuter = this.add.circle(sx0, sy0, 18);
-            rOuter.setStrokeStyle(3.5, pCol, 0.95);
-            rOuter.isFilled = false;
-            rOuter.setDepth(38);
-            this.tweens.add({
-              targets: rOuter,
-              scale: 3.4,
-              alpha: 0,
-              duration: 460,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { rOuter.destroy(); }
             });
-            if (fx.name) {
-              this.spawnFloatingText(sx0, sy0 - 30, '✨ ' + fx.name, '#fef08a', 0);
-            }
-          } else if (fx.type === 'HEAL_WAVE') {
-            var hx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
-            var hy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            var hRing = this.add.circle(hx2, hy2, 16, 0x34d399, 0.25);
-            hRing.setStrokeStyle(2.6, 0xfde047, 0.95);
-            hRing.setDepth(35);
-            this.tweens.add({
-              targets: hRing,
-              scale: 2.3,
-              alpha: 0,
-              duration: 480,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { hRing.destroy(); }
-            });
-            this.spawnFloatingText(hx2, hy2 - 26, '+' + (fx.amount >= 99 ? '전회복' : fx.amount + '♥') + (fx.armorGain && fx.armorGain < 99 ? ' +' + fx.armorGain + '🛡' : ''), '#6ee7b7', 0);
-          } else if (fx.type === 'STAIRS_UNSEAL') {
-            var ux = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var uy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var pillar = this.add.rectangle(ux, uy - 48, 28, 128, 0xfde047, 0.52);
-            pillar.setDepth(36);
-            this.tweens.add({
-              targets: pillar,
-              scaleX: 2.2,
-              alpha: 0,
-              duration: 950,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { pillar.destroy(); }
-            });
-            this.spawnFloatingText(ux, uy - 40, '🔓 계단 봉인 해제!', '#6ee7b7', 0);
-          } else if (fx.type === 'TRAP_TRIGGER') {
-            var tx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var ty0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            if (this.cameras && this.cameras.main) this.cameras.main.shake(180, 0.005);
-            var tRing = this.add.circle(tx0, ty0, 16, 0xef4444, 0.42);
-            tRing.setStrokeStyle(2.6, 0xfca5a5, 0.96);
-            tRing.setDepth(37);
-            this.tweens.add({
-              targets: tRing,
-              scale: 2.5,
-              alpha: 0,
-              duration: 420,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { tRing.destroy(); }
-            });
-            this.spawnFloatingText(tx0, ty0 - 28, (fx.trapType === 'LAVA' ? '🔥 용암! -' : '⚠ 함정! -') + (fx.damage || 6), '#fecaca', 0);
-          } else if (fx.type === 'TRAP_DISARM') {
-            var dx0 = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var dy0 = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var dRing = this.add.circle(dx0, dy0, 14);
-            dRing.setStrokeStyle(2.4, 0x34d399, 0.95);
-            dRing.isFilled = false;
-            dRing.setDepth(36);
-            this.tweens.add({
-              targets: dRing,
-              scale: 2.2,
-              alpha: 0,
-              duration: 420,
-              ease: 'Quad.easeOut',
-              onComplete: function () { dRing.destroy(); }
-            });
-            this.spawnFloatingText(dx0, dy0 - 26, '🔧 함정 해체! +' + (fx.gold || 15) + 'G', '#6ee7b7', 0);
-          } else if (fx.type === 'RELIC_AWAKEN') {
-            var awx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var awy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var awCol = typeof fx.color === 'number' ? fx.color : 0xfacc15;
-            var isLeg = fx.tier === 'legendary';
-            if (this.cameras && this.cameras.main) this.cameras.main.shake(isLeg ? 260 : 140, isLeg ? 0.007 : 0.004);
-            var awBeam = this.add.rectangle(awx, awy - 60, isLeg ? 46 : 32, 180, awCol, 0.56);
-            awBeam.setDepth(39);
-            this.tweens.add({
-              targets: awBeam,
-              scaleX: 2.5,
-              alpha: 0,
-              duration: 950,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { awBeam.destroy(); }
-            });
-            for (var awr = 0; awr < 2; awr++) {
-              var awRing = this.add.circle(awx, awy, 18 + awr * 10);
-              awRing.setStrokeStyle(isLeg ? 4 : 3, awCol, 0.98);
-              awRing.isFilled = false;
-              awRing.setDepth(40);
-              this.tweens.add({
-                targets: awRing,
-                scale: 3.8 + awr * 0.9,
-                alpha: 0,
-                duration: 620 + awr * 160,
-                ease: 'Cubic.easeOut',
-                onComplete: function () { awRing.destroy(); }
-              });
-            }
-            var awBanner = this.add.text(awx, awy - 46, (isLeg ? '★ ' : '✨ ') + (fx.name || '유물 각성!'), {
-              fontFamily: '"Malgun Gothic", "Pretendard", sans-serif',
-              fontSize: isLeg ? '16px' : '14px',
-              fontStyle: 'bold',
-              color: isLeg ? '#fef08a' : '#f3e8ff',
-              stroke: '#09070f',
-              strokeThickness: 5,
-              backgroundColor: '#1a1226'
-            }).setOrigin(0.5, 0.5).setPadding(10, 4, 10, 4).setDepth(44);
-            this.tweens.add({
-              targets: awBanner,
-              y: awy - 92,
-              alpha: 0,
-              duration: 1550,
-              ease: 'Cubic.easeOut',
-              onComplete: function () { awBanner.destroy(); }
-            });
-          } else if (fx.type === 'LIGHTNING_STRIKE') {
-            var lx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var ly = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            if (this.cameras && this.cameras.main) this.cameras.main.shake(150, 0.005);
-            var gBolt = this.add.graphics().setDepth(41);
-            gBolt.lineStyle(5, 0x38bdf8, 0.95);
-            gBolt.beginPath();
-            gBolt.moveTo(lx - 8, ly - 170);
-            gBolt.lineTo(lx + 14, ly - 115);
-            gBolt.lineTo(lx - 12, ly - 65);
-            gBolt.lineTo(lx + 8, ly - 24);
-            gBolt.lineTo(lx, ly);
-            gBolt.strokePath();
-            gBolt.lineStyle(2.5, 0xfef9c3, 1);
-            gBolt.strokePath();
-            this.tweens.add({ targets: gBolt, alpha: 0, duration: 360, ease: 'Cubic.easeOut', onComplete: function () { gBolt.destroy(); } });
-            var lFlash = this.add.circle(lx, ly, 24, 0xfacc15, 0.6);
-            lFlash.setDepth(40);
-            this.tweens.add({ targets: lFlash, scale: 2.2, alpha: 0, duration: 320, onComplete: function () { lFlash.destroy(); } });
-            this.spawnFloatingText(lx, ly - 26, '⚡ -' + (fx.damage || 10), '#fef08a', 0);
-          } else if (fx.type === 'FLAME_NOVA') {
-            var fnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var fny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var fRing = this.add.circle(fnx, fny, 24, 0xf97316, 0.36);
-            fRing.setStrokeStyle(3.5, 0xfef08a, 0.95);
-            fRing.setDepth(38);
-            this.tweens.add({ targets: fRing, scale: 3.1, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { fRing.destroy(); } });
-            if (T && T.SPRITE_EXT_FRAMES && typeof this.spawnCombatPixelVfx === 'function') {
-              this.spawnCombatPixelVfx(fnx, fny, T.SPRITE_EXT_FRAMES.VFX_DRAGON_FIRE, 108, null);
-            }
-            this.spawnFloatingText(fnx, fny - 26, '🔥 용염 -' + (fx.damage || 7), '#fb923c', 40);
-          } else if (fx.type === 'ORBIT_SLASH') {
-            var osx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var osy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var osRad = fx.radius || 2;
-            var osRing = this.add.circle(osx, osy, 26);
-            osRing.setStrokeStyle(5, 0xfde047, 0.98);
-            osRing.isFilled = false;
-            osRing.setDepth(39);
-            this.tweens.add({ targets: osRing, scale: 1.9 + osRad * 1.1, alpha: 0, duration: 400, ease: 'Cubic.easeOut', onComplete: function () { osRing.destroy(); } });
-            this.spawnFloatingText(osx, osy - 28, '⚔️ 성검진 -' + (fx.damage || 9), '#fef08a', 0);
-          } else if (fx.type === 'BAT_SWARM') {
-            var bsx = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-            var bsy = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-            var bex = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
-            var bey = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            var batLvFx = fx.level || 1;
-            if (T && T.SPRITE_EXT_FRAMES && typeof this.spawnCombatPixelVfx === 'function') {
-              this.spawnCombatPixelVfx(bex, bey, T.SPRITE_EXT_FRAMES.VFX_BLOOD_BATS, 78 + batLvFx * 16, null);
-            }
-            var drainOrb = this.add.circle(bex, bey, 5 + batLvFx * 1.5, 0xe11d48, 0.95);
-            drainOrb.setStrokeStyle(1.8, 0xfecdd3, 1);
-            drainOrb.setDepth(39);
-            this.tweens.add({ targets: drainOrb, x: bsx, y: bsy, duration: 280, ease: 'Quad.easeIn', onComplete: function () { drainOrb.destroy(); } });
-            if (fx.heal) this.spawnFloatingText(bsx, bsy - 26, '🩸 +' + fx.heal + '♥', '#fb7185', 60);
-          } else if (fx.type === 'VOID_CHAIN') {
-            var vfx1 = fx.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-            var vfy1 = fx.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-            var vfx2 = fx.toX * TILE_SIZE + TILE_SIZE * 0.5;
-            var vfy2 = fx.toY * TILE_SIZE + TILE_SIZE * 0.5;
-            var vcLvFx = fx.level || 1;
-            var gChain = this.add.graphics().setDepth(41);
-            gChain.lineStyle(3.5 + vcLvFx * 1.5, 0xc084fc, 0.96);
-            gChain.beginPath();
-            gChain.moveTo(vfx1, vfy1);
-            gChain.lineTo((vfx1 + vfx2) * 0.5 + 10, (vfy1 + vfy2) * 0.5 - 12);
-            gChain.lineTo(vfx2, vfy2);
-            gChain.strokePath();
-            gChain.lineStyle(2, 0xf5d0fe, 1);
-            gChain.strokePath();
-            this.tweens.add({ targets: gChain, alpha: 0, duration: 400, onComplete: function () { gChain.destroy(); } });
-            this.spawnFloatingText(vfx2, vfy2 - 22, '🔱 연쇄 -' + (fx.damage || 10), '#e879f9', 0);
-          } else if (fx.type === 'FROST_NOVA') {
-            var frx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var fry = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var frRadFx = fx.radius || 2;
-            var frLvFx = fx.level || 1;
-            if (frLvFx >= 3 && this.cameras && this.cameras.main) this.cameras.main.shake(140, 0.004);
-            var frRing = this.add.circle(frx, fry, 22, 0x38bdf8, 0.28 + frLvFx * 0.06);
-            frRing.setStrokeStyle(3 + frLvFx, 0xbae6fd, 0.98);
-            frRing.setDepth(39);
-            this.tweens.add({ targets: frRing, scale: 1.8 + frRadFx * 1.45, alpha: 0, duration: 480, ease: 'Cubic.easeOut', onComplete: function () { frRing.destroy(); } });
-            this.spawnFloatingText(frx, fry - 28, '❄️ 서리 폭발 -' + (fx.damage || 6), '#7dd3fc', 0);
-          } else if (fx.type === 'SHADOW_BURST') {
-            var shx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var shy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var shRadFx = fx.radius || 1;
-            var shLvFx = fx.level || 1;
-            var shRing = this.add.circle(shx, shy, 20, 0x7e22ce, 0.34 + shLvFx * 0.06);
-            shRing.setStrokeStyle(3 + shLvFx, 0xe879f9, 0.96);
-            shRing.setDepth(39);
-            this.tweens.add({ targets: shRing, scale: 1.7 + shRadFx * 1.35, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { shRing.destroy(); } });
-            this.spawnFloatingText(shx, shy - 28, '💨 분신 참격 -' + (fx.damage || 6), '#e9d5ff', 0);
-          } else if (fx.type === 'HOLY_NOVA') {
-            var hnx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var hny = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var hnRad = fx.radius || 2;
-            var hnLv = fx.level || 1;
-            if (hnLv >= 4 && this.cameras && this.cameras.main) this.cameras.main.shake(150, 0.004);
-            var hnRing = this.add.circle(hnx, hny, 22, 0x34d399, 0.25 + hnLv * 0.04);
-            hnRing.setStrokeStyle(3 + hnLv * 0.7, 0xfde047, 0.98);
-            hnRing.setDepth(39);
-            this.tweens.add({ targets: hnRing, scale: 1.6 + hnRad * 1.4, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: function () { hnRing.destroy(); } });
-            var hnLabel = (fx.hits > 0 ? ('🏆 성광 -' + fx.damage + ' · ') : '🏆 ') + '+' + (fx.heal || 4) + '♥';
-            this.spawnFloatingText(hnx, hny - 28, hnLabel, '#a7f3d0', 0);
-          } else if (fx.type === 'BOMBARD') {
-            (function (ev) {
-              var bfx = ev.fromX * TILE_SIZE + TILE_SIZE * 0.5;
-              var bfy = ev.fromY * TILE_SIZE + TILE_SIZE * 0.5;
-              var btx = ev.x * TILE_SIZE + TILE_SIZE * 0.5;
-              var bty = ev.y * TILE_SIZE + TILE_SIZE * 0.5;
-              var bLv = ev.level || 1;
-              var shell = self.add.circle(bfx, bfy, 6 + bLv * 0.8, 0xf97316, 0.96);
-              shell.setStrokeStyle(2, 0xfef08a, 1);
-              shell.setDepth(41);
-              self.tweens.add({
-                targets: shell,
-                x: btx,
-                y: bty,
-                scale: 1.4,
-                duration: 180 + (ev.volley || 0) * 65,
-                ease: 'Cubic.easeIn',
-                onComplete: function () {
-                  shell.destroy();
-                  if (bLv >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(150, 0.005);
-                  var exp = self.add.circle(btx, bty, ev.splashRadius > 0 ? 28 : 16, 0xf97316, 0.5);
-                  exp.setStrokeStyle(3 + bLv * 0.6, 0xfef08a, 0.98);
-                  exp.setDepth(40);
-                  self.tweens.add({
-                    targets: exp,
-                    scale: ev.splashRadius > 0 ? (2.6 + bLv * 0.25) : 1.9,
-                    alpha: 0,
-                    duration: 380,
-                    ease: 'Cubic.easeOut',
-                    onComplete: function () { exp.destroy(); }
-                  });
-                  self.spawnFloatingText(btx, bty - 24, '💣 -' + (ev.damage || 6), '#fdba74', (ev.volley || 0) * 50);
-                }
-              });
-            })(fx);
-          } else if (fx.type === 'GALE_CYCLONE') {
-            var gcx = fx.x * TILE_SIZE + TILE_SIZE * 0.5;
-            var gcy = fx.y * TILE_SIZE + TILE_SIZE * 0.5;
-            var gcDirs = (fx.dirs || 4) >= 8
-              ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
-              : [[1, 0], [-1, 0], [0, 1], [0, -1]];
-            var gcRngPx = (fx.range || 2) * TILE_SIZE;
-            var gcLvFx = fx.level || 1;
-            var gGale = this.add.graphics().setDepth(41);
-            gGale.lineStyle(3 + gcLvFx * 0.9, 0x2dd4bf, 0.95);
-            for (var gd = 0; gd < gcDirs.length; gd++) {
-              gGale.beginPath();
-              gGale.moveTo(gcx, gcy);
-              gGale.lineTo(gcx + gcDirs[gd][0] * gcRngPx, gcy + gcDirs[gd][1] * gcRngPx);
-              gGale.strokePath();
-            }
-            gGale.lineStyle(1.8, 0xccfbf1, 1);
-            for (var gd2 = 0; gd2 < gcDirs.length; gd2++) {
-              gGale.beginPath();
-              gGale.moveTo(gcx, gcy);
-              gGale.lineTo(gcx + gcDirs[gd2][0] * gcRngPx, gcy + gcDirs[gd2][1] * gcRngPx);
-              gGale.strokePath();
-            }
-            this.tweens.add({ targets: gGale, alpha: 0, duration: 420, ease: 'Cubic.easeOut', onComplete: function () { gGale.destroy(); } });
-            this.spawnFloatingText(gcx, gcy - 30, '🌪️ 질풍 검기 -' + (fx.damage || 6), '#5eead4', 0);
-          } else if (fx.type === 'STARFALL') {
-            (function (ev) {
-              var stx = ev.x * TILE_SIZE + TILE_SIZE * 0.5;
-              var sty = ev.y * TILE_SIZE + TILE_SIZE * 0.5;
-              var sLv = ev.level || 1;
-              var delay = (ev.index || 0) * 70;
-              var meteor = self.add.circle(stx + 48, sty - 130, 7 + sLv * 0.9, 0x60a5fa, 0.96);
-              meteor.setStrokeStyle(2.2, 0xfef08a, 1);
-              meteor.setDepth(42);
-              self.tweens.add({
-                targets: meteor,
-                x: stx,
-                y: sty,
-                delay: delay,
-                duration: 200,
-                ease: 'Cubic.easeIn',
-                onComplete: function () {
-                  meteor.destroy();
-                  if (sLv >= 4 && self.cameras && self.cameras.main) self.cameras.main.shake(130, 0.004);
-                  var starRing = self.add.circle(stx, sty, ev.splash > 0 ? 22 : 14, 0x60a5fa, 0.44);
-                  starRing.setStrokeStyle(2.8 + sLv * 0.5, 0xfef08a, 0.98);
-                  starRing.setDepth(41);
-                  self.tweens.add({
-                    targets: starRing,
-                    scale: ev.splash > 0 ? (2.5 + sLv * 0.25) : 1.9,
-                    alpha: 0,
-                    duration: 380,
-                    ease: 'Cubic.easeOut',
-                    onComplete: function () { starRing.destroy(); }
-                  });
-                  self.spawnFloatingText(stx, sty - 22 - (ev.index || 0) * 14, '☄️ -' + (ev.damage || 4), '#93c5fd', 0);
-                }
-              });
-            })(fx);
-          }
+          })(rawFx);
         }
       }
 
@@ -4860,44 +5649,92 @@
         }
       }
 
-      playHeroPowerVfx(gx, gy, labelText, targetGx, targetGy) {
+      playHeroPowerVfx(gx, gy, labelText, targetGx, targetGy, opts) {
+        var o = opts || {};
+        var CLASS_COLORS = {
+          paladin: 0xfde047,
+          berserker: 0xef4444,
+          rogue: 0xa855f7,
+          archmage: 0x38bdf8,
+          ranger: 0x34d399,
+          diplomat: 0xf59e0b,
+          dark_knight: 0xc026d3,
+          darkknight: 0xc026d3,
+          alchemist: 0x10b981,
+          vampire_hunter: 0xe2e8f0,
+          healer: 0xfef08a,
+          phantom_knight: 0x818cf8,
+          abyss_witch: 0xd946ef
+        };
+        var col = typeof o.color === 'number' ? o.color : (CLASS_COLORS[o.heroClassId] || 0x60a5fa);
         var wx = gx * TILE_SIZE + TILE_SIZE * 0.5;
         var wy = gy * TILE_SIZE + TILE_SIZE * 0.5;
+        var isRanged = typeof targetGx === 'number' && typeof targetGy === 'number' && (targetGx !== gx || targetGy !== gy);
+        var self = this;
+
+        this.playCasterActionMotion(gx, gy, isRanged ? 'RECOIL' : 'CAST_PULSE', isRanged ? targetGx : gx, isRanged ? targetGy : gy, col);
 
         var ring = this.add.circle(wx, wy, 14);
-        ring.setStrokeStyle(3.5, 0x60a5fa, 0.95);
+        ring.setStrokeStyle(3.2, col, 0.95);
         ring.isFilled = false;
         ring.setDepth(35);
 
         this.tweens.add({
           targets: ring,
-          scale: 3.1,
+          scale: isRanged ? 2.1 : 3.0,
           alpha: 0,
-          duration: 380,
+          duration: 340,
           ease: 'Cubic.easeOut',
           onComplete: function () { ring.destroy(); }
         });
 
-        if (labelText) {
-          this.spawnFloatingText(wx, wy - 20, '✨ ' + labelText, '#93c5fd', 0);
+        // Crisp rising pixel motes for self-buff/cast aura
+        for (var sp = 0; sp < 6; sp++) {
+          var ox = wx + ((sp % 3) - 1) * 16 + (sp >= 3 ? 6 : -6);
+          var oy = wy + 10 - (sp % 2) * 8;
+          var mote = this.add.rectangle(ox, oy, 4, 4, sp % 2 === 0 ? 0xffffff : col, 0.95).setDepth(38);
+          this.tweens.add({
+            targets: mote,
+            y: oy - (26 + (sp % 3) * 10),
+            alpha: 0,
+            duration: 340 + sp * 28,
+            ease: 'Cubic.easeOut',
+            onComplete: function () { mote.destroy(); }
+          });
         }
 
-        if (typeof targetGx === 'number' && typeof targetGy === 'number' && (targetGx !== gx || targetGy !== gy)) {
+        if (labelText) {
+          this.spawnFloatingText(wx, wy - 24, labelText, '#fef08a', 0);
+        }
+
+        if (isRanged) {
           var tx = targetGx * TILE_SIZE + TILE_SIZE * 0.5;
           var ty = targetGy * TILE_SIZE + TILE_SIZE * 0.5;
-          var bolt = this.add.circle(wx, wy, 8, 0x38bdf8, 0.95);
-          bolt.setStrokeStyle(2, 0xe0f2fe, 1);
-          bolt.setDepth(36);
-          var self = this;
+          var ang = Math.atan2(ty - wy, tx - wx);
+          var bolt = this.add.rectangle(wx, wy, 24, 5.5, 0xffffff, 0.98);
+          bolt.setStrokeStyle(2, col, 0.98);
+          bolt.setRotation(ang);
+          bolt.setDepth(39);
           this.tweens.add({
             targets: bolt,
             x: tx,
             y: ty,
-            duration: 180,
-            ease: 'Quad.easeIn',
+            duration: 145,
+            ease: 'Cubic.easeIn',
             onComplete: function () {
               bolt.destroy();
-              self.spawnFloatingText(tx, ty - 16, '☄️ 비전 직격!', '#7dd3fc', 0);
+              self.triggerTargetImpact(targetGx, targetGy, gx, gy, { color: col, heavy: true });
+              var impact = self.add.circle(tx, ty, 14, col, 0.45);
+              impact.setStrokeStyle(2.5, 0xffffff, 0.95);
+              impact.setDepth(39);
+              self.tweens.add({
+                targets: impact,
+                scale: 2.3,
+                alpha: 0,
+                duration: 240,
+                ease: 'Cubic.easeOut',
+                onComplete: function () { impact.destroy(); }
+              });
             }
           });
         }
